@@ -78,6 +78,43 @@ model Learner {
   createdAt       DateTime           @default(now())
 
   recordings      StudentRecording[]
+  practiceSessions PracticeSession[]
+}
+
+model PracticeSession {
+  id               String          @id @default(uuid())
+  learnerId        String
+  learner          Learner         @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  cabinNumber      Int?
+  title            String
+  referenceMediaId String?         // MediaItem id; intentionally no FK (media may be deleted later)
+  referenceTitle   String?
+  referenceKind    String?         // "AUDIO" | "VIDEO"
+  status           String          @default("DRAFT") // "DRAFT" | "SUBMITTED" | "REVIEWED"
+  submittedAt      DateTime?
+  remark           String?
+  marks            Float?
+  maxMarks         Int             @default(10)
+  reviewedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  tracks           PracticeTrack[]
+}
+
+model PracticeTrack {
+  id          String          @id @default(uuid())
+  sessionId   String
+  session     PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  name        String
+  filePath    String
+  mimeType    String          @default("audio/webm")
+  durationSec Float           @default(0)
+  offsetSec   Float           @default(0)
+  volume      Float           @default(1)
+  muted       Boolean         @default(false)
+  sizeBytes   Int             @default(0)
+  order       Int             @default(0)
+  createdAt   DateTime        @default(now())
 }
 
 // A student's own voice recording (pronunciation practice).
@@ -108,7 +145,8 @@ model MediaItem {
   title        String
   filePath     String       // absolute path on disk
   mimeType     String
-  kind         String       // "AUDIO" | "VIDEO"
+  kind         String       // "AUDIO" | "VIDEO" | "DOCUMENT"
+  originalName String?
   source       String       @default("UPLOAD") // "UPLOAD" | "PROF_RECORDING"
   durationSec  Int          @default(0)
   sizeBytes    Int          @default(0)

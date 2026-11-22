@@ -1,0 +1,290 @@
+// Framework-free multitrack engine on Web Audio (Practice Studio).
+// One AudioContext; every track = AudioBuffer -> per-track GainNode -> master.
+// The timeline clock is derived from ctx.currentTime, so all tracks (and a
+// recording started at the same moment) stay sample-accurate relative to each other.
+
+export interface EngineTrack {
+  id: string;
+  buffer: AudioBuffer | null;
+  peaks: Float32Array | null;
+  offset: number;
+  volume: number;
+  muted: boolean;
+  solo: boolean;
+  failed: boolean;
+  gain: GainNode;
+  source: AudioBufferSourceNode | null;
+}
+
+const PEAK_BUCKETS = 2000;
+const LEAD_SEC = 0.03; // scheduling lead so every source starts on the same ctx tick
+
+export function computePeaks(buf: AudioBuffer, buckets = PEAK_BUCKETS): Float32Array {
+  const n = buf.length;
+  const out = new Float32Array(buckets);
+  const chans: Float32Array[] = [];
+  for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chans.push(buf.getChannelData(c));
+  const per = n / buckets;
+  for (let b = 0; b < buckets; b++) {
+    const from = Math.floor(b * per);
+    const to = Math.min(n, Math.floor((b + 1) * per));
+    const stride = Math.max(1, Math.floor((to - from) / 64));
+    let max = 0;
+    for (const ch of chans) {
+      for (let i = from; i < to; i += stride) {
+        const v = ch[i] < 0 ? -ch[i] : ch[i];
+        if (v > max) max = v;
+      }
+    }
+    out[b] = max;
+  }
+  return out;
+}
+
+export class MultitrackEngine {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private tracks = new Map<string, EngineTrack>();
+  private playing = false;
+  private freeRun = false;
+  private loop = false;
+  private startCtx = 0; // ctx time at which timeline position `startPos` sounds
+  private startPos = 0;
+  private pausedPos = 0;
+  private endTimer: number | null = null;
+  private gen = 0;
+  onEnded: (() => void) | null = null;
+
+  private ensureCtx(): AudioContext {
+    if (!this.ctx) {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+    }
+    return this.ctx;
+  }
+
+  // ---- tracks ----
+  hasTrack(id: string) { return this.tracks.has(id); }
+  getTrack(id: string) { return this.tracks.get(id); }
+  getPeaks(id: string) { return this.tracks.get(id)?.peaks || null; }
+
+  addTrack(id: string, opts: { offset?: number; volume?: number; muted?: boolean } = {}) {
+    if (this.tracks.has(id)) return;
+    const ctx = this.ensureCtx();
+    const gain = ctx.createGain();
+    gain.connect(this.master!);
+    this.tracks.set(id, { id, buffer: null, peaks: null, offset: opts.offset || 0, volume: opts.volume ?? 1, muted: !!opts.muted, solo: false, failed: false, gain, source: null });
+    this.applyGains();
+  }
+
+  setBuffer(id: string, buffer: AudioBuffer) {
+    const t = this.tracks.get(id);
+    if (!t) return;
+    t.buffer = buffer;
+    t.peaks = computePeaks(buffer);
+    t.failed = false;
+  }
+
+  decode(ab: ArrayBuffer): Promise<AudioBuffer> {
+    const ctx = this.ensureCtx();
+    return new Promise((resolve, reject) => {
+      // callback form works on every Chromium; the returned promise (if any) is swallowed
+      const p: any = ctx.decodeAudioData(ab, resolve, (e) => reject(e || new Error('decode failed')));
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    });
+  }
+
+  async loadTrack(id: string, url: string): Promise<void> {
+    this.addTrack(id);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await this.decode(await res.arrayBuffer());
+      if (!this.tracks.has(id)) return; // removed while loading
+      this.setBuffer(id, buf);
+    } catch (e) {
+      const t = this.tracks.get(id);
+      if (t) t.failed = true;
+      throw e;
+    }
+  }
+
+  rekey(oldId: string, newId: string) {
+    const t = this.tracks.get(oldId);
+    if (!t) return;
+    this.tracks.delete(oldId);
+    t.id = newId;
+    this.tracks.set(newId, t);
+  }
+
+  removeTrack(id: string) {
+    const t = this.tracks.get(id);
+    if (!t) return;
+    this.killSource(t);
+    try { t.gain.disconnect(); } catch { /* noop */ }
+    this.tracks.delete(id);
+    this.applyGains();
+  }
+
+  setOffset(id: string, sec: number) { const t = this.tracks.get(id); if (t) t.offset = Math.max(0, sec); }
+  setVolume(id: string, v: number) { const t = this.tracks.get(id); if (t) { t.volume = v; this.applyGains(); } }
+  setMuted(id: string, m: boolean) { const t = this.tracks.get(id); if (t) { t.muted = m; this.applyGains(); } }
+  setSolo(id: string, s: boolean) { const t = this.tracks.get(id); if (t) { t.solo = s; this.applyGains(); } }
+
+  private applyGains() {
+    let anySolo = false;
+    this.tracks.forEach((t) => { if (t.solo) anySolo = true; });
+    this.tracks.forEach((t) => {
+      const silent = t.muted || (anySolo && !t.solo);
+      t.gain.gain.value = silent ? 0 : Math.max(0, Math.min(1.5, t.volume));
+    });
+  }
+
+  getDuration(): number {
+    let d = 0;
+    this.tracks.forEach((t) => { if (t.buffer) d = Math.max(d, t.offset + t.buffer.duration); });
+    return d;
+  }
+
+  // ---- transport ----
+  isPlaying() { return this.playing; }
+  setLoop(on: boolean) { this.loop = on; }
+
+  getCurrentTime(): number {
+    if (!this.playing || !this.ctx) return this.pausedPos;
+    const t = this.startPos + Math.max(0, this.ctx.currentTime - this.startCtx);
+    return this.freeRun ? t : Math.min(t, this.getDuration());
+  }
+
+  private killSource(t: EngineTrack) {
+    if (!t.source) return;
+    t.source.onended = null;
+    try { t.source.stop(); } catch { /* not started */ }
+    try { t.source.disconnect(); } catch { /* noop */ }
+    t.source = null;
+  }
+
+  private clearTimer() {
+    if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = null; }
+  }
+
+  // freeRun: keep the clock running past the end (used while recording a new take)
+  play(from?: number, freeRun = false) {
+    const ctx = this.ensureCtx();
+    if (ctx.state === 'suspended') void ctx.resume();
+    const dur = this.getDuration();
+    let pos = from ?? this.pausedPos;
+    if (!freeRun && pos >= dur - 0.05) pos = 0;
+    this.tracks.forEach((t) => this.killSource(t));
+    this.clearTimer();
+    const gen = ++this.gen;
+    const t0 = ctx.currentTime + LEAD_SEC;
+    this.tracks.forEach((t) => {
+      if (!t.buffer) return;
+      const rel = pos - t.offset; // where inside the buffer the playhead is
+      if (rel >= t.buffer.duration) return;
+      const src = ctx.createBufferSource();
+      src.buffer = t.buffer;
+      src.connect(t.gain);
+      if (rel >= 0) src.start(t0, rel);
+      else src.start(t0 + -rel, 0); // track starts later on the timeline
+      t.source = src;
+    });
+    this.startCtx = t0;
+    this.startPos = pos;
+    this.freeRun = freeRun;
+    this.playing = true;
+    if (!freeRun) {
+      const remain = Math.max(0, dur - pos);
+      this.endTimer = window.setTimeout(() => { if (gen === this.gen) this.handleEnd(); }, (remain + LEAD_SEC) * 1000 + 40);
+    }
+  }
+
+  private handleEnd() {
+    this.endTimer = null;
+    if (!this.playing) return;
+    if (this.loop && this.getDuration() > 0.1) { this.play(0); return; }
+    this.tracks.forEach((t) => this.killSource(t));
+    this.playing = false;
+    this.pausedPos = this.getDuration();
+    this.onEnded?.();
+  }
+
+  pause() {
+    if (!this.playing) return;
+    this.pausedPos = this.getCurrentTime();
+    this.playing = false;
+    this.gen++;
+    this.clearTimer();
+    this.tracks.forEach((t) => this.killSource(t));
+  }
+
+  stop() {
+    this.pause();
+    this.pausedPos = 0;
+  }
+
+  seek(sec: number) {
+    const s = Math.max(0, sec);
+    if (this.playing) this.play(s, this.freeRun);
+    else this.pausedPos = s;
+  }
+
+  // ---- input level meter (shares the context; nothing is routed to the speakers) ----
+  createMeter(stream: MediaStream): { read: () => number; dispose: () => void } {
+    const ctx = this.ensureCtx();
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 512;
+    src.connect(an);
+    const data = new Uint8Array(an.fftSize);
+    return {
+      read: () => {
+        an.getByteTimeDomainData(data);
+        let peak = 0;
+        for (let i = 0; i < data.length; i++) { const v = Math.abs(data[i] - 128); if (v > peak) peak = v; }
+        return Math.min(1, peak / 90);
+      },
+      dispose: () => { try { src.disconnect(); an.disconnect(); } catch { /* noop */ } },
+    };
+  }
+
+  dispose() {
+    this.pause();
+    this.tracks.forEach((t) => { try { t.gain.disconnect(); } catch { /* noop */ } });
+    this.tracks.clear();
+    if (this.ctx) { this.ctx.close().catch(() => {}); this.ctx = null; this.master = null; }
+  }
+}
+
+// ---- Take recorder (MediaRecorder); `started` resolves with performance.now() at the real start ----
+export interface TakeRecorder {
+  started: Promise<number>;
+  stop: () => Promise<Blob>;
+  cancel: () => void;
+}
+
+export function startTakeRecorder(stream: MediaStream): TakeRecorder {
+  let mimeType = '';
+  for (const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']) {
+    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) { mimeType = m; break; }
+  }
+  const audioOnly = new MediaStream(stream.getAudioTracks());
+  const mr = mimeType ? new MediaRecorder(audioOnly, { mimeType, audioBitsPerSecond: 96000 }) : new MediaRecorder(audioOnly);
+  const chunks: Blob[] = [];
+  mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+  const started = new Promise<number>((resolve) => { mr.onstart = () => resolve(performance.now()); });
+  mr.start(1000);
+  return {
+    started,
+    stop: () => new Promise<Blob>((resolve) => {
+      const done = () => resolve(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }));
+      if (mr.state === 'inactive') { done(); return; }
+      mr.onstop = done;
+      mr.stop();
+    }),
+    cancel: () => { mr.ondataavailable = null; if (mr.state !== 'inactive') mr.stop(); },
+  };
+}

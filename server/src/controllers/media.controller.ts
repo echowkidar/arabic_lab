@@ -11,6 +11,32 @@ import { emitTo, cabinRoom } from '../realtime.js';
 export const mediaDir = path.resolve(process.cwd(), process.env.MEDIA_DIR || './uploads/media');
 if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true });
 
+const DOC_MIME: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.pps': 'application/vnd.ms-powerpoint',
+  '.ppsx': 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.csv': 'text/csv',
+  '.txt': 'text/plain',
+  '.rtf': 'application/rtf',
+  '.odt': 'application/vnd.oasis.opendocument.text',
+  '.odp': 'application/vnd.oasis.opendocument.presentation',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+};
+
+function mediaKindOf(file: { mimetype: string; originalname: string }): 'AUDIO' | 'VIDEO' | 'DOCUMENT' | null {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (DOC_MIME[ext]) return 'DOCUMENT';
+  if (/^audio\//.test(file.mimetype)) return 'AUDIO';
+  if (/^video\//.test(file.mimetype)) return 'VIDEO';
+  return null;
+}
+
 export const uploadMediaMiddleware = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, mediaDir),
@@ -20,7 +46,7 @@ export const uploadMediaMiddleware = multer({
     },
   }),
   limits: { fileSize: 240 * 1024 * 1024 }, // nginx allows 250m
-  fileFilter: (_req, file, cb) => cb(null, /^(audio|video)\//.test(file.mimetype)),
+  fileFilter: (_req, file, cb) => cb(null, mediaKindOf(file) !== null),
 }).single('media');
 
 function view(m: any) {
@@ -43,15 +69,18 @@ function shareRooms(share: { targetType: string; cabins: string }): string[] {
 
 export async function uploadMedia(req: AuthRequest, res: Response) {
   try {
-    if (!req.file) return res.status(400).json({ error: 'Only audio or video files are allowed.' });
+    if (!req.file) return res.status(400).json({ error: 'Only audio, video or document files (PDF, Word, PowerPoint, Excel, text) are allowed.' });
     const title = String(req.body?.title || '').trim().slice(0, 120)
       || req.file.originalname.replace(/\.[^.]+$/, '') || 'Untitled';
+    const kind = mediaKindOf(req.file)!;
+    const ext = path.extname(req.file.originalname || '').toLowerCase();
     const item = await prisma.mediaItem.create({
       data: {
         title,
         filePath: req.file.path,
-        mimeType: req.file.mimetype,
-        kind: req.file.mimetype.startsWith('video/') ? 'VIDEO' : 'AUDIO',
+        mimeType: kind === 'DOCUMENT' ? DOC_MIME[ext] : req.file.mimetype,
+        kind,
+        originalName: req.file.originalname ? req.file.originalname.slice(0, 200) : null,
         source: req.body?.source === 'PROF_RECORDING' ? 'PROF_RECORDING' : 'UPLOAD',
         durationSec: Math.max(0, Math.round(Number(req.body?.durationSec) || 0)),
         sizeBytes: req.file.size,
@@ -110,13 +139,13 @@ export async function shareMedia(req: AuthRequest, res: Response) {
     const cabins = targetType === 'CABINS'
       ? [...new Set((Array.isArray(req.body?.cabins) ? req.body.cabins : []).map(Number).filter((n: number) => n >= 1 && n <= 25))]
       : [];
-    const mode = req.body?.mode === 'synced' ? 'synced' : 'student';
+    const wantSynced = req.body?.mode === 'synced';
     if (!mediaIds.length) return res.status(400).json({ error: 'Select at least one file.' });
     if (targetType === 'CABINS' && !cabins.length) return res.status(400).json({ error: 'Select at least one cabin.' });
 
-    const existing = await prisma.mediaItem.findMany({ where: { id: { in: mediaIds } }, select: { id: true } });
+    const existing = await prisma.mediaItem.findMany({ where: { id: { in: mediaIds } }, select: { id: true, kind: true } });
     const created = await prisma.$transaction(existing.map((m) => prisma.mediaShare.create({
-      data: { mediaId: m.id, targetType, cabins: JSON.stringify(cabins), mode, createdById: req.user!.id },
+      data: { mediaId: m.id, targetType, cabins: JSON.stringify(cabins), mode: wantSynced && m.kind !== 'DOCUMENT' ? 'synced' : 'student', createdById: req.user!.id },
     })));
     const rooms = targetType === 'ALL' ? ['students'] : cabins.map((n) => cabinRoom(n as number));
     emitTo(rooms, 'media:shares-updated', { added: created.length });

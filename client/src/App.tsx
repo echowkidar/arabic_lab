@@ -28,6 +28,8 @@ export function App() {
   const [activeMonitorCabin, setActiveMonitorCabin] = useState<Cabin | null>(null);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [mediaTargetCabins, setMediaTargetCabins] = useState<number[] | undefined>();
+  const openMediaFor = (n?: number) => { setMediaTargetCabins(n != null ? [n] : undefined); setMediaOpen(true); };
   const [submissionsOpen, setSubmissionsOpen] = useState(false);
   const [pendingSubmissions, setPendingSubmissions] = useState(0);
   const [submissionToast, setSubmissionToast] = useState<StudentRecording | null>(null);
@@ -303,7 +305,7 @@ export function App() {
       <Navbar
         user={user} onLogout={handleLogout}
         onOpenBroadcast={user.role === 'PROFESSOR' ? () => setBroadcastOpen(true) : undefined}
-        onOpenMedia={user.role !== 'STUDENT' ? () => setMediaOpen(true) : undefined}
+        onOpenMedia={user.role !== 'STUDENT' ? () => openMediaFor() : undefined}
         onOpenSubmissions={user.role !== 'STUDENT' ? () => { setSubmissionsOpen(true); setSubmissionToast(null); } : undefined}
         pendingSubmissions={pendingSubmissions}
         onOpenRecordings={() => setRecordingsOpen(true)}
@@ -392,7 +394,7 @@ export function App() {
 
           <section className="cabin-grid">
             {filteredCabins.map((cabin) => (
-              <CabinCard key={cabin.cabinNumber} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} language={language} />
+              <CabinCard key={cabin.cabinNumber} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
             ))}
           </section>
         </main>
@@ -406,12 +408,13 @@ export function App() {
           onNextCabin={() => { const n = (activeMonitorCabin.cabinNumber % 25) + 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { ...activeMonitorCabin, cabinNumber: n }); }}
           onPrevCabin={() => { const n = activeMonitorCabin.cabinNumber === 1 ? 25 : activeMonitorCabin.cabinNumber - 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { ...activeMonitorCabin, cabinNumber: n }); }}
           onStartCall={(c, type) => handleStartCall(c, type)}
+          onShareFiles={(c) => openMediaFor(c.cabinNumber)}
           language={language}
         />
       )}
 
       {broadcastOpen && <BroadcastStudioModal currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} />}
-      {mediaOpen && <MediaLibraryModal cabins={cabins} onClose={() => setMediaOpen(false)} language={language} />}
+      {mediaOpen && <MediaLibraryModal key={(mediaTargetCabins || []).join(',')} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} />}
       {submissionsOpen && <SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} />}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
       {activeCall && user && <CallModal key={activeCall.roomId} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} />}

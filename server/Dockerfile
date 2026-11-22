@@ -30,6 +30,11 @@ COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=builder /app/downloads ./downloads
 
+# /app/prisma is a named volume (holds dev.db). A volume keeps the files from the
+# FIRST image it was created with, so a schema.prisma inside it goes stale on every
+# later deploy. Keep the live schema outside the volume and push from there.
+COPY prisma/schema.prisma ./schema/schema.prisma
+
 # Create directories for audio/video recordings, downloads, and database
 RUN mkdir -p uploads/recordings uploads/media uploads/student prisma downloads
 
@@ -42,4 +47,7 @@ ENV CLIENT_ORIGIN="*"
 EXPOSE 5000
 
 # Push DB schema, seed users if needed, and start server
-CMD ["sh", "-c", "npx prisma db push && node dist/seed.js && node dist/server.js"]
+# --skip-generate: never regenerate the Prisma client at runtime (it was generated
+# at build time from the current schema; regenerating from a stale schema removed
+# models like MediaItem -> "Cannot read properties of undefined (reading 'findMany')").
+CMD ["sh", "-c", "npx prisma db push --schema=./schema/schema.prisma --skip-generate && node dist/seed.js && node dist/server.js"]

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Cabin, User, Language } from '../types';
-import { X, Eye, Camera, CameraOff, Volume2, VolumeX, Disc, CheckCircle, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2 } from 'lucide-react';
+import { X, Eye, Camera, CameraOff, Volume2, VolumeX, Disc, CheckCircle, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2, FilePlus2 } from 'lucide-react';
+import { t } from '../i18n';
 import { renderOfflineWorkstation } from '../services/screenSimulators';
 import { uploadRecording, logAudit } from '../services/api';
 import { socket } from '../services/socket';
@@ -12,12 +13,13 @@ interface SilentMonitorModalProps {
   onNextCabin?: () => void;
   onPrevCabin?: () => void;
   onStartCall: (cabin: Cabin, type: 'VIDEO' | 'AUDIO') => void;
+  onShareFiles?: (cabin: Cabin) => void;
   currentUser: User;
   language: Language;
 }
 
 export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
-  cabin, onClose, onNextCabin, onPrevCabin, onStartCall, currentUser, language,
+  cabin, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, currentUser, language,
 }) => {
   const isArabic = language === 'ar';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -213,6 +215,7 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
               {isAudioListening ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}<span>{isAudioListening ? (isArabic ? 'استماع' : 'Listening') : (isArabic ? 'صامت' : 'Muted')}</span>
             </button>
             <button onClick={() => onStartCall(cabin, 'VIDEO')} className="btn-gold text-xs py-2 px-3"><Video className="w-4 h-4 text-black" /><span>{isArabic ? 'مكالمة' : '1:1 Call'}</span></button>
+            {onShareFiles && <button onClick={() => onShareFiles(cabin)} className="btn-outline text-xs py-2 px-3 border-amber-500/50 text-amber-300 hover:text-white" title={t(language, 'shareFileWithCabin')}><FilePlus2 className="w-4 h-4" /><span>{t(language, 'shareFileBtn')}</span></button>}
             <button onClick={toggleFullscreen} className="btn-outline text-xs py-2 px-3 text-slate-300">{isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}</button>
             <button onClick={onClose} className="btn-icon text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
           </div>

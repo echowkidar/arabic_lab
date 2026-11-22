@@ -1,0 +1,333 @@
+import { Response } from 'express';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
+import { prisma } from '../prisma.js';
+import { AuthRequest } from '../middleware/auth.js';
+import { LearnerRequest } from './learner.controller.js';
+import { emitTo, cabinRoom } from '../realtime.js';
+import { studentRecDir } from './studentRecording.controller.js';
+import { isSharedWithCabin } from './media.controller.js';
+
+const practiceDir = path.join(studentRecDir, 'practice');
+if (!fs.existsSync(practiceDir)) fs.mkdirSync(practiceDir, { recursive: true });
+
+const MAX_TRACKS = 12;
+const MAX_SESSIONS = 100;
+
+export const uploadPracticeAudio = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, practiceDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname) || '.webm';
+      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 60 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, /^audio\//.test(file.mimetype) || file.mimetype === 'video/webm'),
+}).single('audio');
+
+const learnerSelect = { id: true, rollNo: true, name: true };
+const tracksInclude = { orderBy: [{ order: 'asc' as const }, { createdAt: 'asc' as const }] };
+
+function removeFile(p: string) {
+  try { if (p && fs.existsSync(p)) fs.unlinkSync(p); } catch (e) { console.warn('file delete failed', e); }
+}
+
+function trackView(t: any) {
+  const { filePath, ...rest } = t;
+  return rest;
+}
+
+function sessionView(s: any) {
+  return { ...s, tracks: (s.tracks || []).map(trackView) };
+}
+
+function clamp(n: number, lo: number, hi: number) {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+// Validates a reference MediaItem for this student's cabin.
+async function resolveReference(id: string, cabin: number): Promise<{ ok: true; title: string; kind: string } | { ok: false; error: string }> {
+  const m = await prisma.mediaItem.findUnique({ where: { id }, select: { title: true, kind: true } });
+  if (!m) return { ok: false, error: 'Reference track not found.' };
+  if (m.kind !== 'AUDIO' && m.kind !== 'VIDEO') return { ok: false, error: 'The reference must be an audio or video file.' };
+  if (!(await isSharedWithCabin(id, cabin))) return { ok: false, error: 'That file is not shared with your cabin.' };
+  return { ok: true, title: m.title, kind: m.kind };
+}
+
+async function ownSession(req: LearnerRequest) {
+  const s = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id) } });
+  return s && s.learnerId === req.learnerId ? s : null;
+}
+
+async function fullSession(id: string, withLearner = false) {
+  return prisma.practiceSession.findUnique({
+    where: { id },
+    include: { tracks: tracksInclude, ...(withLearner ? { learner: { select: learnerSelect } } : {}) },
+  });
+}
+
+// ---------- Student ----------
+
+export async function createSession(req: LearnerRequest, res: Response) {
+  try {
+    const count = await prisma.practiceSession.count({ where: { learnerId: req.learnerId! } });
+    if (count >= MAX_SESSIONS) return res.status(400).json({ error: `You can keep at most ${MAX_SESSIONS} practice sessions. Delete some old ones first.` });
+    const title = String(req.body?.title || '').trim().slice(0, 120) || 'Practice session';
+    const cabin = Number(req.user?.cabinNumber || 0);
+    let ref: { referenceMediaId: string; referenceTitle: string; referenceKind: string } | null = null;
+    if (req.body?.referenceMediaId) {
+      const id = String(req.body.referenceMediaId);
+      const r = await resolveReference(id, cabin);
+      if (!r.ok) return res.status(400).json({ error: r.error });
+      ref = { referenceMediaId: id, referenceTitle: r.title, referenceKind: r.kind };
+    }
+    const s = await prisma.practiceSession.create({
+      data: { learnerId: req.learnerId!, cabinNumber: req.user?.cabinNumber ?? null, title, ...(ref || {}) },
+      include: { tracks: tracksInclude },
+    });
+    return res.status(201).json({ session: sessionView(s) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function listMine(req: LearnerRequest, res: Response) {
+  try {
+    const rows = await prisma.practiceSession.findMany({
+      where: { learnerId: req.learnerId! },
+      orderBy: { updatedAt: 'desc' },
+      include: { tracks: tracksInclude },
+    });
+    return res.json({ sessions: rows.map(sessionView) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function getMine(req: LearnerRequest, res: Response) {
+  try {
+    const own = await ownSession(req);
+    if (!own) return res.status(404).json({ error: 'Session not found.' });
+    return res.json({ session: sessionView(await fullSession(own.id)) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function updateMine(req: LearnerRequest, res: Response) {
+  try {
+    const own = await ownSession(req);
+    if (!own) return res.status(404).json({ error: 'Session not found.' });
+    const data: any = {};
+    if (typeof req.body?.title === 'string') {
+      const t = req.body.title.trim().slice(0, 120);
+      if (t) data.title = t;
+    }
+    if ('referenceMediaId' in (req.body || {})) {
+      if (req.body.referenceMediaId === null || req.body.referenceMediaId === '') {
+        Object.assign(data, { referenceMediaId: null, referenceTitle: null, referenceKind: null });
+      } else {
+        const id = String(req.body.referenceMediaId);
+        const r = await resolveReference(id, Number(req.user?.cabinNumber || 0));
+        if (!r.ok) return res.status(400).json({ error: r.error });
+        Object.assign(data, { referenceMediaId: id, referenceTitle: r.title, referenceKind: r.kind });
+      }
+    }
+    const s = await prisma.practiceSession.update({ where: { id: own.id }, data, include: { tracks: tracksInclude } });
+    return res.json({ session: sessionView(s) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function removeMine(req: LearnerRequest, res: Response) {
+  try {
+    const own = await ownSession(req);
+    if (!own) return res.status(404).json({ error: 'Session not found.' });
+    const tracks = await prisma.practiceTrack.findMany({ where: { sessionId: own.id }, select: { filePath: true } });
+    await prisma.practiceSession.delete({ where: { id: own.id } });
+    tracks.forEach((t) => removeFile(t.filePath));
+    if (own.status === 'SUBMITTED') emitTo('professors', 'practice:removed', { id: own.id });
+    return res.json({ success: true });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function addTrack(req: LearnerRequest, res: Response) {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No audio received.' });
+    const own = await ownSession(req);
+    if (!own) { removeFile(req.file.path); return res.status(404).json({ error: 'Session not found.' }); }
+    const agg = await prisma.practiceTrack.aggregate({ where: { sessionId: own.id }, _max: { order: true }, _count: true });
+    if (agg._count >= MAX_TRACKS) {
+      removeFile(req.file.path);
+      return res.status(400).json({ error: `A session can have at most ${MAX_TRACKS} tracks.` });
+    }
+    const n = agg._count + 1;
+    const name = String(req.body?.name || '').trim().slice(0, 60) || `Take ${n}`;
+    const offsetSec = clamp(Number(req.body?.offsetSec) || 0, 0, 36000);
+    const durationSec = clamp(Number(req.body?.durationSec) || 0, 0, 36000);
+    const track = await prisma.practiceTrack.create({
+      data: {
+        sessionId: own.id,
+        name,
+        filePath: req.file.path,
+        mimeType: req.file.mimetype || 'audio/webm',
+        durationSec,
+        offsetSec,
+        sizeBytes: req.file.size,
+        order: (agg._max.order ?? -1) + 1,
+      },
+    });
+    await prisma.practiceSession.update({ where: { id: own.id }, data: { updatedAt: new Date() } });
+    return res.status(201).json({ track: trackView(track) });
+  } catch (error: any) {
+    if (req.file) removeFile(req.file.path);
+    console.error('practice track add error:', error);
+    return res.status(500).json({ error: 'Could not save the track.' });
+  }
+}
+
+async function ownTrack(req: LearnerRequest) {
+  const t = await prisma.practiceTrack.findUnique({ where: { id: String(req.params.trackId) }, include: { session: { select: { learnerId: true, id: true } } } });
+  return t && t.session.learnerId === req.learnerId ? t : null;
+}
+
+export async function updateTrack(req: LearnerRequest, res: Response) {
+  try {
+    const t = await ownTrack(req);
+    if (!t) return res.status(404).json({ error: 'Track not found.' });
+    const b = req.body || {};
+    const data: any = {};
+    if (typeof b.name === 'string' && b.name.trim()) data.name = b.name.trim().slice(0, 60);
+    if (b.volume !== undefined && Number.isFinite(Number(b.volume))) data.volume = clamp(Number(b.volume), 0, 1.5);
+    if (b.muted !== undefined) data.muted = Boolean(b.muted);
+    if (b.offsetSec !== undefined && Number.isFinite(Number(b.offsetSec))) data.offsetSec = clamp(Number(b.offsetSec), 0, 36000);
+    const updated = await prisma.practiceTrack.update({ where: { id: t.id }, data });
+    await prisma.practiceSession.update({ where: { id: t.session.id }, data: { updatedAt: new Date() } });
+    return res.json({ track: trackView(updated) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function removeTrack(req: LearnerRequest, res: Response) {
+  try {
+    const t = await ownTrack(req);
+    if (!t) return res.status(404).json({ error: 'Track not found.' });
+    await prisma.practiceTrack.delete({ where: { id: t.id } });
+    removeFile(t.filePath);
+    await prisma.practiceSession.update({ where: { id: t.session.id }, data: { updatedAt: new Date() } });
+    return res.json({ success: true });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function submit(req: LearnerRequest, res: Response) {
+  try {
+    const own = await ownSession(req);
+    if (!own) return res.status(404).json({ error: 'Session not found.' });
+    const n = await prisma.practiceTrack.count({ where: { sessionId: own.id } });
+    if (n < 1) return res.status(400).json({ error: 'Record at least one track before submitting.' });
+    const s = await prisma.practiceSession.update({
+      where: { id: own.id },
+      data: { status: 'SUBMITTED', submittedAt: new Date(), cabinNumber: req.user?.cabinNumber ?? own.cabinNumber },
+      include: { tracks: tracksInclude, learner: { select: learnerSelect } },
+    });
+    const v = sessionView(s);
+    emitTo('professors', 'practice:submitted', { session: v });
+    return res.json({ session: v });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+// ---------- Professor / Admin ----------
+
+export async function listAll(req: AuthRequest, res: Response) {
+  try {
+    const status = String(req.query.status || '');
+    const where: any = {};
+    if (status === 'PENDING') where.status = 'SUBMITTED';
+    else if (status === 'REVIEWED') where.status = 'REVIEWED';
+    else where.status = { in: ['SUBMITTED', 'REVIEWED'] }; // DRAFTs stay private
+    const rows = await prisma.practiceSession.findMany({
+      where,
+      orderBy: [{ submittedAt: 'desc' }, { updatedAt: 'desc' }],
+      include: { tracks: tracksInclude, learner: { select: learnerSelect } },
+      take: 300,
+    });
+    return res.json({ sessions: rows.map(sessionView) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function getAny(req: AuthRequest, res: Response) {
+  try {
+    const s = await fullSession(String(req.params.id), true);
+    if (!s || s.status === 'DRAFT') return res.status(404).json({ error: 'Session not found.' });
+    return res.json({ session: sessionView(s) });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function review(req: AuthRequest, res: Response) {
+  try {
+    const cur = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id) } });
+    if (!cur || cur.status === 'DRAFT') return res.status(404).json({ error: 'Session not found.' });
+    const b = req.body || {};
+    const data: any = { status: 'REVIEWED', reviewedAt: new Date() };
+    let maxMarks = cur.maxMarks;
+    if (b.maxMarks !== undefined) {
+      const m = Number(b.maxMarks);
+      if (!Number.isInteger(m) || m < 1 || m > 100) return res.status(400).json({ error: 'Maximum marks must be a whole number from 1 to 100.' });
+      maxMarks = m;
+      data.maxMarks = m;
+    }
+    if (b.marks !== undefined) {
+      if (b.marks === null || b.marks === '') data.marks = null;
+      else {
+        const marks = Number(b.marks);
+        if (!Number.isFinite(marks) || marks < 0 || marks > maxMarks) {
+          return res.status(400).json({ error: `Marks must be between 0 and ${maxMarks}.` });
+        }
+        data.marks = Math.round(marks * 10) / 10;
+      }
+    } else if (cur.marks !== null && cur.marks > maxMarks) {
+      return res.status(400).json({ error: `Marks must be between 0 and ${maxMarks}.` });
+    }
+    if (b.remark !== undefined) {
+      const r = b.remark === null ? '' : String(b.remark).trim();
+      if (r.length > 1000) return res.status(400).json({ error: 'Remark is too long (max 1000 characters).' });
+      data.remark = r || null;
+    }
+    const s = await prisma.practiceSession.update({
+      where: { id: cur.id }, data,
+      include: { tracks: tracksInclude, learner: { select: learnerSelect } },
+    });
+    const v = sessionView(s);
+    if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:reviewed', { session: v });
+    return res.json({ session: v });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+export async function removeAny(req: AuthRequest, res: Response) {
+  try {
+    const s = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id) }, include: { tracks: { select: { filePath: true } } } });
+    if (!s || s.status === 'DRAFT') return res.status(404).json({ error: 'Session not found.' });
+    await prisma.practiceSession.delete({ where: { id: s.id } });
+    s.tracks.forEach((t) => removeFile(t.filePath));
+    if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:removed', { id: s.id });
+    return res.json({ success: true });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}

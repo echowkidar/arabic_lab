@@ -8,6 +8,7 @@ import { socket } from '../../services/socket';
 import { SignedAudio } from '../common/SignedAudio';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { StatusChip } from '../student/MyRecordings';
+import { PracticeReview } from './PracticeReview';
 
 interface SubmissionsModalProps {
   language: Language;
@@ -17,6 +18,7 @@ interface SubmissionsModalProps {
 type Filter = 'PENDING' | 'GRADED' | 'ALL';
 
 export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, onClose }) => {
+  const [section, setSection] = useState<'recordings' | 'practice'>('recordings');
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [items, setItems] = useState<StudentRecording[]>([]);
   const [loading, setLoading] = useState(false);
@@ -150,6 +152,16 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
           <button onClick={onClose} className="btn-icon" aria-label={t(language, 'close')}><X className="w-5 h-5 text-slate-400" /></button>
         </div>
 
+        {/* Section switch: voice recordings / practice studio sessions */}
+        <div className="px-6 pt-2 bg-slate-950/60 flex items-center gap-1">
+          {(['recordings', 'practice'] as const).map((s) => (
+            <button key={s} onClick={() => setSection(s)}
+              className={`px-4 py-1.5 rounded-t-lg text-xs font-bold border-b-2 transition-all ${section === s ? 'text-amber-300 border-amber-400' : 'text-slate-400 border-transparent hover:text-white'}`}>
+              {t(language, s === 'recordings' ? 'psVoiceRecordings' : 'psPracticeSessions')}
+            </button>
+          ))}
+        </div>
+        {section === 'practice' ? <PracticeReview language={language} /> : (<>
         {/* Toolbar */}
         <div className="px-6 py-2.5 bg-emerald-950/40 border-b border-emerald-900/40 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-emerald-900/50">
@@ -258,6 +270,7 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
             )}
           </div>
         </div>
+        </>)}
       </div>
 
       {confirmDelete && (

@@ -1,16 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { Cabin, Language } from '../types';
-import { Eye, Video, Mic, Volume2, Hand, Monitor, Camera } from 'lucide-react';
+import { Eye, Video, Mic, Volume2, Hand, Monitor, Camera, FilePlus2 } from 'lucide-react';
 import { renderMockWorkstation, renderOfflineWorkstation } from '../services/screenSimulators';
 
 interface CabinCardProps {
   cabin: Cabin;
   onMonitor: (cabin: Cabin) => void;
   onCall: (cabin: Cabin, type: 'VIDEO' | 'AUDIO') => void;
+  onShareFiles?: (cabin: Cabin) => void;
   language: Language;
 }
 
-export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, language }) => {
+export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, language }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const isArabic = language === 'ar';
@@ -209,7 +210,7 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
       </div>
 
       {/* Card Footer Actions */}
-      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-emerald-900/40">
+      <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5 pt-2 border-t border-emerald-900/40">
         {/* Silent Monitor */}
         <button
           onClick={() => onMonitor(cabin)}
@@ -239,6 +240,17 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
           <Mic className="w-3.5 h-3.5 text-emerald-400" />
           <span>{isArabic ? 'صوت' : 'Audio'}</span>
         </button>
+
+        {onShareFiles && (
+          <button
+            onClick={() => onShareFiles(cabin)}
+            className="btn-outline text-[11px] py-1.5 px-2 flex items-center justify-center text-amber-300 hover:text-white hover:border-amber-400/50"
+            title="Share file with this cabin"
+            aria-label="Share file with this cabin"
+          >
+            <FilePlus2 className="w-3.5 h-3.5 text-amber-400" />
+          </button>
+        )}
       </div>
     </div>
   );

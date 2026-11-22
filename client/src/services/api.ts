@@ -139,7 +139,7 @@ export async function logAudit(cabinNumber: number, action: 'SCREEN_VIEW' | 'AUD
 // ---- Shared request helper for the newer endpoints ----
 // Throws an Error whose message is the server's user-friendly `error` text,
 // with `.code` (e.g. PIN_REQUIRED / PIN_EXPIRED) and `.status` attached.
-async function request<T>(path: string, init: RequestInit & { learner?: boolean; json?: unknown } = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit & { learner?: boolean; json?: unknown } = {}): Promise<T> {
   const token = localStorage.getItem('arabic_lab_token');
   const headers: Record<string, string> = { ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   if (init.learner) {
@@ -222,4 +222,21 @@ export const listMySharedMedia = () => request<{ items: SharedMaterial[] }>('/me
 export async function getPlaybackUrl(type: 'student' | 'media', id: string): Promise<string> {
   const d = await request<{ url: string }>(`/files/sign?type=${type}&id=${encodeURIComponent(id)}`, { learner: type === 'student' });
   return `${SERVER_URL}${d.url}`;
+}
+
+/** Signed URL that forces a download (original filename) for media items. */
+export function withDownload(url: string): string {
+  return url + (url.includes('?') ? '&' : '?') + 'download=1';
+}
+
+/** Triggers a browser download of a media item via its signed URL. */
+export async function downloadMediaItem(id: string): Promise<void> {
+  const url = withDownload(await getPlaybackUrl('media', id));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }

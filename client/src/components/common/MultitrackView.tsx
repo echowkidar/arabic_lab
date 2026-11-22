@@ -1,0 +1,547 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Play, Pause, Square, Repeat, Mic, Trash2, Loader2, Headphones, RotateCcw, AlertTriangle, Lock } from 'lucide-react';
+import { Language } from '../../types';
+import { t } from '../../i18n';
+import { MultitrackEngine, startTakeRecorder, TakeRecorder } from '../../services/multitrack';
+import { getMicStream, stopStream } from '../../services/mediaCapture';
+import { formatDuration } from '../../services/recorder';
+import { touchLearner } from '../../services/learnerSession';
+import { PracticeTrack, MAX_PRACTICE_TRACKS } from '../../services/practiceApi';
+import { ConfirmDialog } from './ConfirmDialog';
+
+const HEAD_W = 180;
+const ROW_H = 72;
+const WAVE_H = 56;
+// Rough constant for mic input + speaker output latency: the take is placed this much earlier.
+const IO_LATENCY_SEC = 0.05;
+
+export interface ReferenceInfo { id: string; title: string; kind: 'AUDIO' | 'VIDEO' }
+export interface RecordedTake { blob: Blob; name: string; offsetSec: number; durationSec: number }
+
+interface MultitrackViewProps {
+  language: Language;
+  reference?: ReferenceInfo | null;
+  tracks: PracticeTrack[];
+  readOnly?: boolean;
+  resolveReferenceUrl: (mediaId: string) => Promise<string>;
+  resolveTrackUrl: (trackId: string) => Promise<string>;
+  uploadTake?: (take: RecordedTake) => Promise<PracticeTrack>;
+  onTrackAdded?: (track: PracticeTrack) => void;
+  onRename?: (id: string, name: string) => void;
+  onVolume?: (id: string, volume: number) => void;
+  onMute?: (id: string, muted: boolean) => void;
+  onDelete?: (id: string) => Promise<void> | void;
+}
+
+interface RowState { name: string; volume: number; muted: boolean }
+type LoadStatus = 'loading' | 'ready' | 'error';
+interface PendingTake { id: string; name: string; offsetSec: number; durationSec: number; blob: Blob; state: 'uploading' | 'error'; error?: string }
+interface RecSession { rec: TakeRecorder; stream: MediaStream; meter: { read: () => number; dispose: () => void }; from: number; startedAt: number; tStart: number; tPlay: number }
+
+// Peaks are drawn once per (data, width) into a canvas - no per-frame work.
+const Waveform: React.FC<{ peaks: Float32Array; width: number; color: string }> = React.memo(({ peaks, width, color }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const cw = Math.max(1, Math.min(4096, Math.ceil(width)));
+    c.width = cw;
+    c.height = WAVE_H;
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, cw, WAVE_H);
+    let max = 0.05;
+    for (let i = 0; i < peaks.length; i++) if (peaks[i] > max) max = peaks[i];
+    g.fillStyle = color;
+    const mid = WAVE_H / 2;
+    const B = peaks.length;
+    for (let x = 0; x < cw; x++) {
+      const a = Math.floor((x * B) / cw);
+      const b = Math.max(a + 1, Math.floor(((x + 1) * B) / cw));
+      let p = 0;
+      for (let i = a; i < b && i < B; i++) if (peaks[i] > p) p = peaks[i];
+      const h = Math.max(1, Math.sqrt(p / max) * (WAVE_H - 4));
+      g.fillRect(x, mid - h / 2, 1, h);
+    }
+  }, [peaks, width, color]);
+  return <canvas ref={ref} style={{ width: '100%', height: WAVE_H, display: 'block' }} />;
+});
+
+function niceStep(pps: number): number {
+  const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  for (const s of steps) if (s * pps >= 64) return s;
+  return 900;
+}
+
+export const MultitrackView: React.FC<MultitrackViewProps> = ({
+  language, reference, tracks, readOnly, resolveReferenceUrl, resolveTrackUrl, uploadTake, onTrackAdded, onRename, onVolume, onMute, onDelete,
+}) => {
+  const engineRef = useRef<MultitrackEngine | null>(null);
+  const eng = () => (engineRef.current ??= new MultitrackEngine());
+  const known = useRef<Set<string>>(new Set());
+  const refEngineId = useRef<string | null>(null);
+
+  const [rs, setRs] = useState<Record<string, RowState>>({});
+  const [status, setStatus] = useState<Record<string, LoadStatus>>({});
+  const [solo, setSolo] = useState<Record<string, boolean>>({});
+  const [pending, setPending] = useState<PendingTake[]>([]);
+  const [playing, setPlaying] = useState(false);
+  const [loop, setLoop] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recElapsed, setRecElapsed] = useState(0);
+  const [recFrom, setRecFrom] = useState(0);
+  const [pps, setPps] = useState(40);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [boxW, setBoxW] = useState(800);
+
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const playheadRef = useRef<HTMLDivElement>(null);
+  const timeRef = useRef<HTMLSpanElement>(null);
+  const meterRef = useRef<HTMLDivElement>(null);
+  const ppsRef = useRef(pps);
+  const userZoomed = useRef(false);
+  const recRef = useRef<RecSession | null>(null);
+  const takeCounter = useRef(0);
+
+  ppsRef.current = pps;
+  const markStatus = (id: string, s: LoadStatus) => setStatus((p) => ({ ...p, [id]: s }));
+
+  // ---- engine lifecycle ----
+  useEffect(() => {
+    const e = eng();
+    e.onEnded = () => { setPlaying(false); paint(); };
+    return () => {
+      const r = recRef.current;
+      if (r) { r.rec.cancel(); stopStream(r.stream); r.meter.dispose(); recRef.current = null; }
+      e.onEnded = null;
+      e.dispose();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setBoxW(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setBoxW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // ---- reference sync ----
+  useEffect(() => {
+    const e = eng();
+    const newId = reference ? `ref:${reference.id}` : null;
+    if (refEngineId.current && refEngineId.current !== newId) { e.removeTrack(refEngineId.current); }
+    refEngineId.current = newId;
+    if (!reference || !newId) return;
+    if (!e.hasTrack(newId)) {
+      e.addTrack(newId, { offset: 0 });
+      setRs((p) => (p[newId] ? p : { ...p, [newId]: { name: reference.title, volume: 1, muted: false } }));
+      markStatus(newId, 'loading');
+      resolveReferenceUrl(reference.id)
+        .then((u) => e.loadTrack(newId, u))
+        .then(() => markStatus(newId, 'ready'), () => markStatus(newId, 'error'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reference?.id]);
+
+  // ---- student tracks sync ----
+  useEffect(() => {
+    const e = eng();
+    const ids = new Set(tracks.map((x) => x.id));
+    for (const tr of tracks) {
+      if (e.hasTrack(tr.id)) { known.current.add(tr.id); continue; }
+      known.current.add(tr.id);
+      e.addTrack(tr.id, { offset: tr.offsetSec, volume: tr.volume, muted: tr.muted });
+      setRs((p) => (p[tr.id] ? p : { ...p, [tr.id]: { name: tr.name, volume: tr.volume, muted: tr.muted } }));
+      markStatus(tr.id, 'loading');
+      resolveTrackUrl(tr.id)
+        .then((u) => e.loadTrack(tr.id, u))
+        .then(() => markStatus(tr.id, 'ready'), () => markStatus(tr.id, 'error'));
+    }
+    const pendIds = new Set(pending.map((p) => p.id));
+    known.current.forEach((id) => {
+      if (!ids.has(id) && !pendIds.has(id)) { e.removeTrack(id); known.current.delete(id); }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks]);
+
+  // ---- fit-to-width until the user zooms ----
+  const engDur = eng().getDuration();
+  const recEnd = recording ? recFrom + recElapsed + 2 : 0;
+  const viewDur = Math.max(engDur, recEnd, 10);
+  useEffect(() => {
+    if (userZoomed.current || recording) return;
+    const fit = (boxW - HEAD_W - 24) / Math.max(10, Math.ceil(engDur));
+    setPps(Math.max(4, Math.min(300, fit)));
+  }, [boxW, Math.ceil(engDur), recording]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totalW = Math.ceil(viewDur * pps) + 24;
+
+  // ---- playhead painting (refs only, no React renders) ----
+  const paint = useCallback(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    const cur = e.getCurrentTime();
+    if (playheadRef.current) playheadRef.current.style.transform = `translateX(${cur * ppsRef.current}px)`;
+    if (timeRef.current) timeRef.current.textContent = `${formatDuration(cur)} / ${formatDuration(Math.max(e.getDuration(), 0))}`;
+    const r = recRef.current;
+    if (r && meterRef.current) meterRef.current.style.width = `${Math.round(r.meter.read() * 100)}%`;
+    return cur;
+  }, []);
+
+  useEffect(() => {
+    if (!playing && !recording) { paint(); return; }
+    let id = 0;
+    const loopFn = () => {
+      const cur = paint();
+      const sc = scrollerRef.current;
+      if (sc && cur != null) {
+        const x = HEAD_W + cur * ppsRef.current;
+        if (x > sc.scrollLeft + sc.clientWidth - 30 || x < sc.scrollLeft + HEAD_W) sc.scrollLeft = Math.max(0, x - HEAD_W - 40);
+      }
+      id = requestAnimationFrame(loopFn);
+    };
+    id = requestAnimationFrame(loopFn);
+    return () => cancelAnimationFrame(id);
+  }, [playing, recording, paint, pps]);
+
+  // keep the learner PIN session alive while practising
+  useEffect(() => {
+    if (readOnly || (!playing && !recording)) return;
+    touchLearner();
+    const id = window.setInterval(touchLearner, 30000);
+    return () => clearInterval(id);
+  }, [readOnly, playing, recording]);
+
+  // ---- transport ----
+  const togglePlay = () => {
+    const e = eng();
+    if (!readOnly) touchLearner();
+    if (e.isPlaying()) { e.pause(); setPlaying(false); } else { e.setLoop(loop); e.play(); setPlaying(true); }
+    paint();
+  };
+  const stopAll = () => { eng().stop(); setPlaying(false); paint(); };
+  const toggleLoop = () => { const v = !loop; setLoop(v); eng().setLoop(v); };
+
+  const seekFromEvent = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (recording) return;
+    const rect = ev.currentTarget.getBoundingClientRect();
+    const sec = Math.max(0, Math.min(viewDur, (ev.clientX - rect.left) / ppsRef.current));
+    eng().seek(sec);
+    paint();
+  };
+  const onRulerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (recording) return;
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    seekFromEvent(ev);
+  };
+  const onRulerMove = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (ev.buttons & 1) seekFromEvent(ev);
+  };
+
+  // ---- per-track controls ----
+  const getRow = (id: string, fallback: RowState): RowState => rs[id] || fallback;
+  const patchRow = (id: string, p: Partial<RowState>, fallback: RowState) => setRs((prev) => ({ ...prev, [id]: { ...(prev[id] || fallback), ...p } }));
+
+  const changeVolume = (id: string, v: number, fb: RowState, persistId?: string) => {
+    eng().setVolume(id, v);
+    patchRow(id, { volume: v }, fb);
+    if (persistId) onVolume?.(persistId, v);
+  };
+  const toggleMute = (id: string, cur: RowState, persistId?: string) => {
+    const m = !cur.muted;
+    eng().setMuted(id, m);
+    patchRow(id, { muted: m }, cur);
+    if (persistId) onMute?.(persistId, m);
+  };
+  const toggleSolo = (id: string) => {
+    const v = !solo[id];
+    eng().setSolo(id, v);
+    setSolo((p) => ({ ...p, [id]: v }));
+  };
+
+  const confirmDelete = async () => {
+    const id = confirmDel;
+    setConfirmDel(null);
+    if (!id) return;
+    const pend = pending.find((p) => p.id === id);
+    try {
+      if (!pend) await onDelete?.(id);
+      eng().removeTrack(id);
+      known.current.delete(id);
+      setPending((p) => p.filter((x) => x.id !== id));
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  // ---- recording ----
+  const takeCount = tracks.length + pending.length;
+  const atLimit = takeCount >= MAX_PRACTICE_TRACKS;
+
+  const startRecord = async () => {
+    if (readOnly || recRef.current || atLimit) return;
+    setError(null);
+    touchLearner();
+    let stream: MediaStream;
+    try { stream = await getMicStream(); } catch { setError(t(language, 'micUnavailable')); return; }
+    const e = eng();
+    try {
+      const from = e.getCurrentTime();
+      const rec = startTakeRecorder(stream);
+      const tStart = await rec.started;
+      const meter = e.createMeter(stream);
+      const tPlay = performance.now() + 30; // engine schedules playback ~30ms ahead
+      e.setLoop(false);
+      e.play(from, true);
+      recRef.current = { rec, stream, meter, from, startedAt: performance.now(), tStart, tPlay };
+      setRecFrom(from);
+      setRecElapsed(0);
+      setRecording(true);
+      setPlaying(true);
+    } catch {
+      stopStream(stream);
+      setError(t(language, 'micUnavailable'));
+    }
+  };
+
+  // elapsed counter for the recording row (4 Hz)
+  useEffect(() => {
+    if (!recording) return;
+    const id = window.setInterval(() => {
+      const r = recRef.current;
+      if (r) setRecElapsed((performance.now() - r.startedAt) / 1000);
+    }, 250);
+    return () => clearInterval(id);
+  }, [recording]);
+
+  const stopRecord = async () => {
+    const r = recRef.current;
+    if (!r) return;
+    recRef.current = null;
+    const e = eng();
+    const blob = await r.rec.stop();
+    e.pause();
+    setPlaying(false);
+    r.meter.dispose();
+    stopStream(r.stream);
+    setRecording(false);
+    if (meterRef.current) meterRef.current.style.width = '0%';
+    const rawDur = (performance.now() - r.tStart) / 1000;
+    // The recorder started `gap` seconds before the playhead began moving, and mic/speaker
+    // latency delays what the student hears; shift the take earlier by both (never below 0).
+    const gap = Math.max(0, (r.tPlay - r.tStart) / 1000);
+    const offsetSec = Math.max(0, r.from - gap - IO_LATENCY_SEC);
+    takeCounter.current += 1;
+    const localId = `local-${Date.now()}-${takeCounter.current}`;
+    const name = `${t(language, 'psTake')} ${takeCount + 1}`;
+    let durationSec = rawDur;
+    e.addTrack(localId, { offset: offsetSec });
+    known.current.add(localId);
+    try {
+      const buf = await e.decode(await blob.arrayBuffer());
+      e.setBuffer(localId, buf);
+      durationSec = buf.duration;
+      markStatus(localId, 'ready');
+    } catch {
+      markStatus(localId, 'error');
+    }
+    const p: PendingTake = { id: localId, name, offsetSec, durationSec, blob, state: 'uploading' };
+    setRs((prev) => ({ ...prev, [localId]: { name, volume: 1, muted: false } }));
+    setPending((prev) => [...prev, p]);
+    paint();
+    void doUpload(p);
+  };
+
+  const doUpload = async (p: PendingTake) => {
+    if (!uploadTake) return;
+    setPending((prev) => prev.map((x) => (x.id === p.id ? { ...x, state: 'uploading', error: undefined } : x)));
+    try {
+      const track = await uploadTake({ blob: p.blob, name: p.name, offsetSec: p.offsetSec, durationSec: Math.max(1, Math.round(p.durationSec)) });
+      const e = eng();
+      e.rekey(p.id, track.id);
+      known.current.delete(p.id);
+      known.current.add(track.id);
+      setStatus((s) => { const { [p.id]: v, ...rest } = s; return { ...rest, [track.id]: v || 'ready' }; });
+      setRs((s) => { const { [p.id]: v, ...rest } = s; return { ...rest, [track.id]: v || { name: track.name, volume: track.volume, muted: track.muted } }; });
+      setPending((prev) => prev.filter((x) => x.id !== p.id));
+      onTrackAdded?.(track);
+    } catch (err: any) {
+      setPending((prev) => prev.map((x) => (x.id === p.id ? { ...x, state: 'error', error: err.message } : x)));
+    }
+  };
+
+  // ---- rows ----
+  interface Row { id: string; persistId?: string; kind: 'ref' | 'take'; name: string; offsetSec: number; volume: number; muted: boolean; pend?: PendingTake }
+  const rows: Row[] = [];
+  if (reference) {
+    const id = `ref:${reference.id}`;
+    const r = getRow(id, { name: reference.title, volume: 1, muted: false });
+    rows.push({ id, kind: 'ref', name: reference.title, offsetSec: 0, volume: r.volume, muted: r.muted });
+  }
+  for (const tr of tracks) {
+    const r = getRow(tr.id, { name: tr.name, volume: tr.volume, muted: tr.muted });
+    rows.push({ id: tr.id, persistId: tr.id, kind: 'take', name: r.name, offsetSec: tr.offsetSec, volume: r.volume, muted: r.muted });
+  }
+  for (const p of pending) {
+    const r = getRow(p.id, { name: p.name, volume: 1, muted: false });
+    rows.push({ id: p.id, kind: 'take', name: r.name, offsetSec: p.offsetSec, volume: r.volume, muted: r.muted, pend: p });
+  }
+
+  const ticks: number[] = [];
+  const step = niceStep(pps);
+  for (let s = 0; s <= viewDur; s += step) ticks.push(s);
+
+  const btn = 'w-6 h-6 rounded text-[10px] font-bold border transition-colors';
+
+  return (
+    <div className="space-y-3">
+      {/* Transport */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={togglePlay} disabled={recording} className="btn-primary text-xs py-2 px-3 disabled:opacity-40" aria-label={playing ? t(language, 'psPause') : t(language, 'psPlay')}>
+          {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+        </button>
+        <button onClick={stopAll} disabled={recording} className="btn-outline text-xs py-2 px-3 disabled:opacity-40" aria-label={t(language, 'psStop')}><Square className="w-4 h-4" /></button>
+        <button onClick={toggleLoop} aria-pressed={loop} title={t(language, 'psLoop')}
+          className={`btn-outline text-xs py-2 px-3 ${loop ? 'bg-amber-500/20 text-amber-300 border-amber-500/60' : ''}`}><Repeat className="w-4 h-4" /></button>
+        <span ref={timeRef} className="font-mono text-sm text-white tabular-nums px-2">00:00 / 00:00</span>
+
+        <div className="flex items-center gap-2 ml-auto">
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            {t(language, 'psZoom')}
+            <input type="range" min={4} max={300} value={Math.round(pps)} onChange={(e) => { userZoomed.current = true; setPps(Number(e.target.value)); }} className="w-24 accent-emerald-500" />
+          </label>
+          {!readOnly && (recording ? (
+            <button onClick={() => void stopRecord()} className="btn-danger text-xs py-2 px-3"><Square className="w-4 h-4" /><span>{t(language, 'psStopRecord')}</span></button>
+          ) : (
+            <button onClick={() => void startRecord()} disabled={atLimit} title={atLimit ? t(language, 'psMaxTracks') : undefined}
+              className="btn-gold text-xs py-2 px-3 disabled:opacity-40 disabled:cursor-not-allowed"><Mic className="w-4 h-4 text-black" /><span>{t(language, 'psRecordTrack')}</span></button>
+          ))}
+        </div>
+      </div>
+
+      {!readOnly && (
+        <div className={`flex items-center gap-2 text-[11px] rounded-lg px-3 py-1.5 border ${recording ? 'text-amber-200 bg-amber-950/40 border-amber-500/40' : 'text-slate-400 border-transparent px-0'}`}>
+          <Headphones className="w-4 h-4 shrink-0" />{t(language, 'psHeadphones')}
+          {atLimit && <span className="ml-auto text-amber-300">{t(language, 'psMaxTracks')}</span>}
+        </div>
+      )}
+      {error && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{error}</div>}
+
+      {/* Timeline */}
+      <div ref={scrollerRef} className="overflow-x-auto overflow-y-hidden rounded-xl border border-emerald-900/50 bg-black/30">
+        <div className="relative" style={{ width: HEAD_W + totalW }}>
+          {/* Ruler */}
+          <div className="flex h-7 border-b border-emerald-900/50">
+            <div className="sticky left-0 z-20 shrink-0 bg-slate-950 border-r border-emerald-900/50" style={{ width: HEAD_W }} />
+            <div className="relative cursor-pointer select-none touch-none" style={{ width: totalW }} onPointerDown={onRulerDown} onPointerMove={onRulerMove}>
+              {ticks.map((s) => (
+                <div key={s} className="absolute top-0 bottom-0 border-l border-emerald-800/60 pl-1 text-[10px] text-slate-400 font-mono leading-7" style={{ left: s * pps }}>{formatDuration(s)}</div>
+              ))}
+            </div>
+          </div>
+
+          {rows.length === 0 && !recording && (
+            <div className="p-6 text-center text-xs text-slate-500" style={{ marginLeft: 0 }}>{t(language, 'psNoTracks')}</div>
+          )}
+
+          {rows.map((row) => {
+            const isRef = row.kind === 'ref';
+            const st = status[row.id] || 'loading';
+            const peaks = st === 'ready' ? eng().getPeaks(row.id) : null;
+            const buf = eng().getTrack(row.id)?.buffer;
+            const w = buf ? Math.max(2, buf.duration * pps) : 0;
+            const accent = isRef ? 'amber' : 'emerald';
+            const dim = row.muted ? 'opacity-40' : '';
+            const fb: RowState = { name: row.name, volume: row.volume, muted: row.muted };
+            const canEdit = !readOnly && !isRef && !row.pend;
+            return (
+              <div key={row.id} className="flex border-b border-emerald-900/30" style={{ height: ROW_H }}>
+                <div className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-slate-950 border-r border-emerald-900/50 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
+                  <div className="flex items-center gap-1 min-w-0">
+                    {isRef && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
+                    {canEdit ? (
+                      <input defaultValue={row.name} maxLength={60} aria-label={t(language, 'psRename')}
+                        onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== row.name) { patchRow(row.id, { name: v }, fb); onRename?.(row.id, v); } else e.target.value = row.name; }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                        className="w-full min-w-0 bg-transparent border-b border-transparent hover:border-emerald-700 focus:border-emerald-400 focus:outline-none text-xs font-semibold text-white" />
+                    ) : (
+                      <div className="min-w-0">
+                        {isRef && <div className="text-[9px] font-bold uppercase tracking-wide text-amber-400 leading-none">{t(language, 'psProfessor')}</div>}
+                        <div className="text-xs font-semibold text-white truncate" title={row.name}>{row.name}</div>
+                      </div>
+                    )}
+                    {canEdit && (
+                      <button onClick={() => setConfirmDel(row.id)} className="ml-auto text-slate-500 hover:text-red-400" aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
+                    )}
+                    {!readOnly && row.pend?.state === 'error' && (
+                      <button onClick={() => setConfirmDel(row.id)} className="ml-auto text-slate-500 hover:text-red-400" aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => toggleMute(row.id, fb, row.persistId)} aria-pressed={row.muted} title={t(language, 'psMute')}
+                      className={`${btn} ${row.muted ? 'bg-red-500/30 border-red-400 text-red-200' : 'border-emerald-800 text-slate-300 hover:border-emerald-500'}`}>M</button>
+                    <button onClick={() => toggleSolo(row.id)} aria-pressed={!!solo[row.id]} title={t(language, 'psSolo')}
+                      className={`${btn} ${solo[row.id] ? 'bg-amber-500/30 border-amber-400 text-amber-200' : 'border-emerald-800 text-slate-300 hover:border-emerald-500'}`}>S</button>
+                    <input type="range" min={0} max={1} step={0.05} value={row.volume} aria-label={t(language, 'psVolume')}
+                      onChange={(e) => changeVolume(row.id, Number(e.target.value), fb, row.persistId)}
+                      className={`flex-1 min-w-0 ${isRef ? 'accent-amber-500' : 'accent-emerald-500'}`} />
+                  </div>
+                </div>
+                <div className="relative" style={{ width: totalW }}>
+                  {st === 'loading' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" />{t(language, 'psLoadingAudio')}</div>}
+                  {st === 'error' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-red-300"><AlertTriangle className="w-3.5 h-3.5" />{t(language, 'psLoadFail')}</div>}
+                  {peaks && w > 0 && (
+                    <div className={`absolute rounded border ${dim} ${accent === 'amber' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/40'}`}
+                      style={{ left: row.offsetSec * pps, width: w, top: (ROW_H - WAVE_H) / 2, height: WAVE_H }}>
+                      <Waveform peaks={peaks} width={w} color={accent === 'amber' ? '#fbbf24' : '#34d399'} />
+                    </div>
+                  )}
+                  {row.pend && (
+                    <div className="absolute right-3 top-1.5 flex items-center gap-2 text-[11px] bg-slate-950/80 rounded px-2 py-0.5">
+                      {row.pend.state === 'uploading'
+                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /><span className="text-slate-300">{t(language, 'psUploading')}</span></>
+                        : <><AlertTriangle className="w-3.5 h-3.5 text-red-400" /><span className="text-red-300 max-w-[14rem] truncate" title={row.pend.error}>{t(language, 'psUploadFailed')}</span>
+                          <button onClick={() => void doUpload(row.pend!)} className="text-emerald-300 hover:text-white flex items-center gap-1"><RotateCcw className="w-3 h-3" />{t(language, 'psRetry')}</button></>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {recording && (
+            <div className="flex border-b border-red-900/40 bg-red-950/10" style={{ height: ROW_H }}>
+              <div className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-slate-950 border-r border-emerald-900/50 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
+                <div className="flex items-center gap-2 text-xs font-bold text-red-400"><span className="rec-dot" />{t(language, 'recording')}</div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-white tabular-nums">{formatDuration(recElapsed)}</span>
+                  <div className="flex-1 h-2 rounded bg-slate-800 overflow-hidden"><div ref={meterRef} className="h-full bg-emerald-400" style={{ width: '0%' }} /></div>
+                </div>
+              </div>
+              <div className="relative" style={{ width: totalW }}>
+                <div className="absolute rounded bg-red-500/25 border border-red-500/50" style={{ left: recFrom * pps, width: Math.max(2, recElapsed * pps), top: (ROW_H - WAVE_H) / 2, height: WAVE_H }} />
+              </div>
+            </div>
+          )}
+
+          {/* Playhead: moved through a ref in requestAnimationFrame */}
+          <div className="absolute top-0 bottom-0 pointer-events-none z-10" style={{ left: HEAD_W, width: 0 }}>
+            <div ref={playheadRef} className="absolute top-0 bottom-0 w-px bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.9)] will-change-transform" style={{ transform: 'translateX(0px)' }}>
+              <div className="absolute -top-0 -left-[5px] w-[11px] h-[8px] bg-rose-400" style={{ clipPath: 'polygon(0 0,100% 0,50% 100%)' }} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {confirmDel && (
+        <ConfirmDialog language={language} danger message={t(language, 'psConfirmDeleteTrack')} confirmLabel={t(language, 'delete')}
+          onCancel={() => setConfirmDel(null)} onConfirm={() => void confirmDelete()} />
+      )}
+    </div>
+  );
+};

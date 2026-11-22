@@ -105,7 +105,8 @@ export interface MediaItem {
   id: string;
   title: string;
   mimeType: string;
-  kind: 'AUDIO' | 'VIDEO';
+  kind: 'AUDIO' | 'VIDEO' | 'DOCUMENT';
+  originalName?: string | null;
   source: 'UPLOAD' | 'PROF_RECORDING';
   durationSec: number;
   sizeBytes: number;

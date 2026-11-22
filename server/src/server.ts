@@ -18,6 +18,7 @@ import * as auditController from './controllers/audit.controller.js';
 import * as mediaController from './controllers/media.controller.js';
 import * as learnerController from './controllers/learner.controller.js';
 import * as studentRecController from './controllers/studentRecording.controller.js';
+import * as practiceController from './controllers/practice.controller.js';
 import * as streamController from './controllers/stream.controller.js';
 import { setRealtime } from './realtime.js';
 
@@ -328,6 +329,22 @@ app.get('/api/student-recordings', ...staff, studentRecController.listAll);
 app.patch('/api/student-recordings/:id/grade', ...staff, studentRecController.grade);
 app.patch('/api/student-recordings/:id/lock', ...staff, studentRecController.setLock);
 app.delete('/api/student-recordings/:id', ...staff, studentRecController.removeAny);
+
+// Multitrack practice sessions ('/mine' routes must stay before ':id' routes)
+const learnerStudent = [...student, learnerController.requireLearner];
+app.post('/api/practice/sessions/mine', ...learnerStudent, practiceController.createSession);
+app.get('/api/practice/sessions/mine', ...learnerStudent, practiceController.listMine);
+app.get('/api/practice/sessions/mine/:id', ...learnerStudent, practiceController.getMine);
+app.patch('/api/practice/sessions/mine/:id', ...learnerStudent, practiceController.updateMine);
+app.delete('/api/practice/sessions/mine/:id', ...learnerStudent, practiceController.removeMine);
+app.post('/api/practice/sessions/mine/:id/tracks', ...learnerStudent, practiceController.uploadPracticeAudio, practiceController.addTrack);
+app.post('/api/practice/sessions/mine/:id/submit', ...learnerStudent, practiceController.submit);
+app.patch('/api/practice/tracks/mine/:trackId', ...learnerStudent, practiceController.updateTrack);
+app.delete('/api/practice/tracks/mine/:trackId', ...learnerStudent, practiceController.removeTrack);
+app.get('/api/practice/sessions', ...staff, practiceController.listAll);
+app.get('/api/practice/sessions/:id', ...staff, practiceController.getAny);
+app.patch('/api/practice/sessions/:id/review', ...staff, practiceController.review);
+app.delete('/api/practice/sessions/:id', ...staff, practiceController.removeAny);
 
 // --- MEDIA LIBRARY & SHARING (professor -> all / selected cabins) ---
 app.post('/api/media', ...staff, mediaController.uploadMediaMiddleware, mediaController.uploadMedia);

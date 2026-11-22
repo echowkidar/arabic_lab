@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import fs from 'fs';
+import path from 'path';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
@@ -9,7 +10,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_20
 
 // <audio>/<video> elements can't send an Authorization header, so after a
 // normal authenticated permission check we hand out a short-lived signed URL.
-type FileType = 'student' | 'media';
+type FileType = 'student' | 'media' | 'track';
 
 function isStaff(role?: string) {
   return role === 'PROFESSOR' || role === 'ADMIN';
@@ -30,12 +31,18 @@ export async function signFile(req: AuthRequest, res: Response) {
   try {
     const type = String(req.query.type) as FileType;
     const id = String(req.query.id || '');
-    if (!id || (type !== 'student' && type !== 'media')) return res.status(400).json({ error: 'Bad request' });
+    if (!id || (type !== 'student' && type !== 'media' && type !== 'track')) return res.status(400).json({ error: 'Bad request' });
 
     if (type === 'student') {
       const rec = await prisma.studentRecording.findUnique({ where: { id }, select: { learnerId: true } });
       if (!rec) return res.status(404).json({ error: 'Not found' });
       if (!isStaff(req.user?.role) && learnerIdFromHeader(req) !== rec.learnerId) {
+        return res.status(403).json({ error: 'PIN_REQUIRED', message: 'Only the owner (with PIN) or the professor can play this.' });
+      }
+    } else if (type === 'track') {
+      const tr = await prisma.practiceTrack.findUnique({ where: { id }, select: { session: { select: { learnerId: true } } } });
+      if (!tr) return res.status(404).json({ error: 'Not found' });
+      if (!isStaff(req.user?.role) && learnerIdFromHeader(req) !== tr.session.learnerId) {
         return res.status(403).json({ error: 'PIN_REQUIRED', message: 'Only the owner (with PIN) or the professor can play this.' });
       }
     } else {
@@ -67,10 +74,22 @@ export async function streamFile(req: AuthRequest, res: Response) {
       return res.status(403).json({ error: 'Invalid link' });
     }
 
-    const row = type === 'student'
-      ? await prisma.studentRecording.findUnique({ where: { id }, select: { filePath: true, mimeType: true } })
-      : await prisma.mediaItem.findUnique({ where: { id }, select: { filePath: true, mimeType: true } });
+    let row: { filePath: string; mimeType: string; title?: string; originalName?: string | null; kind?: string } | null;
+    if (type === 'student') row = await prisma.studentRecording.findUnique({ where: { id }, select: { filePath: true, mimeType: true } });
+    else if (type === 'track') row = await prisma.practiceTrack.findUnique({ where: { id }, select: { filePath: true, mimeType: true } });
+    else row = await prisma.mediaItem.findUnique({ where: { id }, select: { filePath: true, mimeType: true, title: true, originalName: true, kind: true } });
     if (!row || !fs.existsSync(row.filePath)) return res.status(404).json({ error: 'File missing' });
+
+    const wantDownload = String(req.query.download || '') === '1';
+    if (type === 'media' && (wantDownload || row.kind === 'DOCUMENT')) {
+      const ext = path.extname(row.filePath);
+      let name = row.originalName || `${row.title || 'file'}${ext}`;
+      if (!path.extname(name) && ext) name += ext;
+      name = name.replace(/[\\/:*?"<>|\r\n]/g, '_').slice(0, 150) || `file${ext}`;
+      const ascii = name.replace(/[^\x20-\x7e]/g, '_');
+      res.setHeader('Content-Disposition',
+        `${wantDownload ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    }
 
     res.setHeader('Cache-Control', 'private, max-age=600');
     res.type(row.mimeType);

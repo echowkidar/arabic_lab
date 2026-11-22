@@ -6,6 +6,7 @@ import { AudioAnalyzer } from '../services/audioAnalyzer';
 import { BroadcastViewerModal } from './BroadcastViewerModal';
 import { VoiceRecorder } from './student/VoiceRecorder';
 import { MyRecordings } from './student/MyRecordings';
+import { PracticeStudio } from './student/PracticeStudio';
 import { MaterialsPlayer } from './student/MaterialsPlayer';
 import { lockLearner } from '../services/learnerSession';
 import { t } from '../i18n';
@@ -311,6 +312,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
         <div className="lg:col-span-7 space-y-6">
           <VoiceRecorder language={language} onSaved={() => setRecordingsVersion((v) => v + 1)} />
           <MyRecordings language={language} refreshKey={recordingsVersion} />
+          <PracticeStudio language={language} />
 
           <div className="glass-panel p-6">
             <div className="flex items-center justify-between border-b border-emerald-900/50 pb-4 mb-5">
