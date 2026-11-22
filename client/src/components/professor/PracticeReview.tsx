@@ -40,8 +40,19 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
     const refresh = () => { void load(); };
     socket.on('practice:submitted', refresh);
     socket.on('practice:removed', refresh);
-    return () => { socket.off('practice:submitted', refresh); socket.off('practice:removed', refresh); };
+    socket.on('practice:updated', refresh);
+    return () => { socket.off('practice:submitted', refresh); socket.off('practice:removed', refresh); socket.off('practice:updated', refresh); };
   }, [load]);
+
+  // A student added/removed a track in the session that is currently open: reload it.
+  useEffect(() => {
+    const onUpdated = (p?: { sessionId?: string }) => {
+      if (!selectedId || p?.sessionId !== selectedId) return;
+      getPracticeSession(selectedId).then((s) => setDetail((d) => (d && d.id === s.id ? s : d))).catch(() => {});
+    };
+    socket.on('practice:updated', onUpdated);
+    return () => { socket.off('practice:updated', onUpdated); };
+  }, [selectedId]);
 
   // Fetch the full session (with tracks) whenever another one is picked
   useEffect(() => {

@@ -207,7 +207,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     };
     id = requestAnimationFrame(loopFn);
     return () => cancelAnimationFrame(id);
-  }, [playing, recording, paint, pps]);
+  }, [playing, recording, paint, pps, engDur]); // engDur: repaint "0:00 / total" once tracks finish loading
 
   // keep the learner PIN session alive while practising
   useEffect(() => {

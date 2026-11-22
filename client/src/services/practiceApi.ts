@@ -42,6 +42,8 @@ export const MAX_PRACTICE_TRACKS = 12;
 // Student (learner PIN session)
 export const createMyPracticeSession = (title: string, referenceMediaId?: string | null) =>
   request<{ session: PracticeSession }>('/practice/sessions/mine', { method: 'POST', learner: true, json: { title, referenceMediaId: referenceMediaId || undefined } }).then((d) => d.session);
+export const createPracticeFromRecording = (recordingId: string) =>
+  request<{ session: PracticeSession }>(`/practice/sessions/mine/from-recording/${recordingId}`, { method: 'POST', learner: true }).then((d) => d.session);
 export const listMyPracticeSessions = () =>
   request<{ sessions: PracticeSession[] }>('/practice/sessions/mine', { learner: true }).then((d) => d.sessions);
 export const getMyPracticeSession = (id: string) =>

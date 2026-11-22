@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Layers, X, Plus, ArrowLeft, Send, Trash2, Loader2, Award, FolderOpen, Lock, RefreshCw } from 'lucide-react';
+import { Layers, X, Plus, ArrowLeft, Trash2, Loader2, Award, FolderOpen, Lock, RefreshCw } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getPlaybackUrl, listMySharedMedia } from '../../services/api';
 import {
   PracticeSession, PracticeTrack, createMyPracticeSession, listMyPracticeSessions, getMyPracticeSession, updateMyPracticeSession,
-  deleteMyPracticeSession, uploadPracticeTrack, updateMyPracticeTrack, deleteMyPracticeTrack, submitMyPracticeSession, getTrackUrl,
+  deleteMyPracticeSession, uploadPracticeTrack, updateMyPracticeTrack, deleteMyPracticeTrack, getTrackUrl,
 } from '../../services/practiceApi';
 import { useLearnerSession, touchLearner } from '../../services/learnerSession';
 import { formatDateTime } from '../../services/recorder';
@@ -25,9 +25,14 @@ export const PracticeStatusChip: React.FC<{ status: PracticeSession['status']; l
       </span>
     );
   }
-  if (status === 'SUBMITTED') return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/50">{t(language, 'submitted')}</span>;
-  return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700/50 text-slate-300 border border-slate-500/40">{t(language, 'draft')}</span>;
+  return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/50">{t(language, 'sharedWithProf')}</span>;
 };
+
+// Lets other components (e.g. "Add another track" on a recording) open the studio on a session.
+const studioOpeners = new Set<(sessionId: string) => void>();
+export function openPracticeStudio(sessionId: string) {
+  studioOpeners.forEach((fn) => fn(sessionId));
+}
 
 const inputCls = 'w-full bg-slate-900/90 border border-emerald-900/60 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400';
 const errCls = 'text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2';
@@ -51,6 +56,12 @@ export const PracticeStudio: React.FC<{ language: Language }> = ({ language }) =
   }, [session]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const opener = (id: string) => { void load(); setOpen({ id, creating: false }); };
+    studioOpeners.add(opener);
+    return () => { studioOpeners.delete(opener); };
+  }, [load]);
 
   useEffect(() => {
     const refresh = () => { void load(); };
@@ -231,9 +242,7 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
                       </button>
                       <div className="flex gap-2">
                         <button onClick={() => setOpenId(s.id)} className="btn-outline text-[11px] py-1 px-2.5"><FolderOpen className="w-3.5 h-3.5" /><span>{t(language, 'psOpenStudio')}</span></button>
-                        {s.status === 'DRAFT' && (
-                          <button onClick={() => setConfirmDelete(s)} className="btn-outline text-[11px] py-1 px-2.5 text-red-300 border-red-500/40"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>
-                        )}
+                        <button onClick={() => setConfirmDelete(s)} className="btn-outline text-[11px] py-1 px-2.5 text-red-300 border-red-500/40"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>
                       </div>
                     </li>
                   );
@@ -267,8 +276,6 @@ interface SessionEditorProps {
 const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs, onChanged, onGone, onDelete }) => {
   const [session, setSession] = useState<PracticeSession | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [confirmSend, setConfirmSend] = useState(false);
   const pendingSaves = useRef(new Map<string, { patch: { volume?: number; muted?: boolean }; timer: number }>());
 
   const flush = () => {
@@ -317,18 +324,9 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
     try { setSession(await updateMyPracticeSession(session.id, { referenceMediaId: id || null })); void onChanged(); } catch (err: any) { setError(err.message); }
   };
 
-  const submit = async () => {
-    if (!session) return;
-    setConfirmSend(false);
-    setBusy(true);
-    flush();
-    try { setSession(await submitMyPracticeSession(session.id)); void onChanged(); } catch (err: any) { setError(err.message); }
-    finally { setBusy(false); }
-  };
-
   if (!session) return error ? <div className={errCls}>{error}</div> : <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-emerald-400" /></div>;
 
-  const editable = session.status === 'DRAFT';
+  const editable = true; // students can always add/delete/rename tracks
   const reference = session.referenceMediaId && session.referenceKind
     ? { id: session.referenceMediaId, title: session.referenceTitle || t(language, 'psReference'), kind: session.referenceKind }
     : null;
@@ -352,15 +350,12 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
                 {refs.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
               </select>
             </label>
-            <button onClick={() => setConfirmSend(true)} disabled={busy || tracks.length === 0} className="btn-gold text-xs py-2 px-3 disabled:opacity-40">
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 text-black" />}<span>{t(language, 'psSendToProf')}</span>
-            </button>
             <button onClick={() => onDelete(session)} className="btn-outline text-xs py-2 px-3 text-red-300 border-red-500/40"><Trash2 className="w-4 h-4" /><span>{t(language, 'delete')}</span></button>
           </>
         )}
       </div>
 
-      {!editable && <p className="text-[11px] text-slate-400 flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />{t(language, 'psReadOnlyNote')}</p>}
+      <p className="text-[11px] text-slate-400 flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />{t(language, 'psProfCanListen')}</p>
 
       {session.status === 'REVIEWED' && (
         <div className="rounded-xl bg-amber-950/30 border border-amber-500/40 p-4 space-y-1.5">
@@ -387,10 +382,6 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
         onDelete={async (id) => { touchLearner(); await deleteMyPracticeTrack(id); setTracks((l) => l.filter((x) => x.id !== id)); void onChanged(); }}
       />
 
-      {confirmSend && (
-        <ConfirmDialog language={language} message={t(language, 'psConfirmSend')} confirmLabel={t(language, 'psSendToProf')}
-          onCancel={() => setConfirmSend(false)} onConfirm={() => void submit()} />
-      )}
     </div>
   );
 };

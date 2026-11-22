@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FolderLock, Lock, Unlock, Play, Send, Trash2, Loader2, RefreshCw, Award, CalendarDays, Clock, Timer } from 'lucide-react';
+import { FolderLock, Lock, Unlock, Play, Layers, Trash2, Loader2, RefreshCw, Award, CalendarDays, Clock, Timer } from 'lucide-react';
 import { Language, StudentRecording } from '../../types';
 import { t } from '../../i18n';
-import { listMyRecordings, submitRecording, deleteMyRecording } from '../../services/api';
+import { listMyRecordings, deleteMyRecording } from '../../services/api';
 import { useLearnerSession, lockLearner, touchLearner } from '../../services/learnerSession';
 import { formatDuration, formatDateTime } from '../../services/recorder';
 import { socket } from '../../services/socket';
+import { createPracticeFromRecording } from '../../services/practiceApi';
+import { openPracticeStudio } from './PracticeStudio';
 import { LearnerGate } from './LearnerGate';
 import { SignedAudio } from '../common/SignedAudio';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -23,10 +25,7 @@ export const StatusChip: React.FC<{ rec: StudentRecording; language: Language }>
       </span>
     );
   }
-  if (rec.status === 'SUBMITTED') {
-    return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/50">{t(language, 'submitted')}</span>;
-  }
-  return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700/50 text-slate-300 border border-slate-500/40">{t(language, 'draft')}</span>;
+  return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/50">{t(language, 'sharedWithProf')}</span>;
 };
 
 export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey }) => {
@@ -124,11 +123,9 @@ export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey
                     <button onClick={() => { touchLearner(); setPlayingId(playingId === r.id ? null : r.id); }} className="btn-outline text-[11px] py-1 px-2.5">
                       <Play className="w-3.5 h-3.5" /><span>{playingId === r.id ? t(language, 'close') : t(language, 'play')}</span>
                     </button>
-                    {r.status === 'DRAFT' && (
-                      <button onClick={() => act(r.id, () => submitRecording(r.id))} disabled={busyId === r.id} className="btn-gold text-[11px] py-1 px-2.5 disabled:opacity-50">
-                        {busyId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-black" />}<span>{t(language, 'submit')}</span>
-                      </button>
-                    )}
+                    <button onClick={() => act(r.id, async () => { openPracticeStudio((await createPracticeFromRecording(r.id)).id); })} disabled={busyId === r.id} className="btn-gold text-[11px] py-1 px-2.5 disabled:opacity-50">
+                      {busyId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5 text-black" />}<span>{t(language, 'addAnotherTrack')}</span>
+                    </button>
                     <button onClick={() => setConfirmDelete(r)} disabled={r.locked || busyId === r.id}
                       title={r.locked ? t(language, 'lockedReason') : t(language, 'delete')}
                       className="btn-outline text-[11px] py-1 px-2.5 text-red-300 border-red-500/40 disabled:opacity-40 disabled:cursor-not-allowed">

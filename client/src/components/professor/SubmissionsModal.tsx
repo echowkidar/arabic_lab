@@ -107,7 +107,7 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
       // jump to the next pending submission for fast grading
       if (filter === 'PENDING') {
         const i = visible.findIndex((x) => x.id === r.id);
-        const nextPending = visible.slice(i + 1).find((x) => x.status === 'SUBMITTED');
+        const nextPending = visible.slice(i + 1).find((x) => x.status !== 'GRADED');
         void load();
         setSelectedId(nextPending ? nextPending.id : r.id);
       }
@@ -131,7 +131,7 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
     catch (e: any) { setError(e.message); }
   };
 
-  const pendingCount = items.filter((r) => r.status === 'SUBMITTED').length;
+  const pendingCount = items.filter((r) => r.status !== 'GRADED').length;
   const tab = (f: Filter, label: string) => (
     <button onClick={() => { setFilter(f); setSelectedId(null); }}
       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${filter === f ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>{label}</button>

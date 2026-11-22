@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, RotateCcw, Trash2, Save, Loader2, CheckCircle2 } from 'lucide-react';
+import { Mic, Square, RotateCcw, Trash2, Save, Loader2, CheckCircle2, Layers } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
@@ -7,6 +7,8 @@ import { AudioAnalyzer } from '../../services/audioAnalyzer';
 import { startAudioRecording, ActiveRecording, formatDuration } from '../../services/recorder';
 import { uploadStudentRecording } from '../../services/api';
 import { useLearnerSession, touchLearner, getLearnerSession } from '../../services/learnerSession';
+import { createPracticeFromRecording } from '../../services/practiceApi';
+import { openPracticeStudio } from './PracticeStudio';
 import { LearnerGate } from './LearnerGate';
 
 const MAX_SEC = 10 * 60;
@@ -26,7 +28,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const [take, setTake] = useState<{ blob: Blob; url: string; durationSec: number } | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [savedFlash, setSavedFlash] = useState(false);
+  const [savedRec, setSavedRec] = useState<{ id: string } | null>(null);
+  const [layering, setLayering] = useState(false);
   const [needPin, setNeedPin] = useState(false);
 
   const streamRef = useRef<MediaStream | null>(null);
@@ -53,6 +56,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
 
   const start = async () => {
     setError(null);
+    setSavedRec(null);
     try {
       const stream = await getMicStream();
       streamRef.current = stream;
@@ -84,6 +88,19 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     setPhase('review');
   };
 
+  const layerAnother = async () => {
+    if (!savedRec) return;
+    setLayering(true);
+    setError(null);
+    try {
+      const s = await createPracticeFromRecording(savedRec.id);
+      touchLearner();
+      setSavedRec(null);
+      openPracticeStudio(s.id);
+    } catch (e: any) { setError(e.message); }
+    finally { setLayering(false); }
+  };
+
   const discard = () => {
     if (take) URL.revokeObjectURL(take.url);
     setTake(null);
@@ -97,14 +114,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     setPhase('saving');
     setError(null);
     try {
-      await uploadStudentRecording(take.blob, title.trim() || `${t(language, 'voiceRecorder')} ${new Date().toLocaleString()}`, take.durationSec);
+      const saved = await uploadStudentRecording(take.blob, title.trim() || `${t(language, 'voiceRecorder')} ${new Date().toLocaleString()}`, take.durationSec);
       touchLearner();
       URL.revokeObjectURL(take.url);
       setTake(null);
       setTitle('');
       setPhase('idle');
-      setSavedFlash(true);
-      setTimeout(() => setSavedFlash(false), 3500);
+      setSavedRec({ id: saved.id });
       onSaved();
     } catch (e: any) {
       setError(e.message);
@@ -133,8 +149,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
             <Mic className="w-9 h-9" />
           </button>
           <span className="mt-3 text-sm font-semibold text-slate-200">{t(language, 'startRecording')}</span>
-          {savedFlash && (
-            <span className="mt-3 text-xs text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />{t(language, 'saved')}</span>
+          {savedRec && (
+            <div className="mt-3 flex flex-col items-center gap-2">
+              <span className="text-xs text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />{t(language, 'saved')}</span>
+              <button onClick={() => void layerAnother()} disabled={layering} className="btn-gold text-xs py-2 px-4 disabled:opacity-50">
+                {layering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4 text-black" />}<span>{t(language, 'recordAnotherOver')}</span>
+              </button>
+            </div>
           )}
         </div>
       )}

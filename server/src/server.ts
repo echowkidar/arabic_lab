@@ -333,6 +333,7 @@ app.delete('/api/student-recordings/:id', ...staff, studentRecController.removeA
 // Multitrack practice sessions ('/mine' routes must stay before ':id' routes)
 const learnerStudent = [...student, learnerController.requireLearner];
 app.post('/api/practice/sessions/mine', ...learnerStudent, practiceController.createSession);
+app.post('/api/practice/sessions/mine/from-recording/:recordingId', ...learnerStudent, practiceController.createFromRecording);
 app.get('/api/practice/sessions/mine', ...learnerStudent, practiceController.listMine);
 app.get('/api/practice/sessions/mine/:id', ...learnerStudent, practiceController.getMine);
 app.patch('/api/practice/sessions/mine/:id', ...learnerStudent, practiceController.updateMine);

@@ -5,7 +5,7 @@ import { Language } from './types';
 const dict = {
   // Practice studio
   psTitle: { en: 'Practice Studio', ar: 'استوديو التدريب', ur: 'پریکٹس اسٹوڈیو' },
-  psIntro: { en: 'Record several takes along with the professor\'s track, then send the session for review.', ar: 'سجّل عدة محاولات مع مقطع الأستاذ ثم أرسل الجلسة للمراجعة.', ur: 'پروفیسر کے ٹریک کے ساتھ کئی ٹیکس ریکارڈ کریں، پھر سیشن جائزے کے لیے بھیجیں۔' },
+  psIntro: { en: 'Record several takes on separate tracks (along with the professor\'s track). Your professor can listen to them right away.', ar: 'سجّل عدة محاولات على مسارات منفصلة (مع مقطع الأستاذ). يستطيع الأستاذ الاستماع إليها فوراً.', ur: 'الگ الگ ٹریکس پر کئی ٹیکس ریکارڈ کریں (پروفیسر کے ٹریک کے ساتھ)۔ پروفیسر انہیں فوراً سن سکتے ہیں۔' },
   psSignIn: { en: 'Unlock with your Roll No and PIN to use the Practice Studio', ar: 'افتح برقمك الجامعي والرمز السري لاستخدام استوديو التدريب', ur: 'پریکٹس اسٹوڈیو کے لیے رول نمبر اور PIN سے کھولیں' },
   psProfessor: { en: 'Professor', ar: 'الأستاذ', ur: 'پروفیسر' },
   psNewSession: { en: 'New session', ar: 'جلسة جديدة', ur: 'نیا سیشن' },
@@ -43,6 +43,10 @@ const dict = {
   psUploadFailed: { en: 'Upload failed', ar: 'فشل الرفع', ur: 'اپلوڈ ناکام' },
   psRetry: { en: 'Retry', ar: 'إعادة المحاولة', ur: 'دوبارہ کوشش' },
   psMaxTracks: { en: 'Maximum 12 tracks per session', ar: 'الحد الأقصى 12 مساراً لكل جلسة', ur: 'ہر سیشن میں زیادہ سے زیادہ 12 ٹریکس' },
+  sharedWithProf: { en: 'Shared with professor', ar: 'مشارك مع الأستاذ', ur: 'پروفیسر کے ساتھ شیئر کیا گیا' },
+  addAnotherTrack: { en: 'Add another track', ar: 'أضف مسارًا آخر', ur: 'ایک اور ٹریک شامل کریں' },
+  recordAnotherOver: { en: 'Record another track over this', ar: 'سجّل مسارًا آخر فوق هذا', ur: 'اس کے اوپر ایک اور ٹریک ریکارڈ کریں' },
+  psProfCanListen: { en: 'Your professor can listen to this session.', ar: 'يمكن للأستاذ الاستماع إلى هذه الجلسة.', ur: 'آپ کے پروفیسر یہ سیشن سن سکتے ہیں۔' },
   psReadOnlyNote: { en: 'This session was sent to the professor and can no longer be edited.', ar: 'تم إرسال هذه الجلسة إلى الأستاذ ولا يمكن تعديلها.', ur: 'یہ سیشن پروفیسر کو بھیجا جا چکا ہے اور اب تبدیل نہیں ہو سکتا۔' },
   psFeedback: { en: 'Professor\'s feedback', ar: 'ملاحظات الأستاذ', ur: 'پروفیسر کا تبصرہ' },
   psSaveReview: { en: 'Save review', ar: 'حفظ المراجعة', ur: 'جائزہ محفوظ کریں' },

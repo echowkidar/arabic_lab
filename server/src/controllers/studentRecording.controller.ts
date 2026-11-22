@@ -52,9 +52,13 @@ export async function create(req: LearnerRequest, res: Response) {
         mimeType: req.file.mimetype || 'audio/webm',
         durationSec,
         sizeBytes: req.file.size,
+        // No separate "submit" step: a saved recording is visible to the professor right away.
+        status: 'SUBMITTED',
+        submittedAt: new Date(),
       },
       include: { learner: { select: learnerSelect } },
     });
+    emitTo('professors', 'submission:new', { recording: view(rec) });
     return res.status(201).json({ recording: view(rec) });
   } catch (error: any) {
     if (req.file) removeFile(req.file.path);
@@ -104,7 +108,7 @@ export async function removeMine(req: LearnerRequest, res: Response) {
     }
     await prisma.studentRecording.delete({ where: { id: rec.id } });
     removeFile(rec.filePath);
-    if (rec.status === 'SUBMITTED') emitTo('professors', 'submission:removed', { id: rec.id });
+    if (rec.status !== 'GRADED') emitTo('professors', 'submission:removed', { id: rec.id });
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -117,14 +121,12 @@ export async function listAll(req: AuthRequest, res: Response) {
   try {
     const status = String(req.query.status || '');
     const where: any = {};
-    if (status === 'PENDING') where.status = 'SUBMITTED';
+    if (status === 'PENDING') where.status = { in: ['DRAFT', 'SUBMITTED'] };
     else if (status === 'GRADED') where.status = 'GRADED';
-    else if (status === 'ALL') where.status = { in: ['SUBMITTED', 'GRADED'] };
-    // DRAFTs are private to the student until they submit.
-    else where.status = { in: ['SUBMITTED', 'GRADED'] };
+    // ALL (default): everything, legacy DRAFTs included.
     const rows = await prisma.studentRecording.findMany({
       where,
-      orderBy: [{ submittedAt: 'desc' }, { recordedAt: 'desc' }],
+      orderBy: [{ recordedAt: 'desc' }],
       include: { learner: { select: learnerSelect } },
       take: 500,
     });
