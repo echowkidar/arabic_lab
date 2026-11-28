@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, RotateCcw, Trash2, Save, Loader2, CheckCircle2, Layers } from 'lucide-react';
+import { Mic, Square, RotateCcw, Trash2, Save, Loader2, CircleCheck, Layers } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
@@ -135,25 +135,24 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     <div className="glass-panel p-5 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Mic className="w-5 h-5 text-emerald-400" />
-          <h3 className="text-base font-bold text-white">{t(language, 'voiceRecorder')}</h3>
+          <Mic className="w-5 h-5 text-slate-400" aria-hidden />
+          <h3 className="text-base font-semibold text-white">{t(language, 'voiceRecorder')}</h3>
         </div>
-        <span className="text-[10px] text-slate-500 font-mono">{t(language, 'maxLength')}</span>
+        <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>
       </div>
       <p className="text-xs text-slate-400">{t(language, 'recorderHint')}</p>
 
       {phase === 'idle' && (
         <div className="flex flex-col items-center py-4">
           <button onClick={start} aria-label={t(language, 'startRecording')}
-            className="w-20 h-20 rounded-full bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center shadow-[0_0_30px_rgba(239,68,68,0.45)] hover:scale-105 transition-transform">
-            <Mic className="w-9 h-9" />
+            className="btn-danger btn-lg">
+            <Mic className="w-5 h-5" aria-hidden /><span>{t(language, 'startRecording')}</span>
           </button>
-          <span className="mt-3 text-sm font-semibold text-slate-200">{t(language, 'startRecording')}</span>
           {savedRec && (
             <div className="mt-3 flex flex-col items-center gap-2">
-              <span className="text-xs text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />{t(language, 'saved')}</span>
-              <button onClick={() => void layerAnother()} disabled={layering} className="btn-gold text-xs py-2 px-4 disabled:opacity-50">
-                {layering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4 text-black" />}<span>{t(language, 'recordAnotherOver')}</span>
+              <span className="text-xs text-emerald-300 flex items-center gap-1.5"><CircleCheck className="w-4 h-4" aria-hidden />{t(language, 'saved')}</span>
+              <button onClick={() => void layerAnother()} disabled={layering} className="btn-outline">
+                {layering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}<span>{t(language, 'recordAnotherOver')}</span>
               </button>
             </div>
           )}
@@ -171,8 +170,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
               return <div key={i} className="w-1.5 rounded-sm bg-emerald-400/90 transition-all duration-100" style={{ height: `${h}%` }} />;
             })}
           </div>
-          <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>
-          <button onClick={() => void stop()} className="btn-danger text-sm py-2.5 px-6"><Square className="w-4 h-4" /><span>{t(language, 'stopRecording')}</span></button>
+          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>
+          <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" /><span>{t(language, 'stopRecording')}</span></button>
         </div>
       )}
 
@@ -183,9 +182,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           </div>
           <audio src={take.url} controls className="w-full" />
           <label className="block">
-            <span className="text-[11px] font-semibold text-slate-400">{t(language, 'title')}</span>
+            <span className="field-label">{t(language, 'title')}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'titlePlaceholder')}
-              className="w-full bg-slate-900/90 border border-emerald-900/60 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+              className="input" />
           </label>
 
           {needPin && !session && (
@@ -193,17 +192,17 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           )}
 
           <div className="flex flex-wrap gap-2">
-            <button onClick={save} disabled={phase === 'saving'} className="btn-primary text-xs py-2 px-4 disabled:opacity-50">
+            <button onClick={save} disabled={phase === 'saving'} className="btn-primary">
               {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>{phase === 'saving' ? t(language, 'saving') : t(language, 'save')}</span>
             </button>
-            <button onClick={() => { discard(); void start(); }} disabled={phase === 'saving'} className="btn-outline text-xs py-2 px-3"><RotateCcw className="w-4 h-4" /><span>{t(language, 'reRecord')}</span></button>
-            <button onClick={discard} disabled={phase === 'saving'} className="btn-outline text-xs py-2 px-3 text-red-300 border-red-500/40"><Trash2 className="w-4 h-4" /><span>{t(language, 'discard')}</span></button>
+            <button onClick={() => { discard(); void start(); }} disabled={phase === 'saving'} className="btn-outline"><RotateCcw className="w-4 h-4" /><span>{t(language, 'reRecord')}</span></button>
+            <button onClick={discard} disabled={phase === 'saving'} className="btn-ghost"><Trash2 className="w-4 h-4" /><span>{t(language, 'discard')}</span></button>
           </div>
         </div>
       )}
 
-      {error && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{error}</div>}
+      {error && <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</div>}
     </div>
   );
 };

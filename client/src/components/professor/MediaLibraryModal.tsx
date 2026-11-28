@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  X, Library, Upload, Mic, Square, Send, Trash2, Film, Music, Loader2, CheckCircle2, Users, Radio, Play, Pause,
-  RotateCcw, Save, Eye, Share2, Monitor, FileText, Download,
+  X, Library, Upload, Mic, Square, Trash2, FileVideoCamera, FileMusic, Loader2, CheckCircle2, Users, Radio, Play, Pause,
+  RotateCcw, Save, Eye, Share2, ScreenShare, FileText, FileSpreadsheet, Presentation, Download,
 } from 'lucide-react';
 import { Cabin, Language, MediaItem, MediaShare } from '../../types';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import {
   listMediaItems, uploadMediaItem, deleteMediaItem, shareMediaItems, listMediaShares, revokeMediaShare, downloadMediaItem, getPlaybackUrl,
 } from '../../services/api';
@@ -35,10 +35,13 @@ function docExt(m: MediaItem): string {
   if (/\.(xlsx?|csv|ods)$/.test(n)) return 'xls';
   return 'doc';
 }
-const DOC_COLOR: Record<string, string> = { pdf: 'text-red-400', ppt: 'text-orange-400', xls: 'text-emerald-400', doc: 'text-blue-400' };
+const DOC_COLOR: Record<string, string> = { pdf: 'text-slate-300', ppt: 'text-slate-300', xls: 'text-slate-300', doc: 'text-slate-300' };
 const KindIcon: React.FC<{ m: MediaItem; cls?: string }> = ({ m, cls = 'w-5 h-5 shrink-0' }) =>
-  m.kind === 'DOCUMENT' ? <FileText className={`${cls} ${DOC_COLOR[docExt(m)]}`} />
-    : m.kind === 'VIDEO' ? <Film className={`${cls} text-cyan-400`} /> : <Music className={`${cls} text-amber-400`} />;
+  m.kind === 'DOCUMENT'
+    ? (docExt(m) === 'xls' ? <FileSpreadsheet aria-hidden className={`${cls} ${DOC_COLOR.xls}`} />
+      : docExt(m) === 'ppt' ? <Presentation aria-hidden className={`${cls} ${DOC_COLOR.ppt}`} />
+      : <FileText aria-hidden className={`${cls} ${DOC_COLOR[docExt(m)]}`} />)
+    : m.kind === 'VIDEO' ? <FileVideoCamera aria-hidden className={`${cls} text-sky-400`} /> : <FileMusic aria-hidden className={`${cls} text-emerald-400`} />;
 
 type Tab = 'library' | 'record' | 'share' | 'shared';
 
@@ -109,75 +112,76 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
   };
 
   const tabBtn = (id: Tab, icon: React.ReactNode, label: string, badge?: number) => (
-    <button onClick={() => setTab(id)} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${tab === id ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
+    <button onClick={() => setTab(id)} aria-pressed={tab === id}>
       {icon}<span>{label}</span>
-      {badge ? <span className="ml-0.5 px-1.5 rounded-full bg-amber-500 text-black text-[10px] font-bold">{badge}</span> : null}
+      {badge ? <span className="count-chip">{badge}</span> : null}
     </button>
   );
 
   return (
     <div className="modal-backdrop">
-      <div className="glass-panel-elevated w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden border border-amber-500/40 shadow-2xl">
-        <div className="px-6 py-4 bg-slate-950/80 border-b border-emerald-900/50 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/50 flex items-center justify-center"><Library className="w-5 h-5" /></div>
-            <h2 className="text-lg font-bold text-white">{cabinLabel ? `${t(language, 'shareFilesTitle')} → ${cabinLabel}` : t(language, 'mediaLibrary')}</h2>
+      <div className="glass-panel-elevated w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-white">{cabinLabel ? tf(language, 'media.shareHeader', { title: t(language, 'shareFilesTitle'), cabins: cabinLabel }) : t(language, 'mediaLibrary')}</h2>
           </div>
-          <button onClick={onClose} className="btn-icon" aria-label={t(language, 'close')}><X className="w-5 h-5 text-slate-400" /></button>
+          <button onClick={onClose} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" /></button>
         </div>
 
         {cabinLabel && (
-          <div className="px-6 py-2.5 bg-amber-500/15 border-b border-amber-500/40 text-xs text-amber-200 flex flex-wrap items-center gap-x-3">
-            <Share2 className="w-4 h-4 text-amber-300" />
-            <strong>{t(language, 'sharingTo')} {initialCabins!.length === 1 ? `Cabin ${String(initialCabins![0]).padStart(2, '0')}` : cabinLabel}{targetCabin?.student?.name ? ` · ${targetCabin.student.name}` : ''}</strong>
-            <span className="text-amber-300/80">{t(language, 'sharingToHint')}</span>
+          <div className="px-5 py-2.5 bg-emerald-500/10 border-b border-white/10 text-sm text-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Share2 className="w-4 h-4 text-emerald-300" aria-hidden />
+            <strong className="font-semibold">{t(language, 'sharingTo')} {initialCabins!.length === 1 ? tf(language, 'media.cabinN', { n: String(initialCabins![0]).padStart(2, '0') }) : cabinLabel}{targetCabin?.student?.name ? ` · ${targetCabin.student.name}` : ''}</strong>
+            <span className="text-slate-400">{t(language, 'sharingToHint')}</span>
           </div>
         )}
 
-        <div className="px-6 py-2 bg-emerald-950/40 border-b border-emerald-900/40 flex flex-wrap items-center gap-1">
-          {tabBtn('library', <Library className="w-4 h-4" />, t(language, 'library'), items.length)}
-          {tabBtn('record', <Mic className="w-4 h-4" />, t(language, 'recordAudio'))}
-          {tabBtn('share', <Send className="w-4 h-4" />, t(language, 'share'), selected.size)}
-          {tabBtn('shared', <Share2 className="w-4 h-4" />, t(language, 'activeShares'))}
-          {flash && <span className="ml-auto text-xs text-emerald-300 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" />{flash}</span>}
+        <div className="px-5 py-3 border-b border-white/10 flex flex-wrap items-center gap-3">
+          <div className="segmented">
+            {tabBtn('library', <Library className="w-4 h-4" aria-hidden />, t(language, 'library'), items.length)}
+            {tabBtn('record', <Mic className="w-4 h-4" aria-hidden />, t(language, 'recordAudio'))}
+            {tabBtn('share', <Share2 className="w-4 h-4" aria-hidden />, t(language, 'share'), selected.size)}
+            {tabBtn('shared', <Users className="w-4 h-4" aria-hidden />, t(language, 'activeShares'))}
+          </div>
+          {flash && <span className="ms-auto text-sm text-emerald-300 flex items-center gap-1.5" role="status"><CheckCircle2 className="w-4 h-4" />{flash}</span>}
         </div>
 
         {error && (
-          <div className="mx-6 mt-3 text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2 flex justify-between gap-2">
-            <span>{error}</span><button onClick={() => setError(null)} className="text-red-200"><X className="w-3.5 h-3.5" /></button>
+          <div className="mx-5 mt-3 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2 flex items-center justify-between gap-2" role="alert">
+            <span>{error}</span><button onClick={() => setError(null)} className="text-red-200 hover:text-white" title={t(language, 'media.dismiss')} aria-label={t(language, 'media.dismiss')}><X className="w-3.5 h-3.5" aria-hidden /></button>
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-5">
           {tab === 'library' && (
             <div className="space-y-4">
               <label
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
                 onDrop={(e) => { e.preventDefault(); setDragOver(false); void uploadFiles(e.dataTransfer.files); }}
-                className={`flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed cursor-pointer transition-all ${dragOver ? 'border-amber-400 bg-amber-500/10' : 'border-emerald-800 hover:border-emerald-500 bg-slate-900/40'}`}>
-                {uploading ? <Loader2 className="w-7 h-7 text-amber-400 animate-spin" /> : <Upload className="w-7 h-7 text-emerald-400" />}
-                <span className="text-sm font-semibold text-white">{uploading ? `${t(language, 'uploading')} ${uploading}` : t(language, 'uploadFiles')}</span>
-                <span className="text-xs text-slate-400">{t(language, 'dropHere')} · MP3 · WAV · M4A · WEBM · MP4 · PDF · DOC · PPT · XLS · TXT</span>
+                className={`flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed cursor-pointer transition-colors ${dragOver ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/15 hover:border-white/30 bg-white/[0.02]'}`}>
+                {uploading ? <Loader2 className="w-6 h-6 text-emerald-400 animate-spin" aria-hidden /> : <Upload className="w-6 h-6 text-slate-400" aria-hidden />}
+                <span className="text-sm font-semibold text-slate-100">{uploading ? `${t(language, 'uploading')} ${uploading}` : t(language, 'uploadFiles')}</span>
+                <span className="text-xs text-slate-400">{t(language, 'dropHere')} · {t(language, 'media.uploadFormats')}</span>
                 <input type="file" accept={`audio/*,video/*,${DOC_ACCEPT}`} multiple className="hidden" disabled={!!uploading}
                   onChange={(e) => { if (e.target.files) void uploadFiles(e.target.files); e.target.value = ''; }} />
               </label>
 
               {items.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">{t(language, 'emptyLibrary')}</p>
+                <p className="text-sm text-slate-500 text-center py-6">{t(language, 'emptyLibrary')}</p>
               ) : (
                 <>
-                  <div className="flex gap-1.5">
+                  <div className="segmented">
                     {([['ALL', 'kindAll'], ['AUDIO', 'kindAudio'], ['VIDEO', 'kindVideo'], ['DOCUMENT', 'documents']] as const).map(([k, key]) => (
-                      <button key={k} onClick={() => setKindFilter(k)} className={`text-[11px] font-semibold px-3 py-1 rounded-full border transition-all ${kindFilter === k ? 'bg-emerald-600 border-emerald-300 text-white' : 'border-emerald-900/60 text-slate-400 hover:text-white'}`}>{t(language, key)}</button>
+                      <button key={k} onClick={() => setKindFilter(k)} aria-pressed={kindFilter === k}>{t(language, key)}</button>
                     ))}
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>{selected.size} {t(language, 'selectedFiles').toLowerCase()}</span>
-                    <div className="flex gap-3">
-                      <button onClick={() => setSelected(new Set(visibleItems.map((i) => i.id)))} className="hover:text-white">{t(language, 'selectAll')}</button>
-                      <button onClick={() => setSelected(new Set())} className="hover:text-white">{t(language, 'clear')}</button>
-                      {selected.size > 0 && <button onClick={() => setTab('share')} className="btn-gold text-[11px] py-1 px-3"><Send className="w-3.5 h-3.5 text-black" />{t(language, 'share')} ({selected.size})</button>}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
+                    <span>{tf(language, 'media.nSelected', { n: selected.size })}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button onClick={() => setSelected(new Set(visibleItems.map((i) => i.id)))} className="btn-ghost btn-sm">{t(language, 'selectAll')}</button>
+                      <button onClick={() => setSelected(new Set())} className="btn-ghost btn-sm">{t(language, 'clear')}</button>
+                      {selected.size > 0 && <button onClick={() => setTab('share')} className="btn-primary btn-sm"><Share2 className="w-3.5 h-3.5" aria-hidden />{t(language, 'share')} ({selected.size})</button>}
                     </div>
                   </div>
                   <ul className="space-y-2">
@@ -186,30 +190,30 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
                       const isDoc = m.kind === 'DOCUMENT';
                       const isSel = selected.has(m.id);
                       return (
-                        <li key={m.id} className={`rounded-xl border p-3 transition-all ${isSel ? 'bg-emerald-900/30 border-emerald-500/60' : 'bg-slate-900/60 border-emerald-900/40'}`}>
+                        <li key={m.id} className={`rounded-xl border p-3 transition-colors ${isSel ? 'bg-emerald-500/10 border-emerald-500/40' : 'glass-panel'}`}>
                           <div className="flex items-center gap-3">
                             <input type="checkbox" checked={isSel} onChange={() => toggleSel(m.id)} className="w-4 h-4 accent-emerald-500" aria-label={m.title} />
                             <KindIcon m={m} />
                             <div className="min-w-0 flex-1">
-                              <div className="text-sm text-white font-semibold truncate">{m.title}</div>
-                              <div className="flex flex-wrap gap-x-3 text-[10px] text-slate-400 font-mono">
+                              <div className="text-sm text-slate-100 font-semibold truncate">{m.title}</div>
+                              <div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400 font-mono">
                                 <span>{date} {time}</span>
                                 {!isDoc && m.durationSec > 0 && <span>{formatDuration(m.durationSec)}</span>}
                                 <span>{formatSize(m.sizeBytes)}</span>
-                                {m.source === 'PROF_RECORDING' && <span className="text-amber-300">● REC</span>}
+                                {m.source === 'PROF_RECORDING' && <span className="text-slate-300">{t(language, 'media.yourRecording')}</span>}
                                 {!!m._count?.shares && <span className="text-emerald-300">{t(language, 'activeShares')}: {m._count.shares}</span>}
                               </div>
                             </div>
-                            {isDoc && <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-icon" title={t(language, 'download')}><Download className="w-4 h-4" /></button>}
-                            <button onClick={() => setPreviewId(previewId === m.id ? null : m.id)} className="btn-icon" title={t(language, 'play')}><Eye className="w-4 h-4" /></button>
-                            <button onClick={() => setConfirmDel(m)} className="btn-icon text-red-300" title={t(language, 'delete')}><Trash2 className="w-4 h-4" /></button>
+                            {isDoc && <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-icon btn-sm" title={t(language, 'download')} aria-label={t(language, 'download')}><Download className="w-3.5 h-3.5" aria-hidden /></button>}
+                            <button onClick={() => setPreviewId(previewId === m.id ? null : m.id)} className="btn-icon btn-sm" title={t(language, 'media.preview')} aria-label={t(language, 'media.preview')}><Eye className="w-3.5 h-3.5" aria-hidden /></button>
+                            <button onClick={() => setConfirmDel(m)} className="btn-icon btn-sm" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" aria-hidden /></button>
                           </div>
                           {previewId === m.id && (
                             <div className="mt-3">
-                              {!isDoc ? <SignedAudio type="media" id={m.id} video={m.kind === 'VIDEO'} autoPlay /> : docExt(m) === 'pdf' ? <DocFrame id={m.id} /> : (
+                              {!isDoc ? <SignedAudio language={language} type="media" id={m.id} video={m.kind === 'VIDEO'} autoPlay /> : docExt(m) === 'pdf' ? <DocFrame id={m.id} language={language} /> : (
                                 <div className="flex items-center gap-3 text-xs text-slate-300 bg-black/30 rounded-lg p-3">
                                   <span className="flex-1">{t(language, 'noPreviewDoc')}</span>
-                                  <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-primary text-xs py-1.5 px-3"><Download className="w-4 h-4" />{t(language, 'download')}</button>
+                                  <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-primary btn-sm"><Download className="w-3.5 h-3.5" aria-hidden />{t(language, 'download')}</button>
                                 </div>
                               )}
                             </div>
@@ -245,13 +249,13 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
   );
 };
 
-const DocFrame: React.FC<{ id: string }> = ({ id }) => {
+const DocFrame: React.FC<{ id: string; language: Language }> = ({ id, language }) => {
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { let a = true; getPlaybackUrl('media', id).then((u) => a && setUrl(u)).catch((e) => a && setErr(e.message)); return () => { a = false; }; }, [id]);
-  if (err) return <div className="text-xs text-red-300">{err}</div>;
+  if (err) return <div className="text-sm text-red-300" role="alert">{err}</div>;
   if (!url) return <div className="flex p-2"><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div>;
-  return <iframe src={url} title="preview" className="w-full h-[60vh] rounded bg-white" />;
+  return <iframe src={url} title={t(language, 'media.preview')} className="w-full h-[60vh] rounded bg-white" />;
 };
 
 // ---------------- Record tab ----------------
@@ -325,7 +329,7 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
     setPhase('saving');
     try {
       const m = await uploadMediaItem(take.blob, {
-        title: title.trim() || `Professor recording ${new Date().toLocaleString()}`,
+        title: title.trim() || tf(language, 'media.profRecordingTitle', { date: new Date().toLocaleString() }),
         durationSec: take.durationSec, source: 'PROF_RECORDING', filename: `prof-${Date.now()}.webm`,
       });
       URL.revokeObjectURL(take.url);
@@ -338,22 +342,19 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
     <div className="max-w-xl mx-auto space-y-5">
       {phase === 'idle' && (
         <div className="flex flex-col items-center gap-4 py-6">
-          <button onClick={start} className="w-24 h-24 rounded-full bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center shadow-[0_0_35px_rgba(239,68,68,0.45)] hover:scale-105 transition-transform" aria-label={t(language, 'startRecording')}>
-            <Mic className="w-10 h-10" />
-          </button>
-          <span className="text-sm font-semibold text-white">{t(language, 'startRecording')}</span>
-          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <button onClick={start} className="btn-danger btn-lg"><Mic className="w-4 h-4" aria-hidden />{t(language, 'startRecording')}</button>
+          <label className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
             <input type="checkbox" checked={withDesktop} onChange={(e) => setWithDesktop(e.target.checked)} className="w-4 h-4 accent-emerald-500" />
-            <Monitor className="w-4 h-4 text-cyan-400" />{t(language, 'includeDesktopAudio')}
+            <ScreenShare className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'includeDesktopAudio')}
           </label>
         </div>
       )}
       {phase === 'recording' && (
         <div className="flex flex-col items-center gap-4 py-6">
           <div className="flex items-center gap-2 text-red-400 font-bold"><span className="rec-dot" />{t(language, 'recording')}</div>
-          <div className="text-5xl font-mono font-black text-white tabular-nums">{formatDuration(elapsed)}</div>
-          <div className="w-full max-w-sm h-3 bg-slate-800 rounded-full overflow-hidden"><div className="h-full bg-gradient-to-r from-emerald-500 via-yellow-400 to-red-500 transition-all duration-100" style={{ width: `${level}%` }} /></div>
-          <button onClick={() => void stop()} className="btn-danger text-sm py-2.5 px-6"><Square className="w-4 h-4" />{t(language, 'stopRecording')}</button>
+          <div className="text-5xl font-mono font-semibold text-white tabular-nums">{formatDuration(elapsed)}</div>
+          <div className="vu-meter-bar w-full max-w-sm"><div className="vu-meter-fill bg-emerald-400" style={{ width: `${level}%` }} /></div>
+          <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" aria-hidden />{t(language, 'stopRecording')}</button>
         </div>
       )}
       {(phase === 'review' || phase === 'saving') && take && (
@@ -361,17 +362,17 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
           <div className="text-xs text-slate-400">{t(language, 'duration')}: <strong className="text-white font-mono">{formatDuration(take.durationSec)}</strong></div>
           <audio src={take.url} controls className="w-full" />
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'title')}
-            className="w-full bg-slate-900 border border-emerald-900/60 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+            className="input" aria-label={t(language, 'title')} />
           <div className="flex flex-wrap gap-2">
-            <button onClick={save} disabled={phase === 'saving'} className="btn-primary text-xs py-2 px-4 disabled:opacity-50">
-              {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}{t(language, 'saveToLibrary')}
+            <button onClick={save} disabled={phase === 'saving'} className="btn-primary">
+              {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" aria-hidden />}{t(language, 'saveToLibrary')}
             </button>
-            <button onClick={() => { discard(); void start(); }} disabled={phase === 'saving'} className="btn-outline text-xs py-2 px-3"><RotateCcw className="w-4 h-4" />{t(language, 'reRecord')}</button>
-            <button onClick={discard} disabled={phase === 'saving'} className="btn-outline text-xs py-2 px-3 text-red-300 border-red-500/40"><Trash2 className="w-4 h-4" />{t(language, 'discard')}</button>
+            <button onClick={() => { discard(); void start(); }} disabled={phase === 'saving'} className="btn-outline"><RotateCcw className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'reRecord')}</button>
+            <button onClick={discard} disabled={phase === 'saving'} className="btn-ghost"><Trash2 className="w-4 h-4" aria-hidden />{t(language, 'discard')}</button>
           </div>
         </div>
       )}
-      {error && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{error}</div>}
+      {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
     </div>
   );
 };
@@ -388,7 +389,7 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
     return (
       <div className="text-center py-10 space-y-3">
         <p className="text-sm text-slate-400">{t(language, 'selectFilesFirst')}</p>
-        <button onClick={onPickFiles} className="btn-outline text-xs py-2 px-4"><Library className="w-4 h-4" />{t(language, 'library')}</button>
+        <button onClick={onPickFiles} className="btn-outline"><Library className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'library')}</button>
       </div>
     );
   }
@@ -404,15 +405,15 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
     finally { setBusy(false); }
   };
 
-  const card = (active: boolean) => `flex-1 text-left p-3 rounded-xl border transition-all ${active ? 'bg-emerald-900/40 border-emerald-400' : 'bg-slate-900/60 border-emerald-900/50 hover:border-emerald-600'}`;
+  const card = (active: boolean) => `flex-1 min-w-[12rem] text-start p-3 rounded-xl border transition-colors ${active ? 'bg-emerald-500/10 border-emerald-500/50' : 'glass-panel hover:border-white/20'}`;
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto">
+    <div className="space-y-5 max-w-3xl mx-auto">
       <section>
-        <h4 className="text-xs font-bold text-slate-300 mb-2">{t(language, 'selectedFiles')} ({items.length})</h4>
+        <h4 className="field-label">{t(language, 'selectedFiles')} ({items.length})</h4>
         <div className="flex flex-wrap gap-2">
           {items.map((m) => (
-            <span key={m.id} className="text-xs px-2.5 py-1 rounded-full bg-slate-900 border border-emerald-900/60 text-slate-200 flex items-center gap-1.5">
+            <span key={m.id} className="text-xs px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-200 flex items-center gap-1.5">
               <KindIcon m={m} cls="w-3.5 h-3.5" />{m.title}
             </span>
           ))}
@@ -420,33 +421,33 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
       </section>
 
       <section>
-        <h4 className="text-xs font-bold text-slate-300 mb-2">{t(language, 'sendTo')}</h4>
-        <div className="flex gap-3">
-          <button onClick={() => setTarget('ALL')} className={card(target === 'ALL')}>
-            <div className="text-sm font-bold text-white flex items-center gap-2"><Users className="w-4 h-4 text-emerald-400" />{t(language, 'allCabins')}</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">25 · {onlineNums.length} {t(language, 'online')}</div>
+        <h4 className="field-label">{t(language, 'sendTo')}</h4>
+        <div className="flex flex-wrap gap-3">
+          <button onClick={() => setTarget('ALL')} aria-pressed={target === 'ALL'} className={card(target === 'ALL')}>
+            <div className="text-sm font-semibold text-slate-100 flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" />{t(language, 'allCabins')}</div>
+            <div className="text-xs text-slate-400 mt-0.5">25 · {onlineNums.length} {t(language, 'online')}</div>
           </button>
-          <button onClick={() => setTarget('CABINS')} className={card(target === 'CABINS')}>
-            <div className="text-sm font-bold text-white flex items-center gap-2"><Users className="w-4 h-4 text-cyan-400" />{t(language, 'selectedCabins')}</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">{picked.size} / 25</div>
+          <button onClick={() => setTarget('CABINS')} aria-pressed={target === 'CABINS'} className={card(target === 'CABINS')}>
+            <div className="text-sm font-semibold text-slate-100 flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" />{t(language, 'selectedCabins')}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{picked.size} / 25</div>
           </button>
         </div>
         {target === 'CABINS' && (
           <div className="mt-3 space-y-2">
-            <div className="flex gap-3 text-[11px] text-slate-400">
-              <button onClick={() => setPicked(new Set(onlineNums))} className="hover:text-white">{t(language, 'online')} ({onlineNums.length})</button>
-              <button onClick={() => setPicked(new Set(Array.from({ length: 25 }, (_, i) => i + 1)))} className="hover:text-white">{t(language, 'selectAll')}</button>
-              <button onClick={() => setPicked(new Set())} className="hover:text-white">{t(language, 'clear')}</button>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setPicked(new Set(onlineNums))} className="btn-ghost btn-sm">{t(language, 'online')} ({onlineNums.length})</button>
+              <button onClick={() => setPicked(new Set(Array.from({ length: 25 }, (_, i) => i + 1)))} className="btn-ghost btn-sm">{t(language, 'selectAll')}</button>
+              <button onClick={() => setPicked(new Set())} className="btn-ghost btn-sm">{t(language, 'clear')}</button>
             </div>
             <div className="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 gap-1.5">
               {Array.from({ length: 25 }, (_, i) => i + 1).map((n) => {
                 const c = cabins.find((x) => x.cabinNumber === n);
                 const on = picked.has(n);
                 return (
-                  <button key={n} onClick={() => toggle(n)} title={c?.student?.name || `Cabin ${n}`}
-                    className={`relative py-2 rounded-lg border text-xs font-mono font-bold transition-all ${on ? 'bg-emerald-600 border-emerald-300 text-white' : 'bg-slate-900/70 border-emerald-900/50 text-slate-400 hover:text-white'}`}>
+                  <button key={n} onClick={() => toggle(n)} title={c?.student?.name || tf(language, 'media.cabinN', { n })} aria-pressed={on}
+                    className={`relative py-2 rounded-lg border text-xs font-mono font-semibold transition-colors ${on ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-100' : 'bg-white/[0.03] border-white/10 text-slate-400 hover:text-white hover:border-white/20'}`}>
                     C-{String(n).padStart(2, '0')}
-                    <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${c?.online ? 'bg-emerald-300' : 'bg-slate-600'}`} />
+                    <span className={`absolute top-1 end-1 w-1.5 h-1.5 rounded-full ${c?.online ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                   </button>
                 );
               })}
@@ -456,24 +457,24 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
       </section>
 
       {!allDocs && <section>
-        <h4 className="text-xs font-bold text-slate-300 mb-2">{t(language, 'playbackControl')}</h4>
-        <div className="flex gap-3">
-          <button onClick={() => setMode('student')} className={card(mode === 'student')}>
-            <div className="text-sm font-bold text-white">{t(language, 'selfPaced')}</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">{t(language, 'studentControls')}</div>
+        <h4 className="field-label">{t(language, 'playbackControl')}</h4>
+        <div className="flex flex-wrap gap-3">
+          <button onClick={() => setMode('student')} aria-pressed={mode === 'student'} className={card(mode === 'student')}>
+            <div className="text-sm font-semibold text-slate-100">{t(language, 'selfPaced')}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{t(language, 'studentControls')}</div>
           </button>
-          <button onClick={() => setMode('synced')} className={card(mode === 'synced')}>
-            <div className="text-sm font-bold text-white flex items-center gap-1.5"><Radio className="w-4 h-4 text-amber-400" />{t(language, 'teacherLed')}</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">{t(language, 'teacherControls')}</div>
+          <button onClick={() => setMode('synced')} aria-pressed={mode === 'synced'} className={card(mode === 'synced')}>
+            <div className="text-sm font-semibold text-slate-100 flex items-center gap-1.5"><Radio className="w-4 h-4 text-slate-400" />{t(language, 'teacherLed')}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{t(language, 'teacherControls')}</div>
           </button>
         </div>
       </section>}
 
-      {error && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{error}</div>}
+      {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
 
-      <button onClick={share} disabled={busy || (target === 'CABINS' && picked.size === 0)} className="btn-gold w-full py-3 text-sm disabled:opacity-50">
-        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 text-black" />}
-        {t(language, 'shareNow')} → {target === 'ALL' ? t(language, 'allCabins') : `${picked.size} ${t(language, 'selectedCabins').toLowerCase()}`}
+      <button onClick={share} disabled={busy || (target === 'CABINS' && picked.size === 0)} className="btn-primary btn-lg w-full">
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" aria-hidden />}
+        {tf(language, 'media.shareNowTo', { target: target === 'ALL' ? t(language, 'allCabins') : tf(language, 'media.nCabinsSelected', { n: picked.size }) })}
       </button>
     </div>
   );
@@ -509,38 +510,38 @@ const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
   };
 
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-emerald-400" /></div>;
-  if (shares.length === 0) return <p className="text-xs text-slate-500 text-center py-10">{t(language, 'noShares')}</p>;
+  if (shares.length === 0) return <p className="text-sm text-slate-500 text-center py-10">{t(language, 'noShares')}</p>;
 
   return (
     <ul className="space-y-2.5 max-w-3xl mx-auto">
       {shares.map((s) => {
         const { date, time } = formatDateTime(s.createdAt);
         return (
-          <li key={s.id} className="rounded-xl bg-slate-900/60 border border-emerald-900/40 p-3 space-y-2">
-            <div className="flex items-center gap-3">
+          <li key={s.id} className="glass-panel p-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
               <KindIcon m={s.media} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm text-white font-semibold truncate">{s.media.title}</div>
-                <div className="flex flex-wrap gap-x-3 text-[10px] text-slate-400">
+                <div className="text-sm text-slate-100 font-semibold truncate">{s.media.title}</div>
+                <div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400">
                   <span className="font-mono">{date} {time}</span>
                   <span className="text-emerald-300">{s.targetType === 'ALL' ? t(language, 'allCabins') : s.cabins.map((n) => `C-${String(n).padStart(2, '0')}`).join(', ')}</span>
-                  {s.media.kind !== 'DOCUMENT' && <span className={s.mode === 'synced' ? 'text-amber-300' : ''}>{s.mode === 'synced' ? t(language, 'teacherLed') : t(language, 'selfPaced')}</span>}
+                  {s.media.kind !== 'DOCUMENT' && <span>{s.mode === 'synced' ? t(language, 'teacherLed') : t(language, 'selfPaced')}</span>}
                 </div>
               </div>
               {s.mode === 'synced' && s.media.kind !== 'DOCUMENT' && (
-                <button onClick={() => setControlId(controlId === s.id ? null : s.id)} className={`btn-outline text-[11px] py-1 px-2.5 ${controlId === s.id ? 'text-amber-300 border-amber-500/50' : ''}`}>
-                  <Radio className="w-3.5 h-3.5" />{t(language, 'playbackControl')}
+                <button onClick={() => setControlId(controlId === s.id ? null : s.id)} aria-pressed={controlId === s.id} className="btn-outline btn-sm">
+                  <Radio className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'playbackControl')}
                 </button>
               )}
-              <button onClick={() => void revoke(s.id)} className="btn-outline text-[11px] py-1 px-2.5 text-red-300 border-red-500/40"><X className="w-3.5 h-3.5" />{t(language, 'revoke')}</button>
+              <button onClick={() => void revoke(s.id)} className="btn-danger-soft btn-sm"><X className="w-3.5 h-3.5" aria-hidden />{t(language, 'revoke')}</button>
             </div>
             {controlId === s.id && (
-              <div className="rounded-lg bg-black/40 border border-amber-500/30 p-3 space-y-2">
-                <SignedAudio type="media" id={s.mediaId} video={s.media.kind === 'VIDEO'} mediaRef={previewRef} />
-                <div className="flex gap-2">
-                  <button onClick={() => control(s, 'play')} className="btn-primary text-xs py-1.5 px-3"><Play className="w-4 h-4" />{t(language, 'play')}</button>
-                  <button onClick={() => control(s, 'pause')} className="btn-outline text-xs py-1.5 px-3 text-amber-300"><Pause className="w-4 h-4" />{t(language, 'pause')}</button>
-                  <button onClick={() => control(s, 'stop')} className="btn-outline text-xs py-1.5 px-3 text-red-300"><Square className="w-4 h-4" />{t(language, 'stop')}</button>
+              <div className="glass-panel bg-black/30 p-3 space-y-2">
+                <SignedAudio language={language} type="media" id={s.mediaId} video={s.media.kind === 'VIDEO'} mediaRef={previewRef} />
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => control(s, 'play')} className="btn-primary btn-sm"><Play className="w-3.5 h-3.5" aria-hidden />{t(language, 'play')}</button>
+                  <button onClick={() => control(s, 'pause')} className="btn-outline btn-sm"><Pause className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'pause')}</button>
+                  <button onClick={() => control(s, 'stop')} className="btn-outline btn-sm"><Square className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'stop')}</button>
                 </div>
               </div>
             )}

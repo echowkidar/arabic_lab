@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { User, Language } from '../types';
 import { login, SERVER_URL } from '../services/api';
-import { Lock, User as UserIcon, ArrowRight, Sparkles, Globe, Download, Monitor } from 'lucide-react';
+import { KeyRound, User as UserIcon, ArrowRight, Sparkles, Languages, Download, MonitorDown } from 'lucide-react';
 import { APP_VERSION } from '../constants/version';
+import { BrandMark } from './common/BrandMark';
+import { t, tf } from '../i18n';
 
 interface LoginViewProps {
   onLoginSuccess: (user: User, token: string) => void;
@@ -47,7 +49,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
       localStorage.setItem('arabic_lab_token', data.token);
       onLoginSuccess(data.user, data.token);
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please check credentials.');
+      setError(err.message || t(language, 'core.loginFailed'));
     } finally {
       setLoading(false);
     }
@@ -58,229 +60,123 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
     setPassword(p);
   };
 
+  const presets: { label: string; u: string; p: string }[] = [
+    { label: t(language, 'core.roleProfessor'), u: 'professor', p: 'Prof@Lab2026' },
+    ...['01', '02', '03', '04'].map((n) => ({ label: tf(language, 'core.cabinN', { n }), u: `cabin${n}`, p: 'Student@Lab2026' })),
+    { label: t(language, 'core.roleAdmin'), u: 'admin', p: 'Admin@Lab2026' },
+  ];
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-radial-glow relative overflow-hidden">
-      
-      {/* Arabic Decorative Watermark */}
-      <div className="absolute -bottom-10 -right-10 text-[16rem] font-amiri font-bold text-emerald-950/20 select-none pointer-events-none">
-        AMU
-      </div>
-
-      <div className="glass-panel-elevated w-full max-w-lg p-8 relative border border-emerald-500/40 shadow-[0_0_60px_rgba(16,185,129,0.18)]">
-        
-        {/* Top bar with Language Switcher */}
-        <div className="flex items-center justify-between mb-6 pb-3 border-b border-emerald-900/40">
-          <span className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-500/30 flex items-center gap-1.5">
-            AMU • ALIGARH MUSLIM UNIVERSITY
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 py-10" dir={isArabic || isUrdu ? 'rtl' : 'ltr'}>
+      <div className="w-full max-w-[420px]">
+        {/* Top bar */}
+        <div className="flex items-center justify-between mb-6">
+          <span className="text-xs text-slate-500" title={`${t(language, 'core.appName')} v${appVersion} (${t(language, isElectron ? 'core.desktopApp' : 'core.web')})`}>
+            v{appVersion} · {t(language, isElectron ? 'core.desktopApp' : 'core.web')}
           </span>
-
-          <div className="flex items-center gap-2">
-            {/* Version Badge */}
-            <span
-              title={
-                isElectron
-                  ? `Arabic Language Lab Suite v${appVersion} (Windows Desktop EXE)`
-                  : `Arabic Language Lab Suite v${APP_VERSION} (Web Browser)`
-              }
-              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono flex items-center gap-1.5 cursor-help shadow-sm transition-all ${
-                isElectron
-                  ? 'bg-amber-950/90 text-amber-300 border border-amber-500/60'
-                  : 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/50'
-              }`}
-            >
-              <Monitor className="w-3 h-3" />
-              <span>{isElectron ? `v${appVersion} • EXE` : `v${APP_VERSION} • WEB`}</span>
-            </span>
-
-          <div className="flex items-center gap-1.5 bg-slate-900/90 px-2 py-1 rounded-lg border border-emerald-900/60 text-xs">
-            <Globe className="w-3.5 h-3.5 text-emerald-400" />
-            <select
-              value={language}
-              onChange={(e) => onSelectLanguage(e.target.value as Language)}
-              className="bg-transparent text-xs text-emerald-300 font-semibold focus:outline-none cursor-pointer"
-            >
-              <option value="en" className="bg-slate-900 text-white">English</option>
-              <option value="ar" className="bg-slate-900 text-white">العربية</option>
-              <option value="ur" className="bg-slate-900 text-white">اردو / Hindi</option>
+          <label className="relative flex items-center">
+            <Languages className="w-4 h-4 text-slate-400 absolute start-2.5 pointer-events-none" aria-hidden />
+            <select value={language} onChange={(e) => onSelectLanguage(e.target.value as Language)} aria-label={t(language, 'core.language')}
+              className="appearance-none h-8 ps-8 pe-3 rounded-lg bg-transparent text-[13px] font-medium text-slate-300 hover:bg-white/5 cursor-pointer focus:outline-none">
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+              <option value="ur">اردو</option>
             </select>
+          </label>
+        </div>
+
+        <div className="glass-panel-elevated p-7">
+          {/* Brand */}
+          <div className="mb-6">
+            <BrandMark size={44} className="mb-4" />
+            <h1 className="text-xl font-semibold text-white">
+              {t(language, 'core.signInTitle')}
+            </h1>
+            <p className="text-sm text-slate-400 mt-1">
+              {t(language, 'core.institution')}
+            </p>
           </div>
+
+          {error && (
+            <div className="mb-4 px-3 py-2.5 rounded-lg bg-red-500/10 ring-1 ring-red-500/40 text-sm text-red-200" role="alert">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="login-username" className="field-label">
+                {t(language, 'core.username')}
+              </label>
+              <div className="relative">
+                <UserIcon className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+                <input id="login-username" type="text" value={username} onChange={(e) => setUsername(e.target.value)}
+                  required autoComplete="username" autoFocus className="input !ps-9"
+                  placeholder={t(language, 'core.usernamePlaceholder')} />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="login-password" className="field-label">
+                {t(language, 'core.password')}
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+                <input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                  required autoComplete="current-password" className="input !ps-9" placeholder="••••••••" />
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-400 leading-relaxed">
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}
+                className="mt-0.5 w-4 h-4 shrink-0 accent-emerald-500 cursor-pointer" />
+              <span>
+                {t(language, 'core.consent')}
+              </span>
+            </label>
+
+            <button type="submit" disabled={loading || !consent} className="btn-primary btn-lg w-full">
+              <span>
+                {t(language, loading ? 'core.signingIn' : 'core.signIn')}
+              </span>
+              {!loading && <ArrowRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden />}
+            </button>
+          </form>
+
+          {/* Quick fill */}
+          <div className="mt-6 pt-5 border-t border-white/10">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-2.5">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden />
+              <span>{t(language, 'core.quickFill')}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map((pr) => (
+                <button key={pr.u} type="button" onClick={() => handleQuickSelect(pr.u, pr.p)}
+                  aria-pressed={username === pr.u}
+                  className={`btn-outline btn-sm ${username === pr.u ? '!border-emerald-400/60 !bg-emerald-500/10 !text-emerald-200' : ''}`}>
+                  {pr.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-
-        {/* Emblem & Title */}
-        <div className="text-center mb-6">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-800 border-2 border-emerald-400 flex items-center justify-center text-3xl mx-auto mb-3 shadow-[0_0_25px_rgba(16,185,129,0.4)]">
-            🏛️
-          </div>
-          <h1 className="text-2xl font-bold font-arabic text-emerald-300">
-            {isArabic ? 'مختبر اللغة العربية — جامعة عليكرة' : 'Arabic Language Lab'}
-          </h1>
-          <h2 className="text-sm font-bold tracking-wider uppercase text-slate-300 font-heading mt-1">
-            Department of Arabic — AMU Lab Suite
-          </h2>
-          <p className="text-xs text-slate-400 mt-1 font-sans">
-            {isArabic
-              ? 'بوابة تسجيل الدخول لمنظومة الإشراف والتعليم المباشر'
-              : isUrdu
-              ? 'علی گڑھ مسلم یونیورسٹی — لیب مانیٹرنگ اور لائیو سیشن پورٹل'
-              : 'Classroom Supervision & High-Fidelity LAN Audio-Visual Media'}
-          </p>
-        </div>
-
-        {error && (
-          <div className="mb-5 p-3 rounded-lg bg-red-950/70 border border-red-500/50 text-xs text-red-200">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Username Input */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              {isArabic ? 'اسم المستخدم / رقم الكابينة' : isUrdu ? 'یوزر نیم / کیبن نمبر' : 'Username / Cabin ID'}
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                <UserIcon className="w-4 h-4 text-emerald-400" />
-              </div>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                autoComplete="off"
-                className="w-full pl-9 pr-3 py-2.5 bg-slate-900/90 border border-emerald-900/60 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
-                placeholder="e.g. professor, cabin01, admin"
-              />
-            </div>
-          </div>
-
-          {/* Password Input */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              {isArabic ? 'كلمة المرور' : isUrdu ? 'پاس ورڈ' : 'Password'}
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                <Lock className="w-4 h-4 text-emerald-400" />
-              </div>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="new-password"
-                className="w-full pl-9 pr-3 py-2.5 bg-slate-900/90 border border-emerald-900/60 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
-                placeholder="••••••••"
-              />
-            </div>
-          </div>
-
-          {/* Acceptable Use Policy (AUP) Checkbox (Per Architecture Sec 0) */}
-          <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-900/50">
-            <label className="flex items-start gap-2.5 cursor-pointer text-[11px] text-slate-300">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                className="mt-0.5 rounded border-emerald-500 text-emerald-500 focus:ring-emerald-400 bg-slate-900"
-              />
-              <div className="leading-tight">
-                <span className="font-semibold text-emerald-300">Acceptable Use Policy (AUP):</span>{' '}
-                {isArabic
-                  ? 'أوافق على سياسة المختبر وأعلم أن شاشات وتدفقات الصوت تخضع للإشراف التعليمي بواسطة الأستاذ.'
-                  : isUrdu
-                  ? 'میں لیب پالیسی کو تسلیم کرتا ہوں کہ سیشن کے دوران اسکرین اور ہیڈ فون کی آواز کا تعلیمی جائزہ لیا جا سکتا ہے۔'
-                  : 'I acknowledge that lab computers and audio streams are supervised by the professor as part of the language teaching process.'}
-              </div>
-            </label>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full py-3 text-xs font-bold rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.3)]"
-          >
-            <span>
-              {loading
-                ? isArabic ? 'جاري التحقق...' : 'Authenticating...'
-                : isArabic ? 'دخول المختبر' : isUrdu ? 'لاگ ان کریں' : 'Sign In to Lab'}
-            </span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
-
-        {/* Quick Demo Credentials Bar */}
-        <div className="mt-6 pt-5 border-t border-emerald-900/50 text-center">
-          <div className="text-[11px] font-semibold text-slate-400 flex items-center justify-center gap-1 mb-2.5">
-            <Sparkles className="w-3 h-3 text-amber-400" />
-            <span>Quick Login Presets (Click to Auto-fill):</span>
-          </div>
-
-          <div className="flex items-center justify-center flex-wrap gap-2">
-            <button
-              onClick={() => handleQuickSelect('professor', 'Prof@Lab2026')}
-              className="px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-500/40 text-[11px] font-mono text-emerald-300 hover:bg-emerald-900"
-            >
-              👨‍🏫 Professor
-            </button>
-
-            {['01', '02', '03', '04'].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => handleQuickSelect(`cabin${n}`, 'Student@Lab2026')}
-                className="px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-500/40 text-[11px] font-mono text-emerald-300 hover:bg-emerald-900"
-              >
-                🧑‍🎓 Cabin {n}
-              </button>
-            ))}
-
-            <button
-              onClick={() => handleQuickSelect('admin', 'Admin@Lab2026')}
-              className="px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-500/40 text-[11px] font-mono text-yellow-300 hover:bg-emerald-900"
-            >
-              ⚙️ Admin
-            </button>
-          </div>
-
-          {/* Lab Technician Setup Download Options */}
-          <div className="mt-4 pt-3 border-t border-emerald-900/40 flex flex-col sm:flex-row items-center justify-center gap-2">
-            <a
-              href={`${SERVER_URL}/api/download/electron-installer`}
-              download="ArabicLab-Setup.exe"
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 hover:text-amber-100 bg-amber-950/80 hover:bg-amber-900/80 px-3 py-1.5 rounded-lg border border-amber-500/40 transition-all font-mono shadow-md"
-              title="Download standalone Single-File Installer (ArabicLab-Setup.exe) - Zero Zip extraction, Auto-Start on Windows boot"
-            >
-              <Download className="w-3.5 h-3.5 text-amber-400" />
-              <span>
-                {isArabic
-                  ? `💻 مثبت البرنامج المكتبي (ArabicLab-Setup.exe v${APP_VERSION})`
-                  : `💻 Download Setup (ArabicLab-Setup.exe v${APP_VERSION})`}
-              </span>
-            </a>
-
-            <a
-              href={`${SERVER_URL}/api/download/cabin-setup?clientUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}`}
-              download="Setup-ArabicLab-Cabin.bat"
-              className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 hover:text-emerald-200 bg-emerald-950/80 hover:bg-emerald-900/80 px-2.5 py-1.5 rounded-lg border border-emerald-500/30 transition-all font-mono"
-              title="Download 1-Click setup script for Student Cabin PCs on LAN"
-            >
-              <Download className="w-3 h-3 text-emerald-400" />
-              <span>
-                {isArabic
-                  ? '⚡ إعداد سريع (.bat)'
-                  : '⚡ Fast Web Kiosk (.bat)'}
-              </span>
-            </a>
-          </div>
-
-          {/* Suite Version Label */}
-          <div className="mt-3 text-center text-[10px] font-mono text-emerald-500/60">
-            AMU Department of Arabic • Lab Suite v{APP_VERSION}
-          </div>
+        {/* Lab setup downloads */}
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+          <a href={`${SERVER_URL}/api/download/electron-installer`} download="ArabicLab-Setup.exe"
+            className="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors"
+            title={t(language, 'core.downloadWinAppTip')}>
+            <Download className="w-3.5 h-3.5" aria-hidden />
+            {t(language, 'core.downloadWinApp')}
+          </a>
+          <span className="text-slate-700" aria-hidden>·</span>
+          <a href={`${SERVER_URL}/api/download/cabin-setup?clientUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}`}
+            download="Setup-ArabicLab-Cabin.bat"
+            className="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors"
+            title={t(language, 'core.studentPcSetupTip')}>
+            <MonitorDown className="w-3.5 h-3.5" aria-hidden />
+            {t(language, 'core.studentPcSetup')}
+          </a>
         </div>
       </div>
     </div>

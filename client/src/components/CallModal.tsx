@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ActiveCall, User, Language } from '../types';
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Monitor, ShieldCheck, ArrowLeftRight } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight } from 'lucide-react';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 
 interface CallModalProps {
   call: ActiveCall;
@@ -14,8 +14,6 @@ interface CallModalProps {
 }
 
 export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, language }) => {
-  const isArabic = language === 'ar';
-
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(call.callType === 'AUDIO');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -258,35 +256,30 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   };
 
   const mainCls = 'w-full h-full object-contain';
-  const pipCls = 'absolute top-4 left-4 w-56 h-36 rounded-xl border-2 border-cyan-400/70 bg-black object-cover shadow-2xl z-20';
+  const pipCls = 'absolute top-4 left-4 w-56 h-36 rounded-xl border border-white/20 bg-black object-cover shadow-lg z-20';
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   return (
     <div className="modal-backdrop z-50">
-      <div className="glass-panel-elevated w-full max-w-4xl flex flex-col overflow-hidden relative border border-emerald-500/40 shadow-[0_0_60px_rgba(16,185,129,0.3)] bg-slate-950">
-        <div className="px-6 py-4 bg-slate-950 border-b border-emerald-900/50 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-emerald-900/80 border border-emerald-500/40 flex items-center justify-center text-xl">
-              {call.peerRole === 'PROFESSOR' ? '👨‍🏫' : '🧑‍🎓'}
+      <div className="glass-panel-elevated w-full max-w-4xl flex flex-col overflow-hidden relative">
+        <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-semibold text-white truncate">{call.peerName}</h3>
+              {call.peerCabin && (
+                <span className="text-xs text-slate-400">
+                  {tf(language, 'core.cabinN', { n: String(call.peerCabin).padStart(2, '0') })}
+                </span>
+              )}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white">{call.peerName}</h3>
-                {call.peerCabin && (
-                  <span className="text-xs font-mono font-bold bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">
-                    CABIN {String(call.peerCabin).padStart(2, '0')}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-emerald-400 flex items-center gap-2 font-mono">
-                <span className={`w-2 h-2 rounded-full ${status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-yellow-400 animate-ping'}`} />
-                {status === 'connected' ? `${call.callType} ACTIVE` : status === 'disconnected' ? 'RECONNECTING…' : 'CONNECTING…'} • {fmt(duration)}
-              </p>
-            </div>
+            <p className="text-sm text-slate-400 flex items-center gap-2 mt-0.5">
+              <span className={`w-2 h-2 rounded-full ${status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              {status === 'connected' ? t(language, call.callType === 'VIDEO' ? 'core.videoCall' : 'core.voiceCall') : status === 'disconnected' ? t(language, 'core.callReconnecting') : t(language, 'core.callConnecting')} • {fmt(duration)}
+            </p>
           </div>
-          <span className="status-badge status-online text-xs font-mono">
-            <ShieldCheck className="w-3.5 h-3.5" /> <span>WebRTC P2P • LAN</span>
+          <span className="status-badge status-online">
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden /> <span>{t(language, 'core.privateConnection')}</span>
           </span>
         </div>
 
@@ -305,53 +298,52 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           />
           {hasRemoteScreen && (
             <button onClick={() => setScreenIsMain((v) => !v)}
-              className="absolute top-4 right-4 z-30 btn-outline text-[11px] py-1.5 px-3 bg-black/70 text-cyan-200 border-cyan-400/60">
-              <ArrowLeftRight className="w-3.5 h-3.5" />
+              className="absolute top-4 right-4 z-30 btn-outline btn-sm bg-black/70">
+              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden />
               <span>{screenIsMain ? t(language, 'showCamera') : t(language, 'showScreen')}</span>
             </button>
           )}
           {sendingAutoScreen && (
-            <div className="absolute top-4 left-4 z-30 flex items-center gap-1.5 text-[11px] font-semibold text-cyan-200 bg-black/70 border border-cyan-500/50 px-2.5 py-1 rounded-full">
-              <Monitor className="w-3.5 h-3.5" />{t(language, 'screenSharedWithProf')}
+            <div className="absolute top-4 left-4 z-30 flex items-center gap-1.5 text-xs font-medium text-slate-200 bg-black/70 border border-white/10 px-2.5 py-1 rounded-full">
+              <ScreenShare className="w-3.5 h-3.5" aria-hidden />{t(language, 'screenSharedWithProf')}
             </div>
           )}
           {(hasRemoteScreen ? !screenIsMain && !showRemoteVideo : !showRemoteVideo) && (
             <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 p-12 text-center">
-              <div className="w-24 h-24 rounded-full bg-emerald-950/80 border-2 border-emerald-400 flex items-center justify-center text-5xl mb-4 animate-pulse">🎙️</div>
-              <h3 className="text-xl font-bold text-white">{call.peerName}</h3>
-              <p className="text-xs text-emerald-400 mt-1 font-mono">
-                {call.callType === 'AUDIO' ? 'Audio Dialogue Session' : hasRemoteVideo ? 'Camera off' : 'Waiting for video…'}
+              <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-4">
+                {call.callType === 'AUDIO' ? <Phone className="w-8 h-8 text-slate-400" aria-hidden /> : <VideoOff className="w-8 h-8 text-slate-400" aria-hidden />}
+              </div>
+              <h3 className="text-lg font-semibold text-white">{call.peerName}</h3>
+              <p className="text-sm text-slate-400 mt-1">
+                {call.callType === 'AUDIO' ? t(language, 'core.voiceCall') : t(language, hasRemoteVideo ? 'core.cameraOff' : 'core.waitingForVideo')}
               </p>
             </div>
           )}
-          <div className="absolute bottom-4 right-4 w-44 h-32 rounded-xl bg-slate-900/90 border border-emerald-500/60 overflow-hidden shadow-2xl z-10">
+          <div className="absolute bottom-4 right-4 w-44 h-32 rounded-xl bg-slate-900 border border-white/20 overflow-hidden shadow-lg z-10">
             <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between pointer-events-none">
-              <span className="text-[9px] font-bold text-white bg-black/80 px-1.5 py-0.5 rounded truncate max-w-[90px]">{currentUser.name}</span>
-              <span className={`text-[8px] font-mono px-1 rounded font-bold ${isMuted ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}>
-                {isMuted ? 'MUTED' : isScreenSharing ? 'SCREEN' : 'LIVE'}
+              <span className="text-[11px] font-medium text-white bg-black/70 px-1.5 py-0.5 rounded truncate max-w-[90px]">{currentUser.name}</span>
+              <span className={`text-[11px] px-1.5 rounded font-medium ${isMuted ? 'bg-red-500 text-white' : 'bg-black/70 text-slate-200'}`}>
+                {isMuted ? t(language, 'core.muted') : isScreenSharing ? t(language, 'core.screen') : t(language, 'core.you')}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-950 border-t border-emerald-900/50 flex items-center justify-center gap-4">
-          <button onClick={handleToggleMute} title={isMuted ? 'Unmute' : 'Mute'}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isMuted ? 'bg-red-950/80 text-red-400 border border-red-500/60' : 'bg-emerald-950 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900'}`}>
-            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+        <div className="px-5 py-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2">
+          <button onClick={handleToggleMute} title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-pressed={isMuted} className="btn-outline">
+            {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
           </button>
-          <button onClick={handleToggleVideo} disabled={isScreenSharing} title={isVideoOff ? 'Enable Camera' : 'Disable Camera'}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all disabled:opacity-40 ${isVideoOff ? 'bg-red-950/80 text-red-400 border border-red-500/60' : 'bg-emerald-950 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900'}`}>
-            {isVideoOff ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
+          <button onClick={handleToggleVideo} disabled={isScreenSharing} title={t(language, isVideoOff ? 'core.turnCameraOn' : 'core.turnCameraOff')} aria-pressed={isVideoOff} className="btn-outline">
+            {isVideoOff ? <VideoOff className="w-4 h-4 text-red-400" aria-hidden /> : <Video className="w-4 h-4" aria-hidden />}<span>{t(language, isVideoOff ? 'core.cameraOffLabel' : 'core.cameraOnLabel')}</span>
           </button>
           <button onClick={handleToggleScreenShare} disabled={(!isScreenSharing && status !== 'connected') || sendingAutoScreen}
-            title={sendingAutoScreen ? t(language, 'screenSharedWithProf') : 'Share screen with desktop audio'}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all disabled:opacity-40 ${isScreenSharing ? 'bg-cyan-600 text-white border border-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.6)]' : 'bg-emerald-950 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900'}`}>
-            <Monitor className="w-5 h-5" />
+            title={sendingAutoScreen ? t(language, 'screenSharedWithProf') : t(language, 'core.shareScreenTip')} aria-pressed={isScreenSharing}
+            className="btn-outline">
+            {isScreenSharing ? <ScreenShareOff className="w-4 h-4" aria-hidden /> : <ScreenShare className="w-4 h-4" aria-hidden />}<span>{t(language, isScreenSharing ? 'core.stopSharing' : 'core.shareScreen')}</span>
           </button>
-          <button onClick={handleHangup} title="End Call"
-            className="w-14 h-14 rounded-full bg-gradient-to-tr from-red-600 to-rose-700 text-white flex items-center justify-center shadow-[0_0_20px_rgba(239,68,68,0.6)] hover:scale-105 transition-transform">
-            <PhoneOff className="w-6 h-6" />
+          <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
+            <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>
           </button>
         </div>
       </div>

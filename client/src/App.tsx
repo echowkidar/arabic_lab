@@ -8,7 +8,7 @@ import { CallModal } from './components/CallModal';
 import { IncomingCallToast } from './components/IncomingCallToast';
 import { MediaLibraryModal } from './components/professor/MediaLibraryModal';
 import { SubmissionsModal } from './components/professor/SubmissionsModal';
-import { t } from './i18n';
+import { t, tf } from './i18n';
 import { RecordingsModal } from './components/RecordingsModal';
 import { AdminModal } from './components/AdminModal';
 import { StudentCabinView } from './components/StudentCabinView';
@@ -16,14 +16,21 @@ import { LoginView } from './components/LoginView';
 import { fetchCabins, fetchRecordings, getMe, listSubmissions } from './services/api';
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket } from './services/socket';
-import { Search, PhoneCall, Hand } from 'lucide-react';
+import { Search, Video, Hand } from 'lucide-react';
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(localStorage.getItem('arabic_lab_token'));
   const [cabins, setCabins] = useState<Cabin[]>([]);
   const [recordings, setRecordings] = useState<Recording[]>([]);
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguageState] = useState<Language>(() => {
+    try { const v = localStorage.getItem('arabic_lab_lang'); return v === 'ar' || v === 'ur' ? v : 'en'; } catch { return 'en'; }
+  });
+  const setLanguage = (l: Language) => { setLanguageState(l); try { localStorage.setItem('arabic_lab_lang', l); } catch { /* noop */ } };
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'ar' || language === 'ur' ? 'rtl' : 'ltr';
+  }, [language]);
 
   const [activeMonitorCabin, setActiveMonitorCabin] = useState<Cabin | null>(null);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
@@ -39,6 +46,8 @@ export function App() {
   const [incomingCall, setIncomingCall] = useState<any | null>(null);
   const activeCallRef = useRef<ActiveCall | null>(null);
   activeCallRef.current = activeCall;
+  const langRef = useRef(language);
+  langRef.current = language;
   const [callNotice, setCallNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const showCallNotice = (msg: string) => {
@@ -51,13 +60,13 @@ export function App() {
   useEffect(() => {
     if (!activeCall || !activeCall.isCaller || activeCall.accepted) return;
     const roomId = activeCall.roomId;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       if (activeCallRef.current?.roomId !== roomId || activeCallRef.current.accepted) return;
       socket.emit('call-ended', { roomId });
       setActiveCall(null);
-      showCallNotice('No answer.');
+      showCallNotice(t(langRef.current, 'core.noAnswer'));
     }, 45000);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [activeCall?.roomId, activeCall?.accepted]);
   const [raisedHandsAlert, setRaisedHandsAlert] = useState<{ cabinNumber: number; studentName: string }[]>([]);
 
@@ -178,8 +187,8 @@ export function App() {
       } else {
         if (activeCallRef.current?.roomId === data.roomId) {
           showCallNotice(data.reason === 'UNAVAILABLE'
-            ? 'Call could not connect — the other side is offline or unavailable.'
-            : 'Call was declined.');
+            ? t(langRef.current, 'core.callUnavailable')
+            : t(langRef.current, 'core.callDeclined'));
         }
         setActiveCall((prev) => (prev && prev.roomId === data.roomId ? null : prev));
       }
@@ -263,14 +272,14 @@ export function App() {
     endCurrentCall();
     if (target === 'PROFESSOR') {
       const roomId = `prof-call-${user?.cabinNumber || 1}-${Date.now()}`;
-      setActiveCall({ roomId, peerSocketId: '', peerName: 'Professor', peerRole: 'PROFESSOR', callType: type, isCaller: true });
-      socket.emit('call-user-request', { fromRole: 'STUDENT', fromName: user?.name || `Cabin ${user?.cabinNumber || 1}`, fromCabin: user?.cabinNumber || 1, callType: type, roomId });
+      setActiveCall({ roomId, peerSocketId: '', peerName: t(langRef.current, 'core.roleProfessor'), peerRole: 'PROFESSOR', callType: type, isCaller: true });
+      socket.emit('call-user-request', { fromRole: 'STUDENT', fromName: user?.name || tf(langRef.current, 'core.cabinN', { n: user?.cabinNumber || 1 }), fromCabin: user?.cabinNumber || 1, callType: type, roomId });
       return;
     }
     const cabinNum = typeof target === 'number' ? target : target.cabinNumber;
     const targetCabin = cabins.find((c) => c.cabinNumber === cabinNum);
     const roomId = `room-c${cabinNum}-${Date.now()}`;
-    setActiveCall({ roomId, peerSocketId: targetCabin?.socketId || '', peerName: targetCabin?.student?.name || `Cabin ${cabinNum}`, peerCabin: cabinNum, peerRole: 'STUDENT', callType: type, isCaller: true });
+    setActiveCall({ roomId, peerSocketId: targetCabin?.socketId || '', peerName: targetCabin?.student?.name || tf(langRef.current, 'core.cabinN', { n: cabinNum }), peerCabin: cabinNum, peerRole: 'STUDENT', callType: type, isCaller: true });
     socket.emit('call-user-request', { fromRole: user?.role || 'PROFESSOR', fromName: user?.name || 'Professor', targetCabin: cabinNum, targetSocketId: targetCabin?.socketId, callType: type, roomId });
     if (activeMonitorCabin) setActiveMonitorCabin(null);
   };
@@ -297,11 +306,10 @@ export function App() {
     return true;
   });
 
-  const isArabic = language === 'ar';
-  const isRtl = isArabic || language === 'ur';
+  const isRtl = language === 'ar' || language === 'ur';
 
   return (
-    <div className={`min-h-screen p-4 md:p-6 pb-16 ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
+    <div className={`min-h-screen p-4 md:p-6 pb-16 max-w-[1800px] mx-auto ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
       <Navbar
         user={user} onLogout={handleLogout}
         onOpenBroadcast={user.role === 'PROFESSOR' ? () => setBroadcastOpen(true) : undefined}
@@ -315,22 +323,24 @@ export function App() {
       />
 
       {raisedHandsAlert.length > 0 && user.role !== 'STUDENT' && (
-        <div className="mb-6 p-3 rounded-xl bg-gradient-to-r from-amber-950 to-orange-950 border border-orange-500/60 shadow-xl flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Hand className="w-5 h-5 text-orange-400" />
-            <div>
-              <span className="text-xs font-bold text-white">{isArabic ? 'طلاب يطلبون المساعدة:' : 'Students Requesting Assistance:'}</span>
-              <div className="flex items-center gap-2 mt-1 flex-wrap">
-                {raisedHandsAlert.map((h) => (
-                  <button key={h.cabinNumber} onClick={() => { const c = cabins.find((x) => x.cabinNumber === h.cabinNumber); if (c) handleStartCall(c, 'VIDEO'); }}
-                    className="text-[11px] font-mono px-2 py-0.5 rounded bg-orange-600 text-white font-bold hover:bg-orange-500">
-                    Cabin {String(h.cabinNumber).padStart(2, '0')} ({h.studentName})
-                  </button>
-                ))}
-              </div>
+        <div className="mb-4 px-4 py-3 rounded-xl bg-orange-500/10 ring-1 ring-orange-400/40 flex flex-wrap items-center justify-between gap-3" role="alert">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="flex items-center gap-2 text-sm font-semibold text-orange-200">
+              <Hand className="w-4 h-4 text-orange-400" aria-hidden />
+              {t(language, 'core.studentsNeedHelp')}
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {raisedHandsAlert.map((h) => (
+                <button key={h.cabinNumber} title={t(language, 'core.startVideoWithStudentTip')}
+                  onClick={() => { const c = cabins.find((x) => x.cabinNumber === h.cabinNumber); if (c) handleStartCall(c, 'VIDEO'); }}
+                  className="btn-sm inline-flex items-center gap-1.5 rounded-md bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold">
+                  <Video className="w-3.5 h-3.5" aria-hidden />
+                  {tf(language, 'core.cabinN', { n: String(h.cabinNumber).padStart(2, '0') })} · {h.studentName}
+                </button>
+              ))}
             </div>
           </div>
-          <button onClick={() => setRaisedHandsAlert([])} className="btn-outline text-xs py-1 px-3 text-orange-300">{isArabic ? 'إغلاق' : 'Dismiss'}</button>
+          <button onClick={() => setRaisedHandsAlert([])} className="btn-ghost btn-sm">{t(language, 'core.dismiss')}</button>
         </div>
       )}
 
@@ -347,8 +357,8 @@ export function App() {
 
       {submissionToast && !submissionsOpen && (
         <button onClick={() => { setSubmissionsOpen(true); setSubmissionToast(null); }}
-          className="fixed top-5 right-5 z-[70] w-80 text-left glass-panel-elevated border border-cyan-400/70 shadow-[0_0_30px_rgba(34,211,238,0.3)] rounded-2xl p-4 hover:border-cyan-300 transition-all">
-          <div className="text-[11px] font-bold text-cyan-300 uppercase tracking-wide">{t(language, 'newSubmission')}</div>
+          className="fixed top-5 right-5 z-[70] w-80 text-left glass-panel-elevated p-4 hover:bg-[var(--bg-surface-hover)] transition-colors border-l-4 !border-l-emerald-400">
+          <div className="text-xs font-semibold text-emerald-300">{t(language, 'newSubmission')}</div>
           <div className="text-sm font-bold text-white mt-1 truncate">
             {submissionToast.cabinNumber ? `${t(language, 'cabin')} ${String(submissionToast.cabinNumber).padStart(2, '0')} · ` : ''}{submissionToast.learner?.name}
           </div>
@@ -357,7 +367,7 @@ export function App() {
       )}
 
       {callNotice && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl bg-slate-900/95 border border-amber-500/60 text-xs text-amber-200 shadow-xl">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="status">
           {callNotice}
         </div>
       )}
@@ -365,32 +375,45 @@ export function App() {
       {user.role === 'STUDENT' ? (
         <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} language={language} />
       ) : (
-        <main className="space-y-6">
-          <div className="glass-panel p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4 text-xs">
-              <div className="flex items-center gap-2"><span className="font-heading font-black text-lg text-emerald-400">25</span><span className="text-slate-400">{isArabic ? 'إجمالي الكبائن' : 'Total Cabins'}</span></div>
-              <div className="h-4 w-px bg-emerald-900/60" />
-              <div className="flex items-center gap-1.5 text-emerald-400 font-semibold"><span className="pulse-dot" /><span>{cabins.filter((c) => c.online).length} {isArabic ? 'متصل' : 'Active'}</span></div>
-              <div className="h-4 w-px bg-emerald-900/60" />
-              <div className="flex items-center gap-1.5 text-yellow-400 font-semibold"><span>🎙️ {cabins.filter((c) => c.audioLevel > 20).length} {isArabic ? 'يتحدثون' : 'Speaking'}</span></div>
+        <main className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              {[
+                { label: t(language, 'core.statCabins'), value: cabins.length || 25, tone: 'text-slate-100' },
+                { label: t(language, 'core.statOnline'), value: cabins.filter((c) => c.online).length, tone: 'text-emerald-300' },
+                { label: t(language, 'core.statSpeaking'), value: cabins.filter((c) => c.online && c.audioLevel > 20).length, tone: 'text-sky-300' },
+                { label: t(language, 'core.statHands'), value: cabins.filter((c) => c.handRaised).length, tone: 'text-orange-300' },
+              ].map((s) => (
+                <div key={s.label} className="glass-panel px-3.5 py-2 flex items-baseline gap-2">
+                  <span className={`text-lg font-semibold tabular-nums ${s.tone}`}>{s.value}</span>
+                  <span className="text-xs text-slate-400">{s.label}</span>
+                </div>
+              ))}
             </div>
-            <div className="flex items-center flex-wrap gap-2.5">
+            <div className="flex items-center flex-wrap gap-2">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={isArabic ? 'بحث...' : 'Search cabin or student...'}
-                  className="pl-8 pr-3 py-1.5 bg-slate-900/90 border border-emerald-900/50 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 w-44" />
+                <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden />
+                <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t(language, 'core.searchPlaceholder')}
+                  aria-label={t(language, 'core.searchCabins')}
+                  className="input !ps-9 w-60" />
               </div>
-              <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-emerald-900/50 text-xs">
-                {(['ALL', 'ONLINE', 'SPEAKING', 'HANDS', 'INCALL'] as const).map((t) => (
-                  <button key={t} onClick={() => setFilterType(t)}
-                    className={`px-2.5 py-1 rounded font-semibold transition-all ${filterType === t ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}>
-                    {t === 'ALL' ? (isArabic ? 'الكل' : 'All 25') : t === 'ONLINE' ? (isArabic ? 'متصل' : 'Online') : t === 'SPEAKING' ? (isArabic ? 'صوت' : 'Speaking') : t === 'HANDS' ? (isArabic ? 'أيدي' : 'Hands') : (isArabic ? 'مكالمة' : 'In Call')}
+              <div className="segmented" role="group" aria-label={t(language, 'core.filterCabins')}>
+                {(['ALL', 'ONLINE', 'SPEAKING', 'HANDS', 'INCALL'] as const).map((f) => (
+                  <button key={f} type="button" aria-pressed={filterType === f} onClick={() => setFilterType(f)}>
+                    {t(language, f === 'ALL' ? 'core.filterAll' : f === 'ONLINE' ? 'core.filterOnline' : f === 'SPEAKING' ? 'core.filterSpeaking' : f === 'HANDS' ? 'core.filterHands' : 'core.filterInCall')}
                   </button>
                 ))}
               </div>
             </div>
           </div>
+
+          {filteredCabins.length === 0 && (
+            <div className="glass-panel py-12 text-center">
+              <p className="text-sm font-medium text-slate-200">{t(language, 'core.noCabinsMatch')}</p>
+              <button onClick={() => { setFilterType('ALL'); setSearchQuery(''); }} className="btn-ghost btn-sm mt-3">{t(language, 'core.showAllCabins')}</button>
+            </div>
+          )}
 
           <section className="cabin-grid">
             {filteredCabins.map((cabin) => (

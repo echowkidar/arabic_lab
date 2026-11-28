@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User, Language, StudentRecording } from '../types';
-import { Hand, Phone, Video, Mic, BookOpen, Users, ShieldCheck, Camera, CameraOff, Bell } from 'lucide-react';
+import { Hand, Phone, Video, BookOpen, Users, ShieldCheck, Camera, CameraOff, Bell, RadioTower, ScreenShare, MonitorCheck } from 'lucide-react';
 import { socket } from '../services/socket';
 import { AudioAnalyzer } from '../services/audioAnalyzer';
 import { BroadcastViewerModal } from './BroadcastViewerModal';
@@ -9,7 +9,7 @@ import { MyRecordings } from './student/MyRecordings';
 import { PracticeStudio } from './student/PracticeStudio';
 import { MaterialsPlayer } from './student/MaterialsPlayer';
 import { lockLearner } from '../services/learnerSession';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
 import { createPeer, closePeer, addMediaTrack, sendMeta } from '../services/rtcEngine';
 
@@ -20,8 +20,6 @@ interface StudentCabinViewProps {
 }
 
 export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, language }) => {
-  const isArabic = language === 'ar';
-  const isUrdu = language === 'ur';
   const cabinNumber = user.cabinNumber || 1;
   const cabinPad = String(cabinNumber).padStart(2, '0');
 
@@ -76,9 +74,9 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           socket.emit('webcam-active', { active: true });
         }
         if (!cancelled && (mic || cam)) { setHardwareOk(true); setHardwareError(null); }
-        if (!mic && !cam && !cancelled) setHardwareError('Microphone/Webcam not accessible.');
+        if (!mic && !cam && !cancelled) setHardwareError(t(language, 'student.hwNotAccessible'));
       } catch (e: any) {
-        if (!cancelled) setHardwareError(e?.message || 'Device access failed');
+        if (!cancelled) setHardwareError(e?.message || t(language, 'student.hwFailed'));
       }
       devicesReadyRef.current?.resolve();
     })();
@@ -255,168 +253,172 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       }
       setHardwareOk(true);
     } catch (e: any) {
-      setHardwareError(e?.message || 'Still cannot access devices');
+      setHardwareError(e?.message || t(language, 'student.hwStillFailed'));
     }
   };
 
+  const eyebrow = 'text-[11px] font-medium text-slate-500 uppercase tracking-wide';
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-5">
       {broadcast && (
-        <div className="glass-panel-elevated p-4 border-amber-500/70 bg-gradient-to-r from-amber-950/80 to-slate-950/80 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-amber-500 text-black flex items-center justify-center font-bold"><Video className="w-5 h-5" /></div>
-            <div>
-              <h3 className="text-base font-bold text-amber-300">{isArabic ? 'بث مباشر من الأستاذ' : 'Live Broadcast from Professor'}</h3>
-              <p className="text-xs text-slate-300">{broadcast.title}</p>
-            </div>
+        <div className="glass-panel-elevated p-4 border-amber-500/40 flex flex-wrap items-center gap-3" role="status">
+          <div className="w-9 h-9 rounded-full bg-amber-500 text-black flex items-center justify-center shrink-0"><RadioTower className="w-4 h-4" aria-hidden /></div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-amber-300">{t(language, 'student.broadcastLive')}</h3>
+            <p className="text-xs text-slate-300 truncate">{broadcast.title}</p>
           </div>
         </div>
       )}
 
       {toast && (
-        <div className="fixed top-5 right-5 z-[70] max-w-sm px-4 py-3 rounded-xl bg-slate-900/95 border border-amber-500/60 shadow-xl text-sm text-amber-100 flex items-center gap-2" role="status">
-          <Bell className="w-4 h-4 text-amber-400 shrink-0" />{toast}
+        <div className="fixed top-5 end-5 z-[70] max-w-sm px-4 py-3 rounded-xl glass-panel-elevated border-amber-500/40 text-sm text-amber-100 flex items-center gap-2" role="status">
+          <Bell className="w-4 h-4 text-amber-400 shrink-0" aria-hidden />{toast}
         </div>
       )}
 
-      <div className="glass-panel-elevated p-6 flex flex-wrap items-center justify-between gap-4 border-emerald-500/30">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-900 border-2 border-emerald-400 flex flex-col items-center justify-center shadow-lg">
-            <span className="text-[10px] font-mono tracking-wider text-emerald-200 uppercase">Cabin</span>
-            <span className="text-2xl font-black font-heading text-white">{cabinPad}</span>
+      {/* Header: who you are + the quick actions you may need at any time */}
+      <div className="glass-panel-elevated p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-14 h-14 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col items-center justify-center shrink-0">
+            <span className="text-[11px] text-emerald-300/80 leading-none">{t(language, 'student.cabinLabel')}</span>
+            <span className="text-xl font-bold font-heading text-white leading-tight">{cabinPad}</span>
           </div>
-          <div>
-            <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold text-white font-arabic">{user.name}</h2>
-              <span className="status-badge status-online"><span className="pulse-dot" /><span>LAN ACTIVE</span></span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-semibold text-white font-arabic truncate">{user.name}</h2>
+              <span className="status-badge status-online"><span className="pulse-dot" /><span>{t(language, 'student.connected')}</span></span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">Aligarh Muslim University (AMU) • Department of Arabic Language Lab</p>
+            <p className="text-xs text-slate-400 mt-0.5">{t(language, 'student.university')}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <button onClick={toggleHand}
-            className={`text-xs py-2.5 px-4 rounded-xl font-bold flex items-center gap-2 transition-all ${handRaised ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-[0_0_20px_rgba(249,115,22,0.5)]' : 'bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-900'}`}>
-            <Hand className="w-4 h-4" />
-            <span>{handRaised ? (isArabic ? 'اليد مرفوعة' : isUrdu ? 'ہاتھ اٹھا ہے' : 'Hand Raised') : (isArabic ? 'رفع اليد' : isUrdu ? 'ہاتھ اٹھائیں' : 'Raise Hand')}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={toggleHand} aria-pressed={handRaised} title={handRaised ? t(language, 'student.lowerHandTip') : t(language, 'student.raiseHandTip')}
+            className={handRaised ? 'btn-gold' : 'btn-outline'}>
+            <Hand className="w-4 h-4" aria-hidden />
+            <span>{handRaised ? t(language, 'student.handRaised') : t(language, 'student.raiseHand')}</span>
           </button>
-          <button onClick={() => onStartCall('PROFESSOR', 'VIDEO')} className="btn-gold text-xs py-2.5 px-4" title="Call Professor (video)">
-            <Phone className="w-4 h-4 text-black" /><span>{isArabic ? 'اتصال بالأستاذ' : isUrdu ? 'پروفیسر سے کال' : 'Call Professor'}</span>
+          <button onClick={() => onStartCall('PROFESSOR', 'VIDEO')} className="btn-primary" title={t(language, 'student.callProfessorTip')}>
+            <Video className="w-4 h-4" aria-hidden /><span>{t(language, 'student.callProfessor')}</span>
           </button>
-          <button onClick={() => onStartCall('PROFESSOR', 'AUDIO')} className="btn-outline text-xs py-2.5 px-3" title="Audio-only call">
-            <Mic className="w-4 h-4 text-emerald-400" />
+          <button onClick={() => onStartCall('PROFESSOR', 'AUDIO')} className="btn-icon" title={t(language, 'student.callProfessorVoice')} aria-label={t(language, 'student.callProfessorVoice')}>
+            <Phone className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 space-y-5">
+          <div className={eyebrow}>{t(language, 'student.recordPractice')}</div>
           <VoiceRecorder language={language} onSaved={() => setRecordingsVersion((v) => v + 1)} />
           <MyRecordings language={language} refreshKey={recordingsVersion} />
           <PracticeStudio language={language} />
 
-          <div className="glass-panel p-6">
-            <div className="flex items-center justify-between border-b border-emerald-900/50 pb-4 mb-5">
+          <div className="glass-panel p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4 mb-4">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-base font-bold text-white font-arabic">{isArabic ? 'تمارين النطق والمحادثة' : 'Daily Arabic Practicum'}</h3>
+                <BookOpen className="w-5 h-5 text-slate-400" aria-hidden />
+                <h3 className="text-base font-semibold text-white font-arabic">{t(language, 'student.dailyPractice')}</h3>
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                {(['quran', 'dialogue', 'grammar'] as const).map((t) => (
-                  <button key={t} onClick={() => setActiveExerciseTab(t)}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${activeExerciseTab === t ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
-                    {t === 'quran' ? 'Phonetics' : t === 'dialogue' ? 'Dialogue' : 'Grammar'}
+              <div className="segmented">
+                {(['quran', 'dialogue', 'grammar'] as const).map((tab) => (
+                  <button key={tab} onClick={() => setActiveExerciseTab(tab)} aria-pressed={activeExerciseTab === tab}>
+                    {tab === 'quran' ? t(language, 'student.tabPronunciation') : tab === 'dialogue' ? t(language, 'student.tabDialogue') : t(language, 'student.tabGrammar')}
                   </button>
                 ))}
               </div>
             </div>
             {activeExerciseTab === 'quran' && (
-              <div className="p-5 rounded-xl bg-emerald-950/40 border border-emerald-500/20 text-right">
-                <span className="text-[11px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded mb-3 inline-block font-sans">تمرين مخارج الحروف</span>
-                <p className="text-2xl font-quran leading-relaxed text-emerald-100 my-2">« وَلَا الضَّالِّينَ • قُلْ أَعُوذُ بِرَبِّ الفَلَقِ »</p>
-                <p className="text-xs text-slate-400 mt-2 font-sans text-left"><strong>Instructions:</strong> Read aloud and record yourself with the Voice Recorder above. Audio/video from the professor appears in Lab Materials.</p>
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-right">
+                <span className="text-[11px] font-medium text-amber-300 mb-3 inline-block font-sans">{t(language, 'student.pronunciationLabel')}</span>
+                <p className="text-2xl font-quran leading-relaxed text-slate-100 my-2">« وَلَا الضَّالِّينَ • قُلْ أَعُوذُ بِرَبِّ الفَلَقِ »</p>
+                <p className="text-xs text-slate-400 mt-2 font-sans text-left">{t(language, 'student.readAloudHint')}</p>
               </div>
             )}
             {activeExerciseTab === 'dialogue' && (
-              <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-900/40 text-right space-y-2 text-base font-arabic">
-                <p className="text-amber-200"><strong>الطالب أ:</strong> أَهْلًا وَسَهْلًا، هَلْ هَذِهِ رِحْلَةُ الرِّيَاضِ؟</p>
-                <p className="text-emerald-200"><strong>الطالب ب:</strong> نَعَمْ، تَوَجَّهْ إِلَى البَوَّابَةِ رَقْمِ ٧.</p>
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-right space-y-2 text-base font-arabic">
+                <p className="text-slate-100"><strong>الطالب أ:</strong> أَهْلًا وَسَهْلًا، هَلْ هَذِهِ رِحْلَةُ الرِّيَاضِ؟</p>
+                <p className="text-slate-100"><strong>الطالب ب:</strong> نَعَمْ، تَوَجَّهْ إِلَى البَوَّابَةِ رَقْمِ ٧.</p>
               </div>
             )}
             {activeExerciseTab === 'grammar' && (
-              <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-900/40 text-right">
-                <p className="text-lg font-arabic text-emerald-200">« اللُّغَةُ العَرَبِيَّةُ جَمِيلَةٌ » — المبتدأ: اللغةُ، الخبر: جميلةٌ.</p>
-              </div>
-            )}
-          </div>
-
-          <div className="glass-panel p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-200"><Mic className="w-4 h-4 text-emerald-400" /><span>Headset Microphone & Webcam</span></div>
-              <span className={`text-xs py-2 px-3.5 rounded-lg font-bold flex items-center gap-2 ${hardwareOk ? 'bg-emerald-600 text-white' : 'bg-red-950/70 border border-red-500/40 text-red-300'}`}>
-                {hardwareOk ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4" />}
-                <span>{hardwareOk ? 'Mic & Webcam Connected' : 'Devices Not Ready'}</span>
-              </span>
-            </div>
-            {hardwareError && (
-              <div className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-lg p-2 flex items-center justify-between gap-2">
-                <span>{hardwareError}</span>
-                <button onClick={retryHardware} className="btn-outline text-[11px] py-1 px-2 text-red-200">Retry</button>
-              </div>
-            )}
-            <div>
-              <div className="flex items-center justify-between text-xs text-slate-300 mb-1.5">
-                <span className="text-[11px] font-semibold text-slate-400">Live Microphone Level:</span>
-                <span className="font-mono text-emerald-400 font-bold">{micVolume}%</span>
-              </div>
-              <div className="grid grid-cols-20 gap-1 h-3">
-                {Array.from({ length: 20 }).map((_, idx) => {
-                  const active = micVolume >= (idx + 1) * 5;
-                  return <div key={idx} className={`h-full rounded-sm transition-all duration-100 ${active ? (idx > 15 ? 'bg-red-500' : idx > 11 ? 'bg-yellow-400' : 'bg-emerald-400') : 'bg-emerald-950/50'}`} />;
-                })}
-              </div>
-            </div>
-            <div className="flex items-center gap-4 pt-2 border-t border-emerald-900/40">
-              <div className="w-28 h-20 bg-black rounded-lg overflow-hidden border border-emerald-500/40 relative shrink-0">
-                <video ref={webcamVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-                <span className="absolute bottom-1 right-1 bg-black/80 text-emerald-400 text-[8px] font-bold px-1 rounded">LIVE</span>
-              </div>
-              <p className="text-[11px] text-slate-400">Your mic, webcam and desktop (with sound) are available to the professor for supervised teaching, per the lab Acceptable Use Policy you accepted at login.</p>
-            </div>
-            {!isElectron() && (
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-emerald-900/40">
-                <span className={`text-[11px] font-semibold ${browserScreenOn ? 'text-emerald-300' : 'text-amber-300'}`}>
-                  {browserScreenOn ? `✓ ${t(language, 'screenSharedWithProf')}` : t(language, 'shareScreenWithProf')}
-                </span>
-                {!browserScreenOn && (
-                  <button onClick={shareScreenInBrowser} className="btn-gold text-[11px] py-1.5 px-3">
-                    <Camera className="w-3.5 h-3.5 text-black" /><span>{t(language, 'shareScreenWithProf')}</span>
-                  </button>
-                )}
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-right">
+                <p className="text-lg font-arabic text-slate-100">« اللُّغَةُ العَرَبِيَّةُ جَمِيلَةٌ » — المبتدأ: اللغةُ، الخبر: جميلةٌ.</p>
               </div>
             )}
           </div>
         </div>
 
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 space-y-5">
+          <div className={eyebrow}>{t(language, 'student.fromProfessor')}</div>
           <MaterialsPlayer language={language} onNewMaterial={() => showToast(t(language, 'newMaterial'))} />
 
-          <div className="glass-panel p-5 border-emerald-500/20">
-            <div className="flex items-center gap-2 mb-3"><Users className="w-4 h-4 text-emerald-400" /><h3 className="text-sm font-bold text-white font-arabic">{isArabic ? 'محادثة مع كابينة أخرى' : 'Peer Dialogue Practice'}</h3></div>
-            <p className="text-xs text-slate-400 mb-4">Connect 1:1 with another cabin to practice Arabic dialogue over LAN.</p>
+          <div className={eyebrow}>{t(language, 'student.withClassmate')}</div>
+          <div className="glass-panel p-4">
+            <div className="flex items-center gap-2 mb-1"><Users className="w-4 h-4 text-slate-400" aria-hidden /><h3 className="text-sm font-semibold text-white font-arabic">{t(language, 'student.talkCabin')}</h3></div>
+            <p className="text-xs text-slate-400 mb-3">{t(language, 'student.talkCabinHint')}</p>
             <div className="space-y-3">
-              <select value={selectedPeerCabin} onChange={(e) => setSelectedPeerCabin(Number(e.target.value))}
-                className="w-full bg-slate-900 border border-emerald-900/60 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-emerald-400">
-                {Array.from({ length: 25 }).map((_, i) => { const n = i + 1; if (n === cabinNumber) return null; return <option key={n} value={n}>Cabin {String(n).padStart(2, '0')}</option>; })}
-              </select>
-              <button onClick={() => onStartCall(selectedPeerCabin, 'VIDEO')} className="btn-primary w-full text-xs py-2.5">
-                <Video className="w-4 h-4" /><span>Connect to Cabin {String(selectedPeerCabin).padStart(2, '0')}</span>
+              <div>
+                <label className="field-label" htmlFor="peer-cabin">{t(language, 'student.cabinLabel')}</label>
+                <select id="peer-cabin" value={selectedPeerCabin} onChange={(e) => setSelectedPeerCabin(Number(e.target.value))} className="input">
+                  {Array.from({ length: 25 }).map((_, i) => { const n = i + 1; if (n === cabinNumber) return null; return <option key={n} value={n}>{tf(language, 'student.cabinN', { n: String(n).padStart(2, '0') })}</option>; })}
+                </select>
+              </div>
+              <button onClick={() => onStartCall(selectedPeerCabin, 'VIDEO')} className="btn-outline w-full">
+                <Video className="w-4 h-4" aria-hidden /><span>{tf(language, 'student.callCabinN', { n: String(selectedPeerCabin).padStart(2, '0') })}</span>
               </button>
             </div>
           </div>
-          <div className="glass-card p-4 border-emerald-900/40">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300 mb-2"><ShieldCheck className="w-4 h-4 text-emerald-400" /><span>Lab Acceptable Use Policy</span></div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">Workstations are supervised by the professor for pronunciation assessment and lab safety, as acknowledged at login.</p>
+
+          <div className={eyebrow}>{t(language, 'student.yourEquipment')}</div>
+          <div className="glass-panel p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><MonitorCheck className="w-4 h-4 text-slate-400" aria-hidden /><span>{t(language, 'student.micWebcam')}</span></div>
+              <span className={`status-badge ${hardwareOk ? 'status-online' : 'text-red-300'}`}>
+                {hardwareOk ? <Camera className="w-3.5 h-3.5" aria-hidden /> : <CameraOff className="w-3.5 h-3.5" aria-hidden />}
+                <span>{hardwareOk ? t(language, 'student.working') : t(language, 'student.notReady')}</span>
+              </span>
+            </div>
+            {hardwareError && (
+              <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-2 flex items-center justify-between gap-2">
+                <span>{hardwareError}</span>
+                <button onClick={retryHardware} className="btn-outline btn-sm">{t(language, 'student.tryAgain')}</button>
+              </div>
+            )}
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <span className="text-slate-400">{t(language, 'student.micLevel')}</span>
+                <span className="font-mono text-slate-200">{micVolume}%</span>
+              </div>
+              <div className="grid grid-cols-20 gap-1 h-3">
+                {Array.from({ length: 20 }).map((_, idx) => {
+                  const active = micVolume >= (idx + 1) * 5;
+                  return <div key={idx} className={`h-full rounded-sm transition-all duration-100 ${active ? (idx > 15 ? 'bg-red-500' : idx > 11 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-white/10'}`} />;
+                })}
+              </div>
+            </div>
+            <div className="flex items-center gap-4 pt-3 border-t border-white/10">
+              <div className="w-28 h-20 bg-black rounded-lg overflow-hidden border border-white/10 relative shrink-0">
+                <video ref={webcamVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                <span className="absolute bottom-1 end-1 bg-black/80 text-emerald-400 text-[11px] font-medium px-1 rounded">{t(language, 'student.live')}</span>
+              </div>
+              <p className="text-xs text-slate-400">{t(language, 'student.monitorNotice')}</p>
+            </div>
+            {!isElectron() && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
+                <span className={`text-xs ${browserScreenOn ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {browserScreenOn ? `✓ ${t(language, 'screenSharedWithProf')}` : t(language, 'shareScreenWithProf')}
+                </span>
+                {!browserScreenOn && (
+                  <button onClick={shareScreenInBrowser} className="btn-outline btn-sm">
+                    <ScreenShare className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'student.shareMyScreen')}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+
+          <p className="text-[11px] text-slate-500 leading-relaxed flex items-start gap-2"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden /><span>{t(language, 'student.labRules')}</span></p>
         </div>
       </div>
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Play, Pause, Square, SkipBack, SkipForward, Repeat1, ListMusic, Film, Music, Loader2, Radio, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Library, Play, Pause, Square, SkipBack, SkipForward, Repeat1, ListVideo, FileVideo, FileAudio, Loader2, Radio, TriangleAlert, RefreshCw } from 'lucide-react';
 import { Language, SharedMaterial } from '../../types';
 import { t } from '../../i18n';
 import { listMySharedMedia, getPlaybackUrl } from '../../services/api';
@@ -190,38 +190,37 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const changeRate = (r: number) => { setRate(r); if (mediaRef.current) mediaRef.current.playbackRate = r; };
 
   const isVideo = current?.media.kind === 'VIDEO';
-  const ctl = 'w-10 h-10 rounded-full flex items-center justify-center border transition-all disabled:opacity-35 disabled:cursor-not-allowed';
 
   return (
     <div className="glass-panel p-5 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Library className="w-5 h-5 text-amber-400" />
-          <h3 className="text-base font-bold text-white">{t(language, 'labMaterials')}</h3>
-          {allItems.length > 0 && <span className="text-[10px] font-bold px-1.5 rounded-full bg-amber-500 text-black">{allItems.length}</span>}
+          <Library className="w-5 h-5 text-slate-400" aria-hidden />
+          <h3 className="text-base font-semibold text-white">{t(language, 'labMaterials')}</h3>
+          {allItems.length > 0 && <span className="text-[11px] font-medium px-1.5 rounded-full bg-white/10 text-slate-300">{allItems.length}</span>}
         </div>
         {current && (
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${teacherLed ? 'bg-amber-950 text-amber-300 border-amber-500/50' : 'bg-emerald-950 text-emerald-300 border-emerald-500/40'}`}>
+          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border flex items-center gap-1 ${teacherLed ? 'bg-amber-500/10 text-amber-300 border-amber-500/30' : 'bg-white/5 text-slate-300 border-white/10'}`}>
             {teacherLed && <Radio className="w-3 h-3" />}{teacherLed ? t(language, 'teacherLed') : t(language, 'selfPaced')}
           </span>
         )}
       </div>
 
-      {allItems.length === 0 && <p className="text-xs text-slate-500 py-4 text-center">{t(language, 'noMaterials')}</p>}
+      {allItems.length === 0 && <p className="text-sm text-slate-500 py-6 text-center">{t(language, 'noMaterials')}</p>}
 
       {items.length > 0 && (
         <>
           {/* Player */}
-          <div className="rounded-xl bg-black/50 border border-emerald-900/40 p-3 space-y-3">
+          <div className="rounded-xl bg-black/40 border border-white/10 p-3 space-y-3">
             <div className="text-sm font-semibold text-white truncate flex items-center gap-2">
-              {isVideo ? <Film className="w-4 h-4 text-cyan-400 shrink-0" /> : <Music className="w-4 h-4 text-amber-400 shrink-0" />}
+              {isVideo ? <FileVideo className="w-4 h-4 text-sky-400 shrink-0" aria-hidden /> : <FileAudio className="w-4 h-4 text-slate-400 shrink-0" aria-hidden />}
               {current?.media.title}
             </div>
-            {loadingUrl && <div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}
+            {loadingUrl && <div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> {t(language, 'student.loadingFile')}</div>}
             {urlError && !loadingUrl && (
-              <div className="flex items-center gap-2 text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-lg p-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" /><span className="flex-1">{urlError}</span>
-                <button onClick={retry} className="btn-outline text-[11px] py-1 px-2 flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" />{t(language, 'retry')}</button>
+              <div className="flex items-center gap-2 text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-2">
+                <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden /><span className="flex-1">{urlError}</span>
+                <button onClick={retry} className="btn-outline btn-sm"><RefreshCw className="w-3.5 h-3.5" aria-hidden />{t(language, 'retry')}</button>
               </div>
             )}
             {url && (
@@ -241,30 +240,30 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
               />
             )}
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono text-slate-400 w-11 text-right">{formatDuration(cur)}</span>
+              <span className="text-[11px] font-mono text-slate-400 w-11 text-right">{formatDuration(cur)}</span>
               <input type="range" min={0} max={dur || 0} step={0.1} value={Math.min(cur, dur || 0)} disabled={teacherLed}
                 onChange={(e) => { const v = Number(e.target.value); setCur(v); if (mediaRef.current) mediaRef.current.currentTime = v; }}
-                className="flex-1 accent-amber-500" aria-label="Seek" />
-              <span className="text-[10px] font-mono text-slate-400 w-11">{formatDuration(dur)}</span>
+                className="flex-1 accent-emerald-500" aria-label={t(language, 'student.seek')} />
+              <span className="text-[11px] font-mono text-slate-400 w-11">{formatDuration(dur)}</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button onClick={() => go(index - 1)} disabled={teacherLed || index === 0} className={`${ctl} bg-emerald-950 border-emerald-500/40 text-emerald-300`} title={t(language, 'previous')}><SkipBack className="w-4 h-4" /></button>
-              <button onClick={toggle} disabled={teacherLed || !url} className="w-12 h-12 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-lg disabled:opacity-35 hover:scale-105 transition-transform" title={playing ? t(language, 'pause') : t(language, 'play')}>
-                {playing ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+              <button onClick={() => go(index - 1)} disabled={teacherLed || index === 0} className="btn-icon" aria-label={t(language, 'previous')} title={t(language, 'previous')}><SkipBack className="w-4 h-4 rtl:-scale-x-100" /></button>
+              <button onClick={toggle} disabled={teacherLed || !url} className="btn-primary" title={playing ? t(language, 'pause') : t(language, 'play')}>
+                {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}<span>{playing ? t(language, 'pause') : t(language, 'play')}</span>
               </button>
-              <button onClick={stop} disabled={teacherLed || !url} className={`${ctl} bg-emerald-950 border-emerald-500/40 text-emerald-300`} title={t(language, 'stop')}><Square className="w-4 h-4" /></button>
-              <button onClick={() => go(index + 1)} disabled={teacherLed || index >= items.length - 1} className={`${ctl} bg-emerald-950 border-emerald-500/40 text-emerald-300`} title={t(language, 'next')}><SkipForward className="w-4 h-4" /></button>
-              <span className="w-px h-6 bg-emerald-900/60 mx-1" />
-              <button onClick={() => setRepeatOne((v) => !v)} disabled={teacherLed} className={`${ctl} ${repeatOne ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-emerald-950 border-emerald-500/40 text-emerald-300'}`} title={t(language, 'repeatOne')} aria-pressed={repeatOne}><Repeat1 className="w-4 h-4" /></button>
-              <button onClick={() => setContinuous((v) => !v)} disabled={teacherLed} className={`${ctl} ${continuous ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-emerald-950 border-emerald-500/40 text-emerald-300'}`} title={t(language, 'continuous')} aria-pressed={continuous}><ListMusic className="w-4 h-4" /></button>
+              <button onClick={stop} disabled={teacherLed || !url} className="btn-icon" aria-label={t(language, 'stop')} title={t(language, 'stop')}><Square className="w-4 h-4" /></button>
+              <button onClick={() => go(index + 1)} disabled={teacherLed || index >= items.length - 1} className="btn-icon" aria-label={t(language, 'next')} title={t(language, 'next')}><SkipForward className="w-4 h-4 rtl:-scale-x-100" /></button>
+              <span className="w-px h-6 bg-white/10 mx-1" />
+              <button onClick={() => setRepeatOne((v) => !v)} disabled={teacherLed} className={`btn-icon ${repeatOne ? '!bg-emerald-500/20 !border-emerald-500/50 !text-emerald-300' : ''}`} title={t(language, 'repeatOne')} aria-label={t(language, 'repeatOne')} aria-pressed={repeatOne}><Repeat1 className="w-4 h-4" /></button>
+              <button onClick={() => setContinuous((v) => !v)} disabled={teacherLed} className={`btn-icon ${continuous ? '!bg-emerald-500/20 !border-emerald-500/50 !text-emerald-300' : ''}`} title={t(language, 'continuous')} aria-label={t(language, 'continuous')} aria-pressed={continuous}><ListVideo className="w-4 h-4" /></button>
               <select value={rate} onChange={(e) => changeRate(Number(e.target.value))} disabled={teacherLed} title={t(language, 'speed')}
-                className="h-10 px-2 rounded-full bg-emerald-950 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold disabled:opacity-35">
+                className="input w-auto font-mono disabled:opacity-40" aria-label={t(language, 'speed')}>
                 {SPEEDS.map((s) => <option key={s} value={s} className="bg-slate-900">{s}×</option>)}
               </select>
             </div>
-            <div className="flex justify-center gap-4 text-[10px] text-slate-500">
-              <span>{t(language, 'repeatOne')}: <strong className={repeatOne ? 'text-emerald-300' : ''}>{repeatOne ? 'ON' : 'OFF'}</strong></span>
-              <span>{t(language, 'continuous')}: <strong className={continuous ? 'text-emerald-300' : ''}>{continuous ? 'ON' : 'OFF'}</strong></span>
+            <div className="flex justify-center gap-4 text-[11px] text-slate-500">
+              <span>{t(language, 'repeatOne')}: <strong className={repeatOne ? 'text-emerald-300' : ''}>{repeatOne ? t(language, 'student.on') : t(language, 'student.off')}</strong></span>
+              <span>{t(language, 'continuous')}: <strong className={continuous ? 'text-emerald-300' : ''}>{continuous ? t(language, 'student.on') : t(language, 'student.off')}</strong></span>
             </div>
           </div>
 
@@ -273,12 +272,12 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
             {items.map((it, i) => (
               <li key={it.shareId}>
                 <button onClick={() => !teacherLed && go(i)} disabled={teacherLed && i !== index}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-all ${i === index ? 'bg-amber-500/15 border-amber-500/60' : 'bg-slate-900/60 border-emerald-900/40 hover:border-emerald-500/50'}`}>
-                  <span className="text-[10px] font-mono text-slate-500 w-5">{i + 1}</span>
-                  {it.media.kind === 'VIDEO' ? <Film className="w-4 h-4 text-cyan-400 shrink-0" /> : <Music className="w-4 h-4 text-amber-400 shrink-0" />}
-                  <span className="text-xs text-white truncate flex-1">{it.media.title}</span>
-                  {it.media.durationSec > 0 && <span className="text-[10px] font-mono text-slate-400">{formatDuration(it.media.durationSec)}</span>}
-                  {i === index && playing && <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border text-start transition-all ${i === index ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-white/[0.03] border-white/10 hover:border-white/20'}`}>
+                  <span className="text-[11px] font-mono text-slate-500 w-5">{i + 1}</span>
+                  {it.media.kind === 'VIDEO' ? <FileVideo className="w-4 h-4 text-sky-400 shrink-0" aria-hidden /> : <FileAudio className="w-4 h-4 text-slate-400 shrink-0" aria-hidden />}
+                  <span className="text-sm text-slate-100 truncate flex-1">{it.media.title}</span>
+                  {it.media.durationSec > 0 && <span className="text-[11px] font-mono text-slate-400">{formatDuration(it.media.durationSec)}</span>}
+                  {i === index && playing && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
                 </button>
               </li>
             ))}

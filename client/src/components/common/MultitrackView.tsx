@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, Pause, Square, Repeat, Mic, Trash2, Loader2, Headphones, RotateCcw, AlertTriangle, Lock } from 'lucide-react';
+import { Play, Pause, Square, Repeat, Mic, Trash2, Loader2, Headphones, RotateCcw, TriangleAlert, Lock } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { MultitrackEngine, startTakeRecorder, TakeRecorder } from '../../services/multitrack';
@@ -396,57 +396,57 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   const step = niceStep(pps);
   for (let s = 0; s <= viewDur; s += step) ticks.push(s);
 
-  const btn = 'w-6 h-6 rounded text-[10px] font-bold border transition-colors';
+  const btn = 'w-6 h-6 rounded text-[11px] font-bold border transition-colors';
 
   return (
     <div className="space-y-3">
       {/* Transport */}
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={togglePlay} disabled={recording} className="btn-primary text-xs py-2 px-3 disabled:opacity-40" aria-label={playing ? t(language, 'psPause') : t(language, 'psPlay')}>
+        <button onClick={togglePlay} disabled={recording} className="btn-primary w-9 !px-0" title={playing ? t(language, 'psPause') : t(language, 'psPlay')} aria-label={playing ? t(language, 'psPause') : t(language, 'psPlay')}>
           {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
         </button>
-        <button onClick={stopAll} disabled={recording} className="btn-outline text-xs py-2 px-3 disabled:opacity-40" aria-label={t(language, 'psStop')}><Square className="w-4 h-4" /></button>
-        <button onClick={toggleLoop} aria-pressed={loop} title={t(language, 'psLoop')}
-          className={`btn-outline text-xs py-2 px-3 ${loop ? 'bg-amber-500/20 text-amber-300 border-amber-500/60' : ''}`}><Repeat className="w-4 h-4" /></button>
-        <span ref={timeRef} className="font-mono text-sm text-white tabular-nums px-2">00:00 / 00:00</span>
+        <button onClick={stopAll} disabled={recording} className="btn-icon" title={t(language, 'psStop')} aria-label={t(language, 'psStop')}><Square className="w-4 h-4" /></button>
+        <button onClick={toggleLoop} aria-pressed={loop} title={t(language, 'psLoop')} aria-label={t(language, 'psLoop')}
+          className={`btn-icon ${loop ? '!bg-emerald-500/15 !text-emerald-300 !border-emerald-500/40' : ''}`}><Repeat className="w-4 h-4" /></button>
+        <span ref={timeRef} className="font-mono text-sm text-slate-100 tabular-nums px-2">00:00 / 00:00</span>
 
-        <div className="flex items-center gap-2 ml-auto">
-          <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-3 ms-auto">
+          <label className="flex items-center gap-2 text-xs text-slate-400">
             {t(language, 'psZoom')}
             <input type="range" min={4} max={300} value={Math.round(pps)} onChange={(e) => { userZoomed.current = true; setPps(Number(e.target.value)); }} className="w-24 accent-emerald-500" />
           </label>
           {!readOnly && (recording ? (
-            <button onClick={() => void stopRecord()} className="btn-danger text-xs py-2 px-3"><Square className="w-4 h-4" /><span>{t(language, 'psStopRecord')}</span></button>
+            <button onClick={() => void stopRecord()} className="btn-danger"><Square className="w-4 h-4" aria-hidden /><span>{t(language, 'psStopRecord')}</span></button>
           ) : (
             <button onClick={() => void startRecord()} disabled={atLimit} title={atLimit ? t(language, 'psMaxTracks') : undefined}
-              className="btn-gold text-xs py-2 px-3 disabled:opacity-40 disabled:cursor-not-allowed"><Mic className="w-4 h-4 text-black" /><span>{t(language, 'psRecordTrack')}</span></button>
+              className="btn-danger"><Mic className="w-4 h-4" aria-hidden /><span>{t(language, 'psRecordTrack')}</span></button>
           ))}
         </div>
       </div>
 
       {!readOnly && (
-        <div className={`flex items-center gap-2 text-[11px] rounded-lg px-3 py-1.5 border ${recording ? 'text-amber-200 bg-amber-950/40 border-amber-500/40' : 'text-slate-400 border-transparent px-0'}`}>
-          <Headphones className="w-4 h-4 shrink-0" />{t(language, 'psHeadphones')}
-          {atLimit && <span className="ml-auto text-amber-300">{t(language, 'psMaxTracks')}</span>}
+        <div className={`flex items-center gap-2 text-xs rounded-lg px-3 py-2 border ${recording ? 'text-amber-200 bg-amber-500/10 border-amber-500/30' : 'text-slate-400 border-transparent px-0'}`}>
+          <Headphones className="w-4 h-4 shrink-0" aria-hidden />{t(language, 'psHeadphones')}
+          {atLimit && <span className="ms-auto text-amber-300">{t(language, 'psMaxTracks')}</span>}
         </div>
       )}
-      {error && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{error}</div>}
+      {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
 
       {/* Timeline */}
-      <div ref={scrollerRef} className="overflow-x-auto overflow-y-hidden rounded-xl border border-emerald-900/50 bg-black/30">
+      <div ref={scrollerRef} className="overflow-x-auto overflow-y-hidden glass-panel bg-black/30">
         <div className="relative" style={{ width: HEAD_W + totalW }}>
           {/* Ruler */}
-          <div className="flex h-7 border-b border-emerald-900/50">
-            <div className="sticky left-0 z-20 shrink-0 bg-slate-950 border-r border-emerald-900/50" style={{ width: HEAD_W }} />
+          <div className="flex h-7 border-b border-white/10">
+            <div className="sticky left-0 z-20 shrink-0 bg-[var(--bg-surface)] border-r border-white/10" style={{ width: HEAD_W }} />
             <div className="relative cursor-pointer select-none touch-none" style={{ width: totalW }} onPointerDown={onRulerDown} onPointerMove={onRulerMove}>
               {ticks.map((s) => (
-                <div key={s} className="absolute top-0 bottom-0 border-l border-emerald-800/60 pl-1 text-[10px] text-slate-400 font-mono leading-7" style={{ left: s * pps }}>{formatDuration(s)}</div>
+                <div key={s} className="absolute top-0 bottom-0 border-l border-white/10 pl-1 text-[11px] text-slate-400 font-mono leading-7" style={{ left: s * pps }}>{formatDuration(s)}</div>
               ))}
             </div>
           </div>
 
           {rows.length === 0 && !recording && (
-            <div className="p-6 text-center text-xs text-slate-500" style={{ marginLeft: 0 }}>{t(language, 'psNoTracks')}</div>
+            <div className="p-6 text-center text-sm text-slate-500" style={{ marginLeft: 0 }}>{t(language, 'psNoTracks')}</div>
           )}
 
           {rows.map((row) => {
@@ -460,33 +460,35 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
             const fb: RowState = { name: row.name, volume: row.volume, muted: row.muted };
             const canEdit = !readOnly && !isRef && !row.pend;
             return (
-              <div key={row.id} className="flex border-b border-emerald-900/30" style={{ height: ROW_H }}>
-                <div className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-slate-950 border-r border-emerald-900/50 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
+              <div key={row.id} className="flex border-b border-white/5" style={{ height: ROW_H }}>
+                <div className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
                   <div className="flex items-center gap-1 min-w-0">
-                    {isRef && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
+                    {isRef && <Lock className="w-3 h-3 text-amber-400 shrink-0" aria-hidden />}
                     {canEdit ? (
                       <input defaultValue={row.name} maxLength={60} aria-label={t(language, 'psRename')}
                         onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== row.name) { patchRow(row.id, { name: v }, fb); onRename?.(row.id, v); } else e.target.value = row.name; }}
                         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                        className="w-full min-w-0 bg-transparent border-b border-transparent hover:border-emerald-700 focus:border-emerald-400 focus:outline-none text-xs font-semibold text-white" />
+                        className="w-full min-w-0 bg-transparent border-b border-transparent hover:border-white/20 focus:border-emerald-400 focus:outline-none text-xs font-semibold text-slate-100" />
                     ) : (
                       <div className="min-w-0">
-                        {isRef && <div className="text-[9px] font-bold uppercase tracking-wide text-amber-400 leading-none">{t(language, 'psProfessor')}</div>}
-                        <div className="text-xs font-semibold text-white truncate" title={row.name}>{row.name}</div>
+                        {isRef && <div className="text-[11px] font-medium text-amber-400 leading-none mb-0.5">{t(language, 'psProfessor')}</div>}
+                        <div className="text-xs font-semibold text-slate-100 truncate" title={row.name}>{row.name}</div>
                       </div>
                     )}
                     {canEdit && (
-                      <button onClick={() => setConfirmDel(row.id)} className="ml-auto text-slate-500 hover:text-red-400" aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => setConfirmDel(row.id)} className="ms-auto text-slate-500 hover:text-red-400" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
                     )}
                     {!readOnly && row.pend?.state === 'error' && (
-                      <button onClick={() => setConfirmDel(row.id)} className="ml-auto text-slate-500 hover:text-red-400" aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => setConfirmDel(row.id)} className="ms-auto text-slate-500 hover:text-red-400" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button onClick={() => toggleMute(row.id, fb, row.persistId)} aria-pressed={row.muted} title={t(language, 'psMute')}
-                      className={`${btn} ${row.muted ? 'bg-red-500/30 border-red-400 text-red-200' : 'border-emerald-800 text-slate-300 hover:border-emerald-500'}`}>M</button>
+                      aria-label={t(language, 'psMute')}
+                      className={`${btn} ${row.muted ? 'bg-red-500/20 border-red-500/50 text-red-200' : 'border-white/15 text-slate-300 hover:border-white/30'}`}>M</button>
                     <button onClick={() => toggleSolo(row.id)} aria-pressed={!!solo[row.id]} title={t(language, 'psSolo')}
-                      className={`${btn} ${solo[row.id] ? 'bg-amber-500/30 border-amber-400 text-amber-200' : 'border-emerald-800 text-slate-300 hover:border-emerald-500'}`}>S</button>
+                      aria-label={t(language, 'psSolo')}
+                      className={`${btn} ${solo[row.id] ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200' : 'border-white/15 text-slate-300 hover:border-white/30'}`}>S</button>
                     <input type="range" min={0} max={1} step={0.05} value={row.volume} aria-label={t(language, 'psVolume')}
                       onChange={(e) => changeVolume(row.id, Number(e.target.value), fb, row.persistId)}
                       className={`flex-1 min-w-0 ${isRef ? 'accent-amber-500' : 'accent-emerald-500'}`} />
@@ -494,7 +496,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                 </div>
                 <div className="relative" style={{ width: totalW }}>
                   {st === 'loading' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" />{t(language, 'psLoadingAudio')}</div>}
-                  {st === 'error' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-red-300"><AlertTriangle className="w-3.5 h-3.5" />{t(language, 'psLoadFail')}</div>}
+                  {st === 'error' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-red-300"><TriangleAlert className="w-3.5 h-3.5" aria-hidden />{t(language, 'psLoadFail')}</div>}
                   {peaks && w > 0 && (
                     <div className={`absolute rounded border ${dim} ${accent === 'amber' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/40'}`}
                       style={{ left: row.offsetSec * pps, width: w, top: (ROW_H - WAVE_H) / 2, height: WAVE_H }}>
@@ -502,10 +504,10 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                     </div>
                   )}
                   {row.pend && (
-                    <div className="absolute right-3 top-1.5 flex items-center gap-2 text-[11px] bg-slate-950/80 rounded px-2 py-0.5">
+                    <div className="absolute end-3 top-1.5 flex items-center gap-2 text-[11px] bg-[var(--bg-surface)]/90 rounded px-2 py-0.5">
                       {row.pend.state === 'uploading'
                         ? <><Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /><span className="text-slate-300">{t(language, 'psUploading')}</span></>
-                        : <><AlertTriangle className="w-3.5 h-3.5 text-red-400" /><span className="text-red-300 max-w-[14rem] truncate" title={row.pend.error}>{t(language, 'psUploadFailed')}</span>
+                        : <><TriangleAlert className="w-3.5 h-3.5 text-red-400" /><span className="text-red-300 max-w-[14rem] truncate" title={row.pend.error}>{t(language, 'psUploadFailed')}</span>
                           <button onClick={() => void doUpload(row.pend!)} className="text-emerald-300 hover:text-white flex items-center gap-1"><RotateCcw className="w-3 h-3" />{t(language, 'psRetry')}</button></>}
                     </div>
                   )}
@@ -515,8 +517,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           })}
 
           {recording && (
-            <div className="flex border-b border-red-900/40 bg-red-950/10" style={{ height: ROW_H }}>
-              <div className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-slate-950 border-r border-emerald-900/50 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
+            <div className="flex border-b border-white/5 bg-red-500/5" style={{ height: ROW_H }}>
+              <div className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
                 <div className="flex items-center gap-2 text-xs font-bold text-red-400"><span className="rec-dot" />{t(language, 'recording')}</div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-white tabular-nums">{formatDuration(recElapsed)}</span>
@@ -531,7 +533,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
 
           {/* Playhead: moved through a ref in requestAnimationFrame */}
           <div className="absolute top-0 bottom-0 pointer-events-none z-10" style={{ left: HEAD_W, width: 0 }}>
-            <div ref={playheadRef} className="absolute top-0 bottom-0 w-px bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.9)] will-change-transform" style={{ transform: 'translateX(0px)' }}>
+            <div ref={playheadRef} className="absolute top-0 bottom-0 w-px bg-rose-400 will-change-transform" style={{ transform: 'translateX(0px)' }}>
               <div className="absolute -top-0 -left-[5px] w-[11px] h-[8px] bg-rose-400" style={{ clipPath: 'polygon(0 0,100% 0,50% 100%)' }} />
             </div>
           </div>

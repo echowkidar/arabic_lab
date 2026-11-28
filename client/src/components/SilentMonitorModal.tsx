@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Cabin, User, Language } from '../types';
-import { X, Eye, Camera, CameraOff, Volume2, VolumeX, Disc, CheckCircle, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2, FilePlus2 } from 'lucide-react';
-import { t } from '../i18n';
+import { X, Camera, CameraOff, Headphones, HeadphoneOff, CircleDot, Square, CircleCheck, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2, FileUp } from 'lucide-react';
+import { t, tf } from '../i18n';
 import { renderOfflineWorkstation } from '../services/screenSimulators';
 import { uploadRecording, logAudit } from '../services/api';
 import { socket } from '../services/socket';
@@ -21,7 +21,6 @@ interface SilentMonitorModalProps {
 export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
   cabin, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, currentUser, language,
 }) => {
-  const isArabic = language === 'ar';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mainVideoRef = useRef<HTMLVideoElement | null>(null);
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -117,12 +116,12 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
     let active = true; let animId = 0;
     const render = () => {
       if (!active) return;
-      renderOfflineWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, cabin.student?.name || `Student ${cabin.cabinNumber}`, isArabic);
+      renderOfflineWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, cabin.student?.name || tf(language, 'staff.monStudentN', { n: cabin.cabinNumber }), language);
       animId = requestAnimationFrame(render);
     };
     render();
     return () => { active = false; cancelAnimationFrame(animId); };
-  }, [hasLiveVideo, liveScreenData, cabin.cabinNumber, cabin.student?.name, isArabic]);
+  }, [hasLiveVideo, liveScreenData, cabin.cabinNumber, cabin.student?.name, language]);
 
   // Fullscreen
   const toggleFullscreen = () => {
@@ -182,42 +181,39 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
 
   return (
     <div className="modal-backdrop">
-      <div ref={modalRef} className={`glass-panel-elevated w-full flex flex-col overflow-hidden relative border border-cyan-500/30 shadow-[0_0_50px_rgba(6,182,212,0.15)] ${isFullscreen ? 'fixed inset-0 z-50 w-screen h-screen max-w-none rounded-none' : 'max-w-6xl max-h-[92vh]'}`}>
-        <div className="px-6 py-3.5 bg-slate-950/80 border-b border-emerald-900/50 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-cyan-950 text-cyan-400 border border-cyan-500/40 flex items-center justify-center"><Eye className="w-4 h-4" /></div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-heading font-black text-sm text-cyan-300 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-500/30">CABIN {pad}</span>
-                <h2 className="text-base font-bold text-white">{cabin.student?.name}</h2>
-              </div>
-              <div className="flex items-center gap-2 text-[11px] text-emerald-400 mt-0.5">
-                <span className="pulse-dot bg-cyan-400" />
-                <span>{hasLiveVideo ? (isArabic ? 'بث مباشر (WebRTC)' : 'Live A/V (WebRTC)') : (isArabic ? 'جارٍ الاتصال…' : 'Connecting live…')}</span>
+      <div ref={modalRef} className={`glass-panel-elevated w-full flex flex-col overflow-hidden relative ${isFullscreen ? 'fixed inset-0 z-50 w-screen h-screen max-w-none rounded-none' : 'max-w-6xl max-h-[92vh]'}`}>
+        <div className="px-5 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-white truncate">{tf(language, 'staff.cabinN', { n: pad })}{cabin.student?.name ? ` · ${cabin.student.name}` : ''}</h2>
+              <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                <span className={`pulse-dot ${hasLiveVideo ? 'text-emerald-400' : 'text-amber-400'}`} />
+                <span>{hasLiveVideo ? t(language, 'staff.monLive') : t(language, 'staff.monConnecting')}</span>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 bg-emerald-950/40 p-1 rounded-lg border border-emerald-900/50">
-            <button onClick={onPrevCabin} disabled={!onPrevCabin} className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30 rounded"><ChevronLeft className="w-4 h-4" /></button>
-            <span className="text-xs font-mono font-bold text-emerald-300 px-2">{cabin.cabinNumber} / 25</span>
-            <button onClick={onNextCabin} disabled={!onNextCabin} className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30 rounded"><ChevronRight className="w-4 h-4" /></button>
+          <div className="flex items-center gap-1">
+            <button onClick={onPrevCabin} disabled={!onPrevCabin} className="btn-icon btn-sm" title={t(language, 'staff.monPrev')} aria-label={t(language, 'staff.monPrev')}><ChevronLeft className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" /></button>
+            <span className="text-xs text-slate-400 px-2">{cabin.cabinNumber} / 25</span>
+            <button onClick={onNextCabin} disabled={!onNextCabin} className="btn-icon btn-sm" title={t(language, 'staff.monNext')} aria-label={t(language, 'staff.monNext')}><ChevronRight className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" /></button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button onClick={() => (isRecording ? stopRecording() : startRecording())}
-              className={`text-xs py-2 px-3.5 rounded-lg font-bold flex items-center gap-2 ${isRecording ? 'bg-red-600 text-white shadow-[0_0_16px_rgba(239,68,68,0.6)] animate-pulse' : 'bg-red-950/70 border border-red-500/40 text-red-300 hover:bg-red-900/70'}`}>
-              <Disc className={`w-4 h-4 ${isRecording ? 'animate-spin' : ''}`} /><span>{isRecording ? `REC ${fmt(recordingSeconds)}` : (isArabic ? 'تسجيل' : 'Record')}</span>
+              className={isRecording ? 'btn-danger btn-sm' : 'btn-outline btn-sm'}>
+              {isRecording ? <Square className="w-3.5 h-3.5" aria-hidden="true" /> : <CircleDot className="w-3.5 h-3.5 text-red-400" aria-hidden="true" />}<span>{isRecording ? tf(language, 'staff.monStop', { time: fmt(recordingSeconds) }) : t(language, 'staff.monRecord')}</span>
             </button>
-            {uploadStatus === 'saved' && <span className="text-xs text-emerald-400 flex items-center gap-1"><CheckCircle className="w-4 h-4" />{isArabic ? 'حُفظ' : 'Saved!'}</span>}
-            <button onClick={toggleWebcam} className={`btn-outline text-xs py-2 px-3 ${isWebcamActive ? 'border-cyan-500/60 text-cyan-300 bg-cyan-950/40' : 'text-slate-400'}`}>
-              {isWebcamActive ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4" />}<span>{isArabic ? 'الكاميرا' : 'Webcam'}</span>
+            {uploadStatus === 'uploading' && <span className="text-xs text-slate-400">{t(language, 'staff.monSaving')}</span>}
+            {uploadStatus === 'saved' && <span className="text-xs text-emerald-400 flex items-center gap-1"><CircleCheck className="w-3.5 h-3.5" aria-hidden="true" />{t(language, 'staff.monSaved')}</span>}
+            <button onClick={toggleWebcam} className="btn-outline btn-sm" aria-pressed={isWebcamActive}>
+              {isWebcamActive ? <Camera className="w-3.5 h-3.5" aria-hidden="true" /> : <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isWebcamActive ? t(language, 'staff.monHideCam') : t(language, 'staff.monShowCam')}</span>
             </button>
-            <button onClick={() => setIsAudioListening(!isAudioListening)} className={`btn-outline text-xs py-2 px-3 ${isAudioListening ? 'text-emerald-300' : 'text-slate-500'}`}>
-              {isAudioListening ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}<span>{isAudioListening ? (isArabic ? 'استماع' : 'Listening') : (isArabic ? 'صامت' : 'Muted')}</span>
+            <button onClick={() => setIsAudioListening(!isAudioListening)} className="btn-outline btn-sm" aria-pressed={isAudioListening}>
+              {isAudioListening ? <Headphones className="w-3.5 h-3.5" aria-hidden="true" /> : <HeadphoneOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isAudioListening ? t(language, 'staff.monListening') : t(language, 'staff.monMuted')}</span>
             </button>
-            <button onClick={() => onStartCall(cabin, 'VIDEO')} className="btn-gold text-xs py-2 px-3"><Video className="w-4 h-4 text-black" /><span>{isArabic ? 'مكالمة' : '1:1 Call'}</span></button>
-            {onShareFiles && <button onClick={() => onShareFiles(cabin)} className="btn-outline text-xs py-2 px-3 border-amber-500/50 text-amber-300 hover:text-white" title={t(language, 'shareFileWithCabin')}><FilePlus2 className="w-4 h-4" /><span>{t(language, 'shareFileBtn')}</span></button>}
-            <button onClick={toggleFullscreen} className="btn-outline text-xs py-2 px-3 text-slate-300">{isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}</button>
-            <button onClick={onClose} className="btn-icon text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+            <button onClick={() => onStartCall(cabin, 'VIDEO')} className="btn-primary btn-sm"><Video className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'staff.monCall')}</span></button>
+            {onShareFiles && <button onClick={() => onShareFiles(cabin)} className="btn-outline btn-sm" title={t(language, 'shareFileWithCabin')}><FileUp className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'shareFileBtn')}</span></button>}
+            <button onClick={toggleFullscreen} className="btn-icon btn-sm" title={isFullscreen ? t(language, 'staff.monExitFull') : t(language, 'staff.monFull')} aria-label={isFullscreen ? t(language, 'staff.monExitFull') : t(language, 'staff.monFull')}>{isFullscreen ? <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" /> : <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />}</button>
+            <button onClick={onClose} className="btn-icon btn-sm" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" aria-hidden="true" /></button>
           </div>
         </div>
 
@@ -226,26 +222,26 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
           <video ref={mainVideoRef} autoPlay playsInline className={`w-full h-full object-contain ${hasLiveVideo ? 'block' : 'hidden'} ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
           {/* Fallback: last thumbnail or offline canvas */}
           {!hasLiveVideo && (liveScreenData && isCabinOnline ? (
-            <img src={liveScreenData} alt={`Cabin ${pad}`} className={`w-full h-full object-contain ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
+            <img src={liveScreenData} alt={tf(language, 'staff.cabinN', { n: pad })} className={`w-full h-full object-contain ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
           ) : (
             <canvas ref={canvasRef} width={1920} height={1080} className={`w-full h-full object-contain ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
           ))}
 
           {/* Webcam PiP */}
           {/* Always mounted (hidden when toggled off) so the stream stays attached */}
-          <div className={`absolute top-6 left-6 w-40 h-40 rounded-full overflow-hidden border-2 border-cyan-400/80 shadow-2xl bg-slate-900 z-10 ${isWebcamActive ? 'block' : 'hidden'}`}>
+          <div className={`absolute top-6 left-6 w-36 h-36 rounded-full overflow-hidden border-2 border-white/20 shadow-lg bg-slate-900 z-10 ${isWebcamActive ? 'block' : 'hidden'}`}>
             <video ref={pipVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${hasWebcam ? 'block' : 'hidden'}`} />
             {!hasWebcam && (
               <div className="w-full h-full flex flex-col items-center justify-center text-center p-2">
-                <div className="text-3xl mb-1 animate-pulse">👤</div>
-                <div className="text-[9px] text-slate-400 uppercase tracking-widest">CABIN {pad} CAM</div>
+                <Camera className="w-6 h-6 text-slate-500 mb-1" aria-hidden="true" />
+                <div className="text-[11px] text-slate-400">{t(language, 'staff.monNoCam')}</div>
               </div>
             )}
           </div>
 
-          <div className="absolute bottom-4 left-6 right-6 flex items-center justify-between bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl border border-emerald-900/40 text-xs text-slate-300 pointer-events-none">
-            <span className="flex items-center gap-1.5 text-emerald-400 font-bold font-mono"><span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />{hasLiveVideo ? 'LIVE WEBRTC • SCREEN + DESKTOP AUDIO' : 'CONNECTING • LAN'}</span>
-            <span>Audio: {isAudioListening ? 'On' : 'Muted'} • Webcam: {isWebcamActive ? (hasWebcam ? 'Live' : 'Waiting') : 'Hidden'}</span>
+          <div className="absolute bottom-4 left-6 right-6 flex flex-wrap items-center justify-between gap-2 bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl border border-white/10 text-xs text-slate-300 pointer-events-none">
+            <span className="flex items-center gap-1.5 text-slate-200 font-medium"><span className={`w-2 h-2 rounded-full ${hasLiveVideo ? 'bg-emerald-400' : 'bg-amber-400'}`} />{hasLiveVideo ? t(language, 'staff.monLiveBar') : t(language, 'staff.monConnecting')}</span>
+            <span className="text-slate-400">{t(language, 'staff.monSound')}: {isAudioListening ? t(language, 'staff.monOn') : t(language, 'staff.monMuted')} • {t(language, 'staff.monCamera')}: {isWebcamActive ? (hasWebcam ? t(language, 'staff.monCamLive') : t(language, 'staff.monCamWaiting')) : t(language, 'staff.monCamHidden')}</span>
           </div>
         </div>
       </div>

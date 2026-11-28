@@ -45,23 +45,23 @@ export const SharedDocuments: React.FC<SharedDocumentsProps> = ({ language, item
 
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-        <FileText className="w-4 h-4 text-blue-400" />{t(language, 'documents')}
-        <span className="text-[10px] font-bold px-1.5 rounded-full bg-amber-500 text-black">{items.length}</span>
+      <h4 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+        <FileText className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'documents')}
+        <span className="text-[11px] font-medium px-1.5 rounded-full bg-white/10 text-slate-300">{items.length}</span>
       </h4>
-      {error && <div className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-lg p-2">{error}</div>}
+      {error && <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-2">{error}</div>}
       <ul className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
         {items.map((it) => {
           const { date } = formatDateTime(it.sharedAt);
           return (
-            <li key={it.shareId} className="flex items-center gap-2.5 px-3 py-2 rounded-lg border bg-slate-900/60 border-emerald-900/40">
+            <li key={it.shareId} className="flex items-center gap-2.5 px-3 py-2 rounded-lg border bg-white/[0.03] border-white/10">
               <FileText className={`w-4 h-4 shrink-0 ${iconColor(it.media)}`} />
               <div className="min-w-0 flex-1">
-                <div className="text-xs text-white truncate">{it.media.title}</div>
-                <div className="text-[10px] text-slate-500">{t(language, 'sharedOnDate')} {date}</div>
+                <div className="text-sm text-slate-100 truncate">{it.media.title}</div>
+                <div className="text-[11px] text-slate-500">{t(language, 'sharedOnDate')} {date}</div>
               </div>
-              <button onClick={() => void open(it)} className="btn-outline text-[11px] py-1 px-2 flex items-center gap-1" title={t(language, 'openDoc')}>
-                <ExternalLink className="w-3.5 h-3.5" /><span>{t(language, 'openDoc')}</span>
+              <button onClick={() => void open(it)} className="btn-outline btn-sm" title={t(language, 'openDoc')}>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'openDoc')}</span>
               </button>
               <button onClick={() => download(it.media.id)} className="btn-icon" title={t(language, 'download')} aria-label={t(language, 'download')}>
                 <Download className="w-4 h-4" />
@@ -72,12 +72,12 @@ export const SharedDocuments: React.FC<SharedDocumentsProps> = ({ language, item
       </ul>
 
       {viewer && createPortal(
-        <div className="fixed inset-0 z-[1000] bg-black/90 flex flex-col p-3 gap-2">
+        <div className="fixed inset-0 z-[1000] bg-black/90 flex flex-col p-3 gap-3">
           <div className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-red-400 shrink-0" />
             <span className="flex-1 text-sm font-semibold text-white truncate">{viewer.title}</span>
-            <button onClick={() => download(viewer.id)} className="btn-primary text-xs py-1.5 px-3"><Download className="w-4 h-4" />{t(language, 'download')}</button>
-            <button onClick={() => setViewer(null)} className="btn-icon" aria-label={t(language, 'close')}><X className="w-5 h-5 text-slate-300" /></button>
+            <button onClick={() => download(viewer.id)} className="btn-primary btn-sm"><Download className="w-3.5 h-3.5" aria-hidden />{t(language, 'download')}</button>
+            <button onClick={() => setViewer(null)} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" /></button>
           </div>
           <div className="flex-1 rounded-lg overflow-hidden bg-white">
             {viewer.url

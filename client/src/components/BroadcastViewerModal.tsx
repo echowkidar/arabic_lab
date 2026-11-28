@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Language } from '../types';
-import { X, Maximize2, Minimize2, Radio, Volume2, VolumeX } from 'lucide-react';
+import { t } from '../i18n';
+import { X, Maximize2, Minimize2, Radio, Volume2, VolumeX, Headphones } from 'lucide-react';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, RtcMeta } from '../services/rtcEngine';
 
@@ -17,7 +18,6 @@ interface BroadcastViewerModalProps {
 export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
   professorSocketId, cabinNumber, title, onClose, language,
 }) => {
-  const isArabic = language === 'ar';
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [hasVideo, setHasVideo] = useState(false);
@@ -90,42 +90,41 @@ export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
 
   return (
     <div className="modal-backdrop z-50">
-      <div ref={containerRef} className={`glass-panel-elevated w-full max-w-6xl flex flex-col overflow-hidden relative border-2 border-amber-500/70 shadow-[0_0_60px_rgba(245,158,11,0.3)] bg-slate-950 ${isFullscreen ? 'w-screen h-screen max-w-none rounded-none' : 'max-h-[90vh]'}`}>
-        <div className="px-6 py-3 bg-gradient-to-r from-amber-950 via-slate-950 to-emerald-950 border-b border-amber-500/40 flex items-center justify-between">
+      <div ref={containerRef} className={`glass-panel-elevated w-full max-w-6xl flex flex-col overflow-hidden relative ${isFullscreen ? 'w-screen h-screen max-w-none rounded-none' : 'max-h-[90vh]'}`}>
+        <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-black flex items-center justify-center font-bold"><Radio className="w-5 h-5 animate-pulse" /></div>
+            <span className="status-badge status-disabled"><Radio className="w-3.5 h-3.5" aria-hidden="true" /> {t(language, 'staff.bvLive')}</span>
             <div>
-              <span className="text-xs font-bold text-amber-300 font-mono tracking-wide uppercase px-2 py-0.5 rounded bg-amber-950 border border-amber-500/50">LIVE</span>
-              <h3 className="text-sm font-bold text-white font-arabic truncate max-w-md inline-block ml-2 align-middle">{title}</h3>
+              <h3 className="text-base font-semibold text-white font-arabic truncate max-w-md">{title}</h3>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setIsMuted(!isMuted)} className={`btn-outline text-xs py-1.5 px-3 flex items-center gap-1.5 ${isMuted ? 'text-red-400 border-red-500/50' : 'text-emerald-300 border-emerald-500/50'}`}>
-              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}<span>{isMuted ? 'Muted' : 'Audio On'}</span>
+            <button onClick={() => setIsMuted(!isMuted)} className="btn-outline btn-sm" aria-pressed={isMuted}>
+              {isMuted ? <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> : <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isMuted ? t(language, 'staff.bvUnmute') : t(language, 'staff.bvMute')}</span>
             </button>
-            <button onClick={toggleFullscreen} className="btn-outline text-xs py-1.5 px-3 flex items-center gap-1.5 text-slate-300">
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+            <button onClick={toggleFullscreen} className="btn-outline btn-sm">
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" /> : <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isFullscreen ? t(language, 'staff.bvExitFull') : t(language, 'staff.bvFull')}</span>
             </button>
-            <button onClick={onClose} className="btn-icon text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+            <button onClick={onClose} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" aria-hidden="true" /></button>
           </div>
         </div>
         <div className="relative flex-1 bg-black overflow-hidden flex items-center justify-center min-h-[480px]">
           <video ref={mainVideoRef} autoPlay playsInline className={`w-full h-full object-contain ${hasVideo ? 'block' : 'hidden'}`} />
           {!hasVideo && (
             <div className="flex flex-col items-center justify-center text-center p-8 text-slate-400">
-              <div className="w-20 h-20 rounded-2xl bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-4xl mb-4 animate-pulse">🎙️</div>
-              <h4 className="text-lg font-bold text-white font-arabic">
+              <div className="w-14 h-14 rounded-full bg-white/5 flex items-center justify-center mb-4"><Headphones className="w-6 h-6 text-slate-400" aria-hidden="true" /></div>
+              <h4 className="text-base font-semibold text-white font-arabic">
                 {hasAudio
-                  ? (isArabic ? 'البث الصوتي مباشر' : 'Live audio from professor')
-                  : (isArabic ? 'جارٍ استقبال البث…' : 'Connecting to professor live stream…')}
+                  ? t(language, 'staff.bvListening')
+                  : t(language, 'staff.bvConnecting')}
               </h4>
-              <p className="text-xs text-amber-400 mt-2 font-mono">WebRTC • LAN</p>
+              <p className="text-sm text-slate-500 mt-1">{t(language, 'staff.bvWait')}</p>
             </div>
           )}
           {/* Always mounted so the stream can attach before it's shown */}
-          <div className={`absolute bottom-4 right-4 w-48 h-36 rounded-xl overflow-hidden border-2 border-amber-400/80 shadow-2xl bg-slate-900 z-10 ${hasWebcam ? 'block' : 'hidden'}`}>
+          <div className={`absolute bottom-4 right-4 w-48 h-36 rounded-xl overflow-hidden border border-white/20 shadow-lg bg-slate-900 z-10 ${hasWebcam ? 'block' : 'hidden'}`}>
             <video ref={pipVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-            <div className="absolute bottom-1 left-2 right-2 bg-black/70 px-1.5 py-0.5 rounded text-[9px] text-amber-300 font-mono font-bold text-center">PROFESSOR CAM</div>
+            <div className="absolute bottom-1 left-2 right-2 bg-black/70 px-1.5 py-0.5 rounded text-[11px] text-slate-200 font-medium text-center">{t(language, 'staff.bvProfCam')}</div>
           </div>
         </div>
       </div>

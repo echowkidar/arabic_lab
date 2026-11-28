@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Inbox, Search, Lock, Unlock, Trash2, Save, Loader2, Award, CalendarDays, Clock, Timer, CheckCircle2, RefreshCw } from 'lucide-react';
+import { X, Inbox, Search, Lock, LockOpen, Trash2, Save, Loader2, ClipboardCheck, CalendarDays, Clock, Timer, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Language, StudentRecording } from '../../types';
 import { t } from '../../i18n';
 import { listSubmissions, gradeRecording, setRecordingLock, deleteSubmission } from '../../services/api';
@@ -133,63 +133,60 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
 
   const pendingCount = items.filter((r) => r.status !== 'GRADED').length;
   const tab = (f: Filter, label: string) => (
-    <button onClick={() => { setFilter(f); setSelectedId(null); }}
-      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${filter === f ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+    <button onClick={() => { setFilter(f); setSelectedId(null); }} aria-pressed={filter === f}>{label}</button>
   );
 
   return (
     <div className="modal-backdrop">
-      <div className="glass-panel-elevated w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden border border-emerald-500/40 shadow-2xl">
+      <div className="glass-panel-elevated w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-950/80 border-b border-emerald-900/50 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-cyan-950 text-cyan-300 border border-cyan-500/40 flex items-center justify-center"><Inbox className="w-5 h-5" /></div>
-            <div>
-              <h2 className="text-lg font-bold text-white">{t(language, 'submissions')}</h2>
-              <p className="text-xs text-slate-400">↑ ↓ · Space ▶ · Esc</p>
-            </div>
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-white">{t(language, 'submissions')}</h2>
+            <p className="text-sm text-slate-400">{t(language, 'media.keyboardHint')}</p>
           </div>
-          <button onClick={onClose} className="btn-icon" aria-label={t(language, 'close')}><X className="w-5 h-5 text-slate-400" /></button>
+          <button onClick={onClose} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" /></button>
         </div>
 
         {/* Section switch: voice recordings / practice studio sessions */}
-        <div className="px-6 pt-2 bg-slate-950/60 flex items-center gap-1">
-          {(['recordings', 'practice'] as const).map((s) => (
-            <button key={s} onClick={() => setSection(s)}
-              className={`px-4 py-1.5 rounded-t-lg text-xs font-bold border-b-2 transition-all ${section === s ? 'text-amber-300 border-amber-400' : 'text-slate-400 border-transparent hover:text-white'}`}>
-              {t(language, s === 'recordings' ? 'psVoiceRecordings' : 'psPracticeSessions')}
-            </button>
-          ))}
+        <div className="px-5 py-3 border-b border-white/10">
+          <div className="segmented">
+            {(['recordings', 'practice'] as const).map((s) => (
+              <button key={s} onClick={() => setSection(s)} aria-pressed={section === s}>
+                {t(language, s === 'recordings' ? 'psVoiceRecordings' : 'psPracticeSessions')}
+              </button>
+            ))}
+          </div>
         </div>
         {section === 'practice' ? <PracticeReview language={language} /> : (<>
         {/* Toolbar */}
-        <div className="px-6 py-2.5 bg-emerald-950/40 border-b border-emerald-900/40 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-emerald-900/50">
+        <div className="px-5 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="segmented">
             {tab('PENDING', `${t(language, 'pending')}${filter === 'PENDING' && pendingCount ? ` (${pendingCount})` : ''}`)}
             {tab('GRADED', t(language, 'graded'))}
             {tab('ALL', t(language, 'all'))}
           </div>
-          <div className="flex items-center gap-2">
-            {flash && <span className="text-xs text-emerald-300 flex items-center gap-1 mr-2" role="status"><CheckCircle2 className="w-4 h-4" />{flash}</span>}
+          <div className="flex flex-wrap items-center gap-2">
+            {flash && <span className="text-sm text-emerald-300 flex items-center gap-1.5 me-2" role="status"><CheckCircle2 className="w-4 h-4" aria-hidden />{flash}</span>}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search aria-hidden className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-slate-500" />
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t(language, 'searchStudent')}
-                className="pl-8 pr-3 py-1.5 bg-slate-900/90 border border-emerald-900/50 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 w-64" />
+                className="input ps-9 w-64" aria-label={t(language, 'searchStudent')} />
             </div>
-            <button onClick={() => void load()} className="btn-icon" title="Refresh"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
+            <button onClick={() => void load()} className="btn-icon" title={t(language, 'media.refreshList')} aria-label={t(language, 'media.refreshList')}><RefreshCw aria-hidden className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
           </div>
         </div>
 
         <div className="flex-1 grid grid-cols-1 md:grid-cols-5 min-h-0">
           {/* List */}
-          <ul className="md:col-span-2 overflow-y-auto border-r border-emerald-900/40 divide-y divide-emerald-900/30">
-            {visible.length === 0 && !loading && <li className="p-8 text-center text-xs text-slate-500">{t(language, 'noSubmissions')}</li>}
+          <ul className="md:col-span-2 overflow-y-auto border-e border-white/10 divide-y divide-white/5">
+            {visible.length === 0 && !loading && <li className="p-8 text-center text-sm text-slate-500">{t(language, 'noSubmissions')}</li>}
             {visible.map((r) => {
               const { date, time } = formatDateTime(r.submittedAt || r.recordedAt);
               const active = r.id === selectedId;
               return (
                 <li key={r.id}>
-                  <button onClick={() => setSelectedId(r.id)} className={`w-full text-left px-4 py-3 transition-all ${active ? 'bg-emerald-900/40 border-l-4 border-emerald-400' : 'hover:bg-emerald-950/40 border-l-4 border-transparent'}`}>
+                  <button onClick={() => setSelectedId(r.id)} aria-current={active ? 'true' : undefined} className={`w-full text-start px-4 py-3 transition-colors border-s-2 ${active ? 'bg-white/5 border-emerald-400' : 'hover:bg-white/[0.03] border-transparent'}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-white truncate">{r.learner?.name}</span>
                       <StatusChip rec={r} language={language} />
@@ -197,10 +194,10 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
                     <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
                       <span className="font-mono text-emerald-300">{r.learner?.rollNo}</span>
                       {r.cabinNumber && <span className="font-mono">· C-{String(r.cabinNumber).padStart(2, '0')}</span>}
-                      {r.locked && <Lock className="w-3 h-3 text-amber-300" />}
+                      {r.locked && <Lock className="w-3 h-3 text-amber-300" aria-label={t(language, 'locked')} />}
                     </div>
                     <div className="text-xs text-slate-300 truncate mt-1">{r.title}</div>
-                    <div className="flex gap-3 mt-1 text-[10px] text-slate-500 font-mono">
+                    <div className="flex gap-3 mt-1 text-[11px] text-slate-500 font-mono">
                       <span>{date} {time}</span><span>{formatDuration(r.durationSec)}</span>
                     </div>
                   </button>
@@ -210,19 +207,19 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
           </ul>
 
           {/* Detail */}
-          <div className="md:col-span-3 overflow-y-auto p-6">
+          <div className="md:col-span-3 overflow-y-auto p-5">
             {!selected ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
-                <Inbox className="w-12 h-12 text-emerald-900" />
+                <Inbox className="w-10 h-10 text-slate-600" />
                 <p className="text-sm">{t(language, 'selectSubmission')}</p>
               </div>
             ) : (
               <div className="space-y-5">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xl font-bold text-white">{selected.learner?.name}</h3>
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30">{t(language, 'rollNo')} {selected.learner?.rollNo}</span>
-                    {selected.cabinNumber && <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-600/50">{t(language, 'cabin')} {String(selected.cabinNumber).padStart(2, '0')}</span>}
+                    <h3 className="text-base font-semibold text-white">{selected.learner?.name}</h3>
+                    <span className="status-badge status-online">{t(language, 'rollNo')} {selected.learner?.rollNo}</span>
+                    {selected.cabinNumber && <span className="status-badge status-offline">{t(language, 'cabin')} {String(selected.cabinNumber).padStart(2, '0')}</span>}
                   </div>
                   <p className="text-sm text-slate-300 mt-1">{selected.title}</p>
                   <div className="flex flex-wrap gap-4 mt-2 text-xs text-slate-400 font-mono">
@@ -232,40 +229,40 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-black/40 border border-emerald-900/40 p-3">
-                  <SignedAudio key={selected.id} type="student" id={selected.id} mediaRef={playerRef} />
+                <div className="glass-panel p-4">
+                  <SignedAudio language={language} key={selected.id} type="student" id={selected.id} mediaRef={playerRef} />
                 </div>
 
-                <form onSubmit={saveGrade} className="rounded-xl bg-emerald-950/30 border border-emerald-900/50 p-4 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-amber-300"><Award className="w-4 h-4" />{t(language, 'marks')}</div>
+                <form onSubmit={saveGrade} className="glass-panel p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><ClipboardCheck className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'marks')}</div>
                   <div className="flex items-center gap-2">
                     <input type="number" min={0} max={Number(maxMarks) || 10} step={0.5} value={marks} onChange={(e) => setMarks(e.target.value)} required
-                      className="w-24 bg-slate-900 border border-emerald-900/60 rounded-lg px-3 py-2 text-lg font-bold text-white text-center focus:outline-none focus:border-emerald-400" aria-label={t(language, 'marks')} />
+                      className="input w-24 text-center text-lg font-semibold" aria-label={t(language, 'marks')} />
                     <span className="text-sm text-slate-400">{t(language, 'outOf')}</span>
                     <input type="number" min={1} max={100} value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)}
-                      className="w-20 bg-slate-900 border border-emerald-900/60 rounded-lg px-3 py-2 text-sm text-white text-center focus:outline-none focus:border-emerald-400" aria-label="Max marks" />
+                      className="input w-20 text-center" aria-label={t(language, 'media.maxMarks')} />
                   </div>
                   <textarea value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={500} rows={2} placeholder={t(language, 'remarkPlaceholder')}
-                    className="w-full bg-slate-900 border border-emerald-900/60 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+                    className="input py-2 h-auto" aria-label={t(language, 'remarkPlaceholder')} />
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="submit" disabled={saving} className="btn-gold text-xs py-2 px-4 disabled:opacity-50">
-                      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 text-black" />}
+                    <button type="submit" disabled={saving} className="btn-primary">
+                      {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Save className="w-4 h-4" aria-hidden />}
                       <span>{selected.status === 'GRADED' ? t(language, 'updateGrade') : t(language, 'saveGrade')}</span>
                     </button>
                   </div>
                 </form>
 
                 <div className="flex flex-wrap gap-2">
-                  <button onClick={toggleLock} className={`btn-outline text-xs py-2 px-3 ${selected.locked ? 'text-amber-300 border-amber-500/50' : ''}`}>
-                    {selected.locked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <button onClick={toggleLock} className="btn-outline btn-sm">
+                    {selected.locked ? <LockOpen className="w-3.5 h-3.5 text-slate-400" aria-hidden /> : <Lock className="w-3.5 h-3.5 text-slate-400" aria-hidden />}
                     <span>{selected.locked ? t(language, 'unlockForStudent') : t(language, 'lockForStudent')}</span>
                   </button>
-                  <button onClick={() => setConfirmDelete(true)} className="btn-outline text-xs py-2 px-3 text-red-300 border-red-500/40">
-                    <Trash2 className="w-4 h-4" /><span>{t(language, 'delete')}</span>
+                  <button onClick={() => setConfirmDelete(true)} className="btn-danger-soft btn-sm">
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'delete')}</span>
                   </button>
                 </div>
 
-                {error && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{error}</div>}
+                {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
               </div>
             )}
           </div>

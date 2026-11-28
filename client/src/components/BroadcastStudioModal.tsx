@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Language, User } from '../types';
-import { X, Radio, Monitor, Camera, CameraOff, Mic, MicOff, Users } from 'lucide-react';
+import { X, RadioTower, ScreenShare, ScreenShareOff, Video, VideoOff, Mic, MicOff, Users, Square } from 'lucide-react';
+import { t, tf } from '../i18n';
 import { socket } from '../services/socket';
 import { createPeer, closePeersByPurpose, addMediaTrack, getSender, setOutgoingTrack, sendMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
@@ -12,8 +13,7 @@ interface BroadcastStudioModalProps {
 }
 
 export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, currentUser }) => {
-  const isArabic = language === 'ar';
-  const professorName = currentUser?.name || 'Professor';
+  const professorName = currentUser?.name || t(language, 'psProfessor');
 
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -66,7 +66,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
           camOutRef.current.addTrack(cam.getVideoTracks()[0]);
           if (webcamVideoRef.current) webcamVideoRef.current.srcObject = cam;
         }
-      } catch (e: any) { setError(e?.message || 'Device error'); }
+      } catch (e: any) { setError(e?.message || t(language, 'staff.bsErrDevice')); }
     })();
     return () => {
       // Closing the studio while on air must also end the students' viewers.
@@ -121,7 +121,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       v.onended = () => stopScreen();
       setIsScreenSharing(true);
     } catch (e: any) {
-      setError(e?.message === 'SCREEN_CAPTURE_UNSUPPORTED' ? 'Screen capture needs the desktop app or HTTPS.' : (e?.message || 'Screen share failed'));
+      setError(e?.message === 'SCREEN_CAPTURE_UNSUPPORTED' ? t(language, 'staff.bsErrScreenUnsupported') : (e?.message || t(language, 'staff.bsErrScreenFail')));
     }
   };
   const stopScreen = () => {
@@ -196,55 +196,52 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
 
   return (
     <div className="modal-backdrop">
-      <div className="glass-panel-elevated w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden relative border border-amber-500/40 shadow-[0_0_40px_rgba(229,184,66,0.2)]">
-        <div className="px-6 py-4 bg-slate-950/80 border-b border-emerald-900/50 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 text-black flex items-center justify-center font-bold"><Radio className="w-5 h-5 animate-pulse" /></div>
-            <div>
-              <h2 className="text-lg font-bold text-white font-arabic">{isArabic ? 'استوديو البث المباشر' : 'Classroom Broadcast Studio'}</h2>
-              <p className="text-xs text-slate-400">{isArabic ? 'بث الشاشة والصوت وصوت سطح المكتب والكاميرا' : 'Broadcast screen, voice, desktop audio & webcam over WebRTC'}</p>
-            </div>
+      <div className="glass-panel-elevated w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden relative">
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white font-arabic">{t(language, 'staff.bsTitle')}</h2>
+            <p className="text-sm text-slate-400">{t(language, 'staff.bsSub')}</p>
           </div>
           <div className="flex items-center gap-3">
-            {isBroadcasting && <span className="status-badge status-in-call"><span className="pulse-dot bg-amber-400" /><span>ON AIR • {viewerCount} {isArabic ? 'كابينة' : 'viewers'}</span></span>}
-            <button onClick={onClose} className="btn-icon"><X className="w-5 h-5 text-slate-400" /></button>
+            {isBroadcasting && <span className="status-badge status-disabled"><span className="pulse-dot" /><span>{t(language, 'staff.bsOnAir')} • {tf(language, viewerCount === 1 ? 'staff.bsViewersOne' : 'staff.bsViewersMany', { n: viewerCount })}</span></span>}
+            <button onClick={onClose} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" aria-hidden="true" /></button>
           </div>
         </div>
 
-        <div className="px-6 py-3 bg-emerald-950/40 border-b border-emerald-900/40 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+        <div className="px-5 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button onClick={() => (isScreenSharing ? stopScreen() : startScreen())}
-              className={`btn-outline text-xs py-2 px-3 flex items-center gap-1.5 ${isScreenSharing ? 'bg-emerald-600 text-white border-emerald-400' : 'text-emerald-300 border-emerald-500/40 hover:bg-emerald-900/40'}`}>
-              <Monitor className="w-4 h-4" /><span>{isScreenSharing ? (isArabic ? 'إيقاف الشاشة' : 'Stop Screen') : (isArabic ? 'مشاركة الشاشة' : 'Share Screen')}</span>
+              className="btn-outline btn-sm" aria-pressed={isScreenSharing}>
+              {isScreenSharing ? <ScreenShareOff className="w-3.5 h-3.5" aria-hidden="true" /> : <ScreenShare className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isScreenSharing ? t(language, 'staff.bsStopShare') : t(language, 'staff.bsShareScreen')}</span>
             </button>
-            <button onClick={toggleWebcam} className={`btn-outline text-xs py-2 px-3 ${shareWebcam ? 'text-yellow-300 border-yellow-500/50' : 'text-slate-500'}`}>
-              {shareWebcam ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4" />}<span>{isArabic ? 'كاميرا PiP' : 'Webcam PiP'}</span>
+            <button onClick={toggleWebcam} className="btn-outline btn-sm" aria-pressed={shareWebcam}>
+              {shareWebcam ? <Video className="w-3.5 h-3.5" aria-hidden="true" /> : <VideoOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{shareWebcam ? t(language, 'staff.bsCamOn') : t(language, 'staff.bsCamOff')}</span>
             </button>
-            <button onClick={toggleMic} className={`btn-outline text-xs py-2 px-3 ${shareMic ? 'text-emerald-300 border-emerald-500/50' : 'text-slate-500'}`}>
-              {shareMic ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}<span>{isArabic ? 'الميكروفون' : 'Microphone'}</span>
+            <button onClick={toggleMic} className="btn-outline btn-sm" aria-pressed={shareMic}>
+              {shareMic ? <Mic className="w-3.5 h-3.5" aria-hidden="true" /> : <MicOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{shareMic ? t(language, 'staff.bsMicOn') : t(language, 'staff.bsMicOff')}</span>
             </button>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 bg-black/50 p-1 rounded-lg border border-emerald-900/40 text-xs">
-              <button onClick={() => setTarget('ALL')} className={`px-3 py-1 rounded font-semibold ${target === 'ALL' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>{isArabic ? 'كل الكبائن' : 'All 25'}</button>
-              <button onClick={() => setTarget('SELECTED')} className={`px-3 py-1 rounded font-semibold ${target === 'SELECTED' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>{isArabic ? 'محددة' : 'Selected'}</button>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="segmented">
+              <button onClick={() => setTarget('ALL')} aria-pressed={target === 'ALL'}>{t(language, 'staff.bsAll')}</button>
+              <button onClick={() => setTarget('SELECTED')} aria-pressed={target === 'SELECTED'}>{t(language, 'staff.bsChoose')}</button>
             </div>
             {!isBroadcasting ? (
-              <button onClick={startBroadcast} className="btn-gold text-xs py-2 px-4"><Radio className="w-4 h-4 text-black" /><span>{isArabic ? 'بدء البث' : 'Start Broadcast'}</span></button>
+              <button onClick={startBroadcast} className="btn-gold"><RadioTower className="w-4 h-4" aria-hidden="true" /><span>{t(language, 'staff.bsStart')}</span></button>
             ) : (
-              <button onClick={stopBroadcast} className="btn-danger text-xs py-2 px-4"><span>{isArabic ? 'إنهاء البث' : 'Stop Broadcast'}</span></button>
+              <button onClick={stopBroadcast} className="btn-danger"><Square className="w-4 h-4" aria-hidden="true" /><span>{t(language, 'staff.bsStop')}</span></button>
             )}
           </div>
         </div>
 
-        {error && <div className="px-6 py-2.5 bg-amber-950/80 border-b border-amber-500/40 text-xs text-amber-200">{error}</div>}
+        {error && <div className="px-5 py-2.5 bg-amber-500/10 border-b border-amber-500/20 text-sm text-amber-200">{error}</div>}
 
         {target === 'SELECTED' && (
-          <div className="px-6 py-2.5 bg-black/60 border-b border-emerald-900/30 flex items-center gap-2 overflow-x-auto">
-            <span className="text-xs text-slate-400 flex items-center gap-1 whitespace-nowrap"><Users className="w-3.5 h-3.5" />{isArabic ? 'اختر:' : 'Select:'}</span>
+          <div className="px-5 py-3 border-b border-white/10 flex items-center gap-3 overflow-x-auto">
+            <span className="text-sm text-slate-400 flex items-center gap-1.5 whitespace-nowrap"><Users className="w-4 h-4" aria-hidden="true" />{t(language, 'staff.bsChooseLabel')}</span>
             <div className="flex items-center gap-1.5 flex-wrap">
               {Array.from({ length: 25 }).map((_, i) => { const n = i + 1; const sel = selectedCabins.includes(n); return (
-                <button key={n} onClick={() => toggleCabin(n)} className={`text-[11px] font-mono px-2 py-0.5 rounded border ${sel ? 'bg-emerald-600 border-emerald-400 text-white font-bold' : 'bg-emerald-950/40 border-emerald-900/50 text-slate-400 hover:text-white'}`}>C-{String(n).padStart(2, '0')}</button>
+                <button key={n} onClick={() => toggleCabin(n)} aria-pressed={sel} className={`text-xs font-medium px-2 py-1 rounded-lg border ${sel ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200' : 'border-white/10 text-slate-400 hover:text-white hover:border-white/20'}`}>{String(n).padStart(2, '0')}</button>
               ); })}
             </div>
           </div>
@@ -255,12 +252,12 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
             <video ref={screenVideoRef} autoPlay playsInline muted className="w-full h-full max-h-[62vh] object-contain" />
           ) : (
             <div className="text-center p-10 text-slate-400">
-              <Monitor className="w-16 h-16 mx-auto mb-3 text-emerald-700" />
-              <p className="text-sm">{isArabic ? 'اضغط «مشاركة الشاشة» لبدء العرض، أو ابدأ البث بالصوت والكاميرا فقط.' : 'Click "Share Screen" to present, or start broadcasting with voice + webcam only.'}</p>
+              <ScreenShare className="w-12 h-12 mx-auto mb-3 text-slate-600" aria-hidden="true" />
+              <p className="text-sm">{t(language, 'staff.bsHint')}</p>
             </div>
           )}
           {shareWebcam && (
-            <div className="absolute bottom-4 right-4 w-40 h-40 rounded-full overflow-hidden border-2 border-amber-400 shadow-[0_0_25px_rgba(251,191,36,0.5)] z-10">
+            <div className="absolute bottom-4 right-4 w-36 h-36 rounded-full overflow-hidden border-2 border-white/20 shadow-lg z-10">
               <video ref={webcamVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             </div>
           )}

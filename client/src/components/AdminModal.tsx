@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { User, MonitoringLog, Language } from '../types';
-import { X, Users, KeyRound, Power, ShieldAlert, Check, RefreshCw, Eye, Volume2, Camera, Download, Monitor, Laptop, Sparkles } from 'lucide-react';
+import { X, KeyRound, Power, History, CircleCheck, RefreshCw, Eye, Headphones, Video, Download, MonitorDown, Laptop, Info } from 'lucide-react';
 import { fetchUsers, resetPassword, toggleUserActive, fetchAuditLogs, SERVER_URL, listLearners, resetLearnerPin } from '../services/api';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { formatDateTime } from '../services/recorder';
 
 // Roll No + PIN student profiles (used for voice recordings on shared cabins).
@@ -34,13 +34,13 @@ const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t(language, 'searchStudent')}
-          className="bg-slate-900 border border-emerald-900/60 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400 w-64" />
-        {msg && <span className="text-xs text-emerald-300 flex items-center gap-1"><Check className="w-4 h-4" />{msg}</span>}
+          className="input w-64" />
+        {msg && <span className="text-xs text-emerald-300 flex items-center gap-1"><CircleCheck className="w-4 h-4" aria-hidden="true" />{msg}</span>}
       </div>
-      {err && <div className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 rounded-lg px-3 py-2">{err}</div>}
-      <table className="w-full text-left text-xs">
+      {err && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{err}</div>}
+      <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-emerald-900/50 text-slate-400">
+          <tr className="border-b border-white/10 text-slate-400 text-xs">
             <th className="pb-3 px-3">{t(language, 'rollNo')}</th>
             <th className="pb-3 px-3">{t(language, 'fullName')}</th>
             <th className="pb-3 px-3">{t(language, 'myRecordings')}</th>
@@ -48,25 +48,25 @@ const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
             <th className="pb-3 px-3 text-right" />
           </tr>
         </thead>
-        <tbody className="divide-y divide-emerald-900/30">
+        <tbody className="divide-y divide-white/5">
           {visible.length === 0 && <tr><td colSpan={5} className="py-8 text-center text-slate-500">—</td></tr>}
           {visible.map((r) => (
-            <tr key={r.id} className="hover:bg-emerald-950/30">
-              <td className="py-2.5 px-3 font-mono font-bold text-emerald-400">{r.rollNo}</td>
-              <td className="py-2.5 px-3 font-semibold text-slate-200">{r.name}</td>
+            <tr key={r.id} className="hover:bg-white/[0.03]">
+              <td className="py-2.5 px-3 font-medium text-slate-300">{r.rollNo}</td>
+              <td className="py-2.5 px-3 text-slate-100">{r.name}</td>
               <td className="py-2.5 px-3 text-slate-300">{r._count.recordings}</td>
-              <td className="py-2.5 px-3 font-mono text-slate-400">{formatDateTime(r.createdAt).date}</td>
+              <td className="py-2.5 px-3 text-slate-400">{formatDateTime(r.createdAt).date}</td>
               <td className="py-2.5 px-3 text-right">
                 {resetFor === r.id ? (
                   <form onSubmit={doReset} className="inline-flex items-center gap-2">
                     <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} required minLength={4} maxLength={6} inputMode="numeric"
-                      placeholder="New PIN" className="w-24 bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1 text-xs text-white font-mono tracking-widest focus:outline-none" autoFocus />
-                    <button type="submit" className="btn-gold text-[11px] py-1 px-2.5">{t(language, 'save')}</button>
-                    <button type="button" onClick={() => { setResetFor(null); setPin(''); }} className="text-slate-400 hover:text-white">{t(language, 'cancel')}</button>
+                      placeholder={t(language, 'staff.newPin')} aria-label={t(language, 'staff.newPin')} className="input w-28 font-mono tracking-widest" autoFocus />
+                    <button type="submit" className="btn-primary btn-sm">{t(language, 'save')}</button>
+                    <button type="button" onClick={() => { setResetFor(null); setPin(''); }} className="btn-ghost btn-sm">{t(language, 'cancel')}</button>
                   </form>
                 ) : (
-                  <button onClick={() => { setResetFor(r.id); setPin(''); }} className="btn-outline text-[11px] py-1 px-2.5">
-                    <KeyRound className="w-3.5 h-3.5 text-yellow-400" /><span>{t(language, 'resetPin')}</span>
+                  <button onClick={() => { setResetFor(r.id); setPin(''); }} className="btn-outline btn-sm">
+                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'resetPin')}</span>
                   </button>
                 )}
               </td>
@@ -84,7 +84,6 @@ interface AdminModalProps {
 }
 
 export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => {
-  const isArabic = language === 'ar';
   const [activeTab, setActiveTab] = useState<'users' | 'learners' | 'audit' | 'deployment'>('users');
   const [users, setUsers] = useState<User[]>([]);
   const [auditLogs, setAuditLogs] = useState<MonitoringLog[]>([]);
@@ -129,124 +128,92 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
 
     try {
       await resetPassword(resettingUser.id, newPassword);
-      setFeedback(`Password reset successfully for ${resettingUser.username}`);
+      setFeedback(tf(language, 'staff.resetOk', { user: resettingUser.username }));
       setNewPassword('');
       setResettingUser(null);
       setTimeout(() => setFeedback(null), 3500);
     } catch (err: any) {
-      alert(err.message || 'Failed to reset password');
+      alert(err.message || t(language, 'staff.resetFail'));
     }
   };
 
+  const tabs: { id: 'users' | 'learners' | 'audit' | 'deployment'; label: string }[] = [
+    { id: 'users', label: t(language, 'staff.tabCabins') },
+    { id: 'learners', label: t(language, 'staff.tabLearners') },
+    { id: 'audit', label: t(language, 'staff.tabAudit') },
+    { id: 'deployment', label: t(language, 'staff.tabInstall') },
+  ];
+
   return (
     <div className="modal-backdrop">
-      <div className="glass-panel-elevated w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden relative border border-emerald-500/40 shadow-2xl">
+      <div className="glass-panel-elevated w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden relative">
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-950/80 border-b border-emerald-900/50 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-950 text-emerald-400 border border-emerald-500/40 flex items-center justify-center">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-white font-arabic">
-                {isArabic ? 'لوحة الإشراف وإدارة الطلاب' : 'Lab Administration & Compliance'}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {isArabic ? 'إدارة بيانات كبائن الطلاب، إعادة تعيين كلمات المرور، وسجل المراقبة والتدقيق' : 'Manage student cabin credentials, password resets, and surveillance audit trails'}
-              </p>
-            </div>
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white font-arabic">
+              {t(language, 'staff.adminTitle')}
+            </h2>
+            <p className="text-sm text-slate-400">
+              {t(language, 'staff.adminSub')}
+            </p>
           </div>
 
-          <button onClick={onClose} className="btn-icon">
-            <X className="w-5 h-5 text-slate-400" />
+          <button onClick={onClose} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}>
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Tab Buttons */}
-        <div className="px-6 py-2.5 bg-emerald-950/40 border-b border-emerald-900/40 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveTab('users')}
-              className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-all ${
-                activeTab === 'users'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {isArabic ? 'حسابات الكبائن (25 طالباً)' : 'Student Cabins (25 Accounts)'}
-            </button>
-            <button
-              onClick={() => setActiveTab('learners')}
-              className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-all ${
-                activeTab === 'learners'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {t(language, 'students')} ({t(language, 'rollNo')} + PIN)
-            </button>
-            <button
-              onClick={() => setActiveTab('audit')}
-              className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-all ${
-                activeTab === 'audit'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {isArabic ? 'سجل التدقيق والمراقبة' : 'Surveillance Audit Trail'}
-            </button>
-            <button
-              onClick={() => setActiveTab('deployment')}
-              className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-all ${
-                activeTab === 'deployment'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {isArabic ? 'تثبيت كبائن الطلاب (Setup)' : '📥 Cabin Setup & Download'}
-            </button>
+        {/* Tabs */}
+        <div className="px-5 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="segmented flex-wrap" role="tablist">
+            {tabs.map((tab) => (
+              <button key={tab.id} role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <button onClick={loadData} className="btn-icon text-slate-400 hover:text-emerald-400" title="Refresh">
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <button onClick={loadData} className="btn-icon" title={t(language, 'staff.refresh')} aria-label={t(language, 'staff.refresh')}>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
         </div>
 
         {feedback && (
-          <div className="mx-6 mt-3 px-3 py-2 bg-emerald-900/60 border border-emerald-500/50 rounded-lg text-xs text-emerald-200 flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-400" />
+          <div className="mx-5 mt-4 px-3 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-sm text-emerald-200 flex items-center gap-2">
+            <CircleCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
             <span>{feedback}</span>
           </div>
         )}
 
         {/* Content Area */}
-        <div className="p-6 overflow-y-auto flex-1 max-h-[65vh]">
+        <div className="p-5 overflow-y-auto flex-1 max-h-[65vh]">
           {activeTab === 'users' ? (
             <div className="flex flex-col gap-4">
-              {/* Password Reset Modal Drawer */}
+              {/* Password reset panel */}
               {resettingUser && (
-                <form onSubmit={handleResetPassword} className="glass-card p-4 border-amber-500/50 bg-amber-950/30 mb-2">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                      <KeyRound className="w-4 h-4" />
-                      <span>{isArabic ? `إعادة تعيين كلمة المرور لـ ${resettingUser.name}` : `Reset Password for ${resettingUser.name}`}</span>
+                <form onSubmit={handleResetPassword} className="glass-panel p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                      <span>{tf(language, 'staff.resetPasswordFor', { name: resettingUser.name })}</span>
                     </span>
-                    <button type="button" onClick={() => setResettingUser(null)} className="text-slate-400 hover:text-white text-xs">
-                      {isArabic ? 'إلغاء' : 'Cancel'}
-                    </button>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <input
                       type="password"
-                      placeholder="Enter new password (min 6 chars)..."
+                      placeholder={t(language, 'staff.newPasswordPh')}
+                      aria-label={t(language, 'staff.newPassword')}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
                       minLength={6}
-                      className="bg-slate-900 border border-emerald-900/60 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400 flex-1"
+                      className="input flex-1 min-w-[200px]"
                     />
-                    <button type="submit" className="btn-gold text-xs py-1.5 px-4">
-                      {isArabic ? 'حفظ وتحديث' : 'Save & Update'}
+                    <button type="button" onClick={() => setResettingUser(null)} className="btn-ghost">
+                      {t(language, 'cancel')}
+                    </button>
+                    <button type="submit" className="btn-primary">
+                      {t(language, 'staff.savePassword')}
                     </button>
                   </div>
                 </form>
@@ -254,67 +221,61 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
 
               {/* Users Table */}
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-emerald-900/50 text-slate-400">
-                      <th className="pb-3 px-3">Cabin</th>
-                      <th className="pb-3 px-3">Student Name</th>
-                      <th className="pb-3 px-3">Username</th>
-                      <th className="pb-3 px-3">AUP Policy</th>
-                      <th className="pb-3 px-3">Status</th>
-                      <th className="pb-3 px-3 text-right">Actions</th>
+                    <tr className="border-b border-white/10 text-slate-400 text-xs">
+                      <th className="pb-3 px-3 font-medium">{t(language, 'cabin')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thStudentName')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thUsername')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thPolicy')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thStatus')}</th>
+                      <th className="pb-3 px-3 font-medium text-right">{t(language, 'staff.thActions')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-emerald-900/30">
+                  <tbody className="divide-y divide-white/5">
                     {users
                       .filter((u) => u.role === 'STUDENT')
                       .map((student) => (
-                        <tr key={student.id} className="hover:bg-emerald-950/30">
-                          <td className="py-2.5 px-3 font-mono font-bold text-emerald-400">
-                            C-{String(student.cabinNumber || 0).padStart(2, '0')}
+                        <tr key={student.id} className="hover:bg-white/[0.03]">
+                          <td className="py-2.5 px-3 font-medium text-slate-300">
+                            {tf(language, 'staff.cabinN', { n: String(student.cabinNumber || 0).padStart(2, '0') })}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold text-slate-200">
+                          <td className="py-2.5 px-3 text-slate-100">
                             {student.name}
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-slate-400">
+                          <td className="py-2.5 px-3 text-slate-400">
                             {student.username}
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/30">
-                              ✓ Agreed
-                            </span>
+                            <span className="status-badge status-online">{t(language, 'staff.agreed')}</span>
                           </td>
                           <td className="py-2.5 px-3">
                             <span
-                              className={`status-badge text-[9px] ${
+                              className={`status-badge ${
                                 student.isActive ? 'status-online' : 'status-disabled'
                               }`}
                             >
                               <span className="pulse-dot" />
-                              <span>{student.isActive ? 'Active' : 'Disabled'}</span>
+                              <span>{student.isActive ? t(language, 'staff.active') : t(language, 'staff.disabled')}</span>
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-right">
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
                               <button
                                 onClick={() => setResettingUser(student)}
-                                className="btn-outline text-[11px] py-1 px-2.5"
-                                title="Reset Student Password"
+                                className="btn-outline btn-sm"
+                                title={t(language, 'staff.resetPasswordTitle')}
                               >
-                                <KeyRound className="w-3.5 h-3.5 text-yellow-400" />
-                                <span>Reset Pass</span>
+                                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>{t(language, 'staff.resetPassword')}</span>
                               </button>
                               <button
                                 onClick={() => handleToggleActive(student.id)}
-                                className={`text-[11px] py-1 px-2.5 rounded-lg border font-semibold flex items-center gap-1 ${
-                                  student.isActive
-                                    ? 'border-red-500/40 text-red-300 hover:bg-red-950/50'
-                                    : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/50'
-                                }`}
-                                title={student.isActive ? 'Disable Account' : 'Enable Account'}
+                                className={`${student.isActive ? 'btn-danger-soft' : 'btn-outline'} btn-sm`}
+                                title={student.isActive ? t(language, 'staff.disableAccount') : t(language, 'staff.enableAccount')}
                               >
-                                <Power className="w-3.5 h-3.5" />
-                                <span>{student.isActive ? 'Disable' : 'Enable'}</span>
+                                <Power className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>{student.isActive ? t(language, 'staff.disable') : t(language, 'staff.enable')}</span>
                               </button>
                             </div>
                           </td>
@@ -328,51 +289,47 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
             <LearnersPanel language={language} />
           ) : activeTab === 'audit' ? (
             /* Audit Log View */
-            <div className="flex flex-col gap-3">
-              <div className="bg-emerald-950/30 border border-emerald-900/50 p-3 rounded-lg flex items-center gap-3 text-xs text-slate-300">
-                <ShieldAlert className="w-5 h-5 text-emerald-400 shrink-0" />
-                <p>
-                  {isArabic
-                    ? 'يتم تسجيل كل إجراء مراقبة شاشة أو استماع صوتي تلقائياً في قاعدة البيانات لضمان الشفافية ومطابقة سياسة الجامعة.'
-                    : 'Every silent monitor view, audio eavesdrop, and webcam inspection is immutably logged for university compliance.'}
-                </p>
+            <div className="flex flex-col gap-4">
+              <div className="glass-panel p-4 flex items-center gap-3 text-sm text-slate-300">
+                <History className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                <p>{t(language, 'staff.auditNote')}</p>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-emerald-900/50 text-slate-400">
-                      <th className="pb-3 px-3">Timestamp</th>
-                      <th className="pb-3 px-3">Supervisor</th>
-                      <th className="pb-3 px-3">Cabin Target</th>
-                      <th className="pb-3 px-3">Action Type</th>
+                    <tr className="border-b border-white/10 text-slate-400 text-xs">
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thTime')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thProfessor')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'cabin')}</th>
+                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thWhat')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-emerald-900/30">
+                  <tbody className="divide-y divide-white/5">
                     {auditLogs.length === 0 ? (
                       <tr>
                         <td colSpan={4} className="py-8 text-center text-slate-500">
-                          {isArabic ? 'لا توجد سجلات بعد' : 'No audit entries logged yet.'}
+                          {t(language, 'staff.auditEmpty')}
                         </td>
                       </tr>
                     ) : (
                       auditLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-emerald-950/30">
-                          <td className="py-2.5 px-3 font-mono text-slate-400">
+                        <tr key={log.id} className="hover:bg-white/[0.03]">
+                          <td className="py-2.5 px-3 text-slate-400">
                             {new Date(log.startedAt).toLocaleString()}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold text-emerald-300">
+                          <td className="py-2.5 px-3 text-slate-100">
                             {log.professor?.name}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold text-white">
-                            Cabin {String(log.student?.cabinNumber || 0).padStart(2, '0')} ({log.student?.name})
+                          <td className="py-2.5 px-3 text-slate-100">
+                            {tf(language, 'staff.cabinN', { n: String(log.student?.cabinNumber || 0).padStart(2, '0') })} ({log.student?.name})
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-500/30 font-mono">
-                              {log.action === 'SCREEN_VIEW' && <Eye className="w-3 h-3" />}
-                              {log.action === 'AUDIO_LISTEN' && <Volume2 className="w-3 h-3" />}
-                              {log.action === 'WEBCAM_VIEW' && <Camera className="w-3 h-3" />}
-                              <span>{log.action}</span>
+                            <span className="status-badge status-offline">
+                              {log.action === 'SCREEN_VIEW' && <Eye className="w-3 h-3" aria-hidden="true" />}
+                              {log.action === 'AUDIO_LISTEN' && <Headphones className="w-3 h-3" aria-hidden="true" />}
+                              {log.action === 'WEBCAM_VIEW' && <Video className="w-3 h-3" aria-hidden="true" />}
+                              <span>{log.action === 'SCREEN_VIEW' ? t(language, 'staff.actScreen') : log.action === 'AUDIO_LISTEN' ? t(language, 'staff.actAudio') : log.action === 'WEBCAM_VIEW' ? t(language, 'staff.actWebcam') : log.action}</span>
                             </span>
                           </td>
                         </tr>
@@ -386,97 +343,84 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
 
           {/* Deployment Tab */}
           {activeTab === 'deployment' && (
-            <div className="space-y-6">
-              {/* Highlight Banner: No Pen Drive Needed */}
-              <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-950/80 to-slate-900 border border-emerald-500/40 shadow-lg">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 flex items-center justify-center text-xl shrink-0">
-                    ⚡
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-emerald-300 font-heading">
-                      {isArabic
-                        ? 'تثبيت كبائن المختبر عبر شبكة LAN — بدون الحاجة إلى فلاش ميموري (Pen Drive)'
-                        : 'Deploy 25 Lab Cabins via LAN — No USB Pen Drive Needed'}
-                    </h3>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                      {isArabic
-                        ? 'يمكن لجميع أجهزة كبائن الطلاب تحميل وتثبيت تطبيق المختبر مباشرة عبر الشبكة المحلية (LAN) بسرعة فائقة.'
-                        : 'Every student cabin PC can download and configure the Arabic Language Lab workstation client directly over the local network (LAN) in under 5 seconds.'}
-                    </p>
-                  </div>
-                </div>
+            <div className="space-y-5">
+              <div className="glass-panel p-4">
+                <h3 className="text-base font-semibold text-white">
+                  {t(language, 'staff.depTitle')}
+                </h3>
+                <p className="text-sm text-slate-400 mt-1 leading-relaxed">
+                  {t(language, 'staff.depSub')}
+                </p>
               </div>
 
-              {/* 1-Click Installer Card */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Method 1: Instant 1-Click Setup Script */}
-                <div className="glass-panel p-5 border-emerald-500/30 space-y-4">
+                {/* Method 1 */}
+                <div className="glass-panel p-4 space-y-4">
                   <div className="flex items-center gap-2.5">
-                    <Monitor className="w-5 h-5 text-emerald-400" />
+                    <MonitorDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
                     <div>
-                      <h4 className="text-sm font-bold text-white">1-Click Auto Setup (.bat)</h4>
-                      <p className="text-[11px] text-slate-400">Recommended for quick setup across all 25 PCs</p>
+                      <h4 className="text-sm font-semibold text-white">{t(language, 'staff.batTitle')}</h4>
+                      <p className="text-xs text-slate-400">{t(language, 'staff.batSub')}</p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    This setup script automatically connects the cabin PC to this server, creates a Windows Startup shortcut, and opens the Arabic Lab in full-screen Kiosk mode.
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    {t(language, 'staff.batDesc')}
                   </p>
 
                   <a
                     href={`${SERVER_URL}/api/download/cabin-setup?clientUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}`}
                     download="Setup-ArabicLab-Cabin.bat"
-                    className="btn-primary w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2"
+                    className="btn-primary w-full"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>Download Cabin Setup (.bat)</span>
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>{t(language, 'staff.batBtn')}</span>
                   </a>
                 </div>
 
-                {/* Method 2: Electron Desktop App */}
-                <div className="glass-panel p-5 border-amber-500/30 space-y-4">
+                {/* Method 2 */}
+                <div className="glass-panel p-4 space-y-4">
                   <div className="flex items-center gap-2.5">
-                    <Laptop className="w-5 h-5 text-amber-400" />
+                    <Laptop className="w-4 h-4 text-slate-400" aria-hidden="true" />
                     <div>
-                      <h4 className="text-sm font-bold text-white">Native Electron Installer (.exe)</h4>
-                      <p className="text-[11px] text-amber-300">ArabicLab-Setup.exe • Single Standalone File</p>
+                      <h4 className="text-sm font-semibold text-white">{t(language, 'staff.exeTitle')}</h4>
+                      <p className="text-xs text-slate-400">{t(language, 'staff.exeSub')}</p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Single-file Windows Setup installer (<code className="text-emerald-400 font-mono text-[11px]">ArabicLab-Setup.exe</code>). Zero zip extraction required. Automatically installs, creates Desktop shortcuts, and configures Windows Auto-Startup on reboot.
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    {t(language, 'staff.exeDesc')}
                   </p>
 
                   <a
                     href={`${SERVER_URL}/api/download/electron-installer`}
                     download="ArabicLab-Setup.exe"
-                    className="btn-gold w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2 text-black shadow-lg"
+                    className="btn-outline w-full"
                   >
-                    <Download className="w-4 h-4 text-black" />
-                    <span>Download Standalone Setup (.exe)</span>
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>{t(language, 'staff.exeBtn')}</span>
                   </a>
                 </div>
               </div>
 
-              {/* 3-Step Technician Guide */}
-              <div className="glass-panel p-5 border-emerald-500/30 space-y-3">
-                <h4 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
-                  <span>Lab Setup Guide for 25 Cabins (Step-by-Step):</span>
+              {/* Step-by-step guide */}
+              <div className="glass-panel p-4 space-y-3">
+                <h4 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <Info className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  <span>{t(language, 'staff.howTitle')}</span>
                 </h4>
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-300">
+                <ol className="list-decimal list-inside space-y-2 text-sm text-slate-400">
                   <li>
-                    <strong>Cabin PC par browser kholiye:</strong> Student PC par jakar browser me server URL kholiye:{' '}
-                    <code className="text-emerald-300 bg-black/40 px-1.5 py-0.5 rounded font-mono">
+                    <strong className="text-slate-200">{t(language, 'staff.step1Bold')}</strong> {t(language, 'staff.step1Rest')}{' '}
+                    <code className="text-slate-200 bg-black/40 px-1.5 py-0.5 rounded text-xs">
                       {window.location.origin}
                     </code>
                   </li>
                   <li>
-                    <strong>"Download 1-Click Cabin Setup" par click kijiye:</strong> File turant download ho jayegi.
+                    <strong className="text-slate-200">{t(language, 'staff.step2Bold')}</strong> {t(language, 'staff.step2Rest')}
                   </li>
                   <li>
-                    <strong>Downloaded file run kijiye:</strong> Ye computer par Arabic Lab ko Windows Startup me register kar degi. Ab computer on hote hi seedha Arabic Lab khulega!
+                    <strong className="text-slate-200">{t(language, 'staff.step3Bold')}</strong> {t(language, 'staff.step3Rest')}
                   </li>
                 </ol>
               </div>

@@ -1,8 +1,5 @@
-import { Language } from './types';
-
-// Strings for the recording / grading / media-library screens.
-// Older screens still use inline `isArabic ? … : …`.
-const dict = {
+// Shared strings (recording / grading / media library). Add new strings to the area files.
+export const common = {
   // Practice studio
   psTitle: { en: 'Practice Studio', ar: 'استوديو التدريب', ur: 'پریکٹس اسٹوڈیو' },
   psIntro: { en: 'Record several takes on separate tracks (along with the professor\'s track). Your professor can listen to them right away.', ar: 'سجّل عدة محاولات على مسارات منفصلة (مع مقطع الأستاذ). يستطيع الأستاذ الاستماع إليها فوراً.', ur: 'الگ الگ ٹریکس پر کئی ٹیکس ریکارڈ کریں (پروفیسر کے ٹریک کے ساتھ)۔ پروفیسر انہیں فوراً سن سکتے ہیں۔' },
@@ -199,14 +196,3 @@ const dict = {
   cannotPlayFile: { en: 'Cannot play this file', ar: 'تعذر تشغيل هذا الملف', ur: 'یہ فائل نہیں چل سکی' },
   sharedOnDate: { en: 'Shared', ar: 'تمت المشاركة', ur: 'شیئر کیا گیا' },
 } as const;
-
-export type I18nKey = keyof typeof dict;
-
-export function t(lang: Language, key: I18nKey): string {
-  const entry = dict[key];
-  return entry[lang] || entry.en;
-}
-
-export function useT(lang: Language) {
-  return (key: I18nKey) => t(lang, key);
-}
