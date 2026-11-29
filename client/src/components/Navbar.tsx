@@ -53,6 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-md bg-white/5 text-slate-400 ring-1 ring-white/10">
               <Monitor className="w-3 h-3" aria-hidden />v{appVersion}
             </span>
+            <span className="hidden lg:inline text-[11px] font-medium text-slate-500 whitespace-nowrap">{t(language, 'core.developedBy')}</span>
           </div>
           <p className="text-xs text-slate-400 truncate">
             {t(language, 'core.institution')}

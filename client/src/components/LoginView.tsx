@@ -74,6 +74,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
         <div className="flex items-center justify-between mb-6">
           <span className="text-xs text-slate-500" title={`${t(language, 'core.appName')} v${appVersion} (${t(language, isElectron ? 'core.desktopApp' : 'core.web')})`}>
             v{appVersion} · {t(language, isElectron ? 'core.desktopApp' : 'core.web')}
+            <span className="ms-2 ps-2 border-s border-white/15 font-medium">{t(language, 'core.developedBy')}</span>
           </span>
           <div className="flex items-center gap-1">
           <ThemeToggle language={language} />
