@@ -103,6 +103,8 @@ body {
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv11', 'ss01', 'ss03';
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
   line-height: 1.5;
 }
 
@@ -173,7 +175,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     gap: 6px;
     padding: 2px 8px;
     border-radius: 9999px;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.4;
     white-space: nowrap;
@@ -287,7 +289,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   }
   .btn-icon:hover { background: var(--bg-surface-hover); border-color: var(--border-strong); color: var(--text-primary); }
 
-  .btn-sm { min-height: 30px; padding: 0 10px; font-size: 0.75rem; gap: 6px; }
+  .btn-sm { min-height: 32px; padding: 0 10px; font-size: 0.8125rem; gap: 6px; }
   .btn-icon.btn-sm { width: 30px; height: 30px; min-height: 30px; padding: 0; }
   .btn-lg { min-height: 44px; padding: 0 20px; font-size: 0.875rem; }
 
@@ -512,8 +514,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   --info-soft: rgba(14, 165, 233, 0.12);
 
   --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-secondary: #3e4c5f;
+  --text-muted: #56657a;
   --text-arabic: #0f172a;
 
   --tint-1: rgba(15, 23, 42, 0.03);
@@ -533,8 +535,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   --stage-glow: rgba(16, 185, 129, 0.13);
   --stage-icon-bg: #ffffff;
   --stage-icon-ring: rgba(15, 23, 42, 0.08);
-  --stage-text: #1e293b;
-  --stage-sub: #64748b;
+  --stage-text: #0f172a;
+  --stage-sub: #4b5a6e;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
@@ -545,8 +547,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   --color-slate-100: oklch(20.8% 0.042 265.755);
   --color-slate-200: oklch(27.9% 0.041 260.031);
   --color-slate-300: oklch(37.2% 0.044 257.287);
-  --color-slate-400: oklch(44.6% 0.043 257.281);
-  --color-slate-500: oklch(51% 0.046 257.417);
+  --color-slate-400: oklch(42% 0.043 257.281);
+  --color-slate-500: oklch(47% 0.046 257.417);
   --color-slate-600: oklch(70.4% 0.04 256.788);
   --color-slate-700: oklch(86.9% 0.022 252.894);
   /* Pale accent shades used for text become deeper shades. */

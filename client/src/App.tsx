@@ -12,6 +12,7 @@ import { t, tf } from './i18n';
 import { RecordingsModal } from './components/RecordingsModal';
 import { AdminModal } from './components/AdminModal';
 import { HelpModal } from './components/HelpModal';
+import { GridViewMenu, loadGridPrefs, saveGridPrefs, useEffectiveCols, GridPrefs } from './components/GridViewMenu';
 import { StudentCabinView } from './components/StudentCabinView';
 import { LoginView } from './components/LoginView';
 import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
@@ -88,6 +89,10 @@ export function App() {
 
   const [filterType, setFilterType] = useState<'ALL' | 'ONLINE' | 'SPEAKING' | 'HANDS' | 'INCALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  // Professor's dashboard layout: cards per row and which cabins are shown (saved per computer).
+  const [gridPrefs, setGridPrefsState] = useState<GridPrefs>(() => loadGridPrefs());
+  const setGridPrefs = (p: GridPrefs) => { setGridPrefsState(p); saveGridPrefs(p); };
+  const effectiveCols = useEffectiveCols(gridPrefs.cols);
 
   useEffect(() => {
     if (!token) return;
@@ -436,6 +441,7 @@ export function App() {
   }
 
   const filteredCabins = cabins.filter((c) => {
+    if (gridPrefs.cabins && !gridPrefs.cabins.includes(c.cabinNumber)) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       if (!(c.student?.name?.toLowerCase().includes(q) || `cabin ${c.cabinNumber}`.includes(q) || `c-${c.cabinNumber}`.includes(q))) return false;
@@ -546,6 +552,7 @@ export function App() {
                   aria-label={t(language, 'core.searchCabins')}
                   className="input !ps-9 w-60" />
               </div>
+              <GridViewMenu prefs={gridPrefs} onChange={setGridPrefs} language={language} />
               <div className="segmented" role="group" aria-label={t(language, 'core.filterCabins')}>
                 {(['ALL', 'ONLINE', 'SPEAKING', 'HANDS', 'INCALL'] as const).map((f) => (
                   <button key={f} type="button" aria-pressed={filterType === f} onClick={() => setFilterType(f)}>
@@ -559,11 +566,12 @@ export function App() {
           {cabins.length > 0 && filteredCabins.length === 0 && (
             <div className="glass-panel py-12 text-center">
               <p className="text-sm font-medium text-slate-200">{t(language, 'core.noCabinsMatch')}</p>
-              <button onClick={() => { setFilterType('ALL'); setSearchQuery(''); }} className="btn-ghost btn-sm mt-3">{t(language, 'core.showAllCabins')}</button>
+              <button onClick={() => { setFilterType('ALL'); setSearchQuery(''); setGridPrefs({ ...gridPrefs, cabins: null }); }} className="btn-ghost btn-sm mt-3">{t(language, 'core.showAllCabins')}</button>
             </div>
           )}
 
-          <section className="cabin-grid" aria-busy={cabins.length === 0}>
+          <section className={`cabin-grid ${effectiveCols ? 'is-fixed' : ''}`} aria-busy={cabins.length === 0}
+            style={effectiveCols ? ({ gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))` } as React.CSSProperties) : undefined}>
             {/* Loading: skeleton cards instead of an empty page */}
             {cabins.length === 0 && Array.from({ length: 10 }).map((_, i) => (
               <div key={`sk-${i}`} className="glass-card p-3 space-y-3 animate-pulse" aria-hidden>
@@ -576,7 +584,7 @@ export function App() {
               </div>
             ))}
             {filteredCabins.map((cabin) => (
-              <CabinCard key={cabin.cabinNumber} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
+              <CabinCard key={cabin.cabinNumber} size={effectiveCols && effectiveCols <= 3 ? 'lg' : 'md'} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
             ))}
           </section>
         </main>
