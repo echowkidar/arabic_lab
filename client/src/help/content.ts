@@ -340,9 +340,9 @@ export const studentHelp: HelpSection[] = [
         ur: 'خانے پر نشان لگا کر تصدیق کریں کہ آپ جانتے ہیں کہ کلاس کے دوران پروفیسر آپ کی اسکرین دیکھ اور آواز سن سکتے ہیں، پھر "لاگ ان کریں" دبائیں۔',
       },
       {
-        en: 'Check "Your equipment". It should say "Working". If not, allow the microphone and camera when the browser asks, then press "Try again".',
-        ar: 'تحقق من قسم «أجهزتك»؛ يجب أن يظهر «يعمل». إن لم يظهر فاسمح بالميكروفون والكاميرا عندما يطلب المتصفح، ثم اضغط «حاول مرة أخرى».',
-        ur: '"آپ کے آلات" دیکھیں۔ وہاں "کام کر رہا ہے" لکھا ہونا چاہیے۔ اگر نہیں، تو براؤزر پوچھے تو مائیکروفون اور کیمرہ کی اجازت دیں، پھر "دوبارہ کوشش کریں" دبائیں۔',
+        en: 'Check the "Microphone and webcam" line. It should say "Working" and the small bars move when you speak. If not, allow the microphone and camera when the browser asks, then press "Try again".',
+        ar: 'تحقق من سطر «الميكروفون وكاميرا الويب»؛ يجب أن يظهر «يعمل» وأن تتحرك الأشرطة الصغيرة عندما تتكلم. إن لم يظهر فاسمح بالميكروفون والكاميرا عندما يطلب المتصفح، ثم اضغط «حاول مرة أخرى».',
+        ur: '"مائیکروفون اور ویب کیم" والی لائن دیکھیں۔ وہاں "کام کر رہا ہے" لکھا ہونا چاہیے اور بولنے پر چھوٹی پٹیاں ہلنی چاہئیں۔ اگر نہیں، تو براؤزر پوچھے تو مائیکروفون اور کیمرہ کی اجازت دیں، پھر "دوبارہ کوشش کریں" دبائیں۔',
       },
       {
         en: 'You can change the language at any time from the top bar.',

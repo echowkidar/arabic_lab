@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User, Language, StudentRecording } from '../types';
-import { Hand, Phone, Video, BookOpen, Users, ShieldCheck, Camera, CameraOff, Bell, RadioTower, ScreenShare, MonitorCheck } from 'lucide-react';
+import { Hand, Phone, Video, BookOpen, Users, Bell, RadioTower, ScreenShare, MonitorCheck } from 'lucide-react';
 import { socket } from '../services/socket';
 import { AudioAnalyzer } from '../services/audioAnalyzer';
 import { BroadcastViewerModal } from './BroadcastViewerModal';
@@ -405,55 +405,38 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           </div>
           </>)}
 
-          <div className={eyebrow}>{t(language, 'student.yourEquipment')}</div>
-          <div className="glass-panel p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100"><MonitorCheck className="w-4 h-4 text-slate-400" aria-hidden /><span>{t(language, 'student.micWebcam')}</span></div>
-              <span className={`status-badge ${hardwareOk ? 'status-online' : 'text-red-300'}`}>
-                {hardwareOk ? <Camera className="w-3.5 h-3.5" aria-hidden /> : <CameraOff className="w-3.5 h-3.5" aria-hidden />}
-                <span>{hardwareOk ? t(language, 'student.working') : t(language, 'student.notReady')}</span>
+          {/* Equipment: one compact status line. The supervision notice is shown once, at sign-in. */}
+          <div className="glass-panel px-4 py-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="flex items-center gap-2 text-sm font-medium text-slate-200">
+                <MonitorCheck className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'student.micWebcam')}
               </span>
-            </div>
-            {hardwareError && (
-              <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-2 flex items-center justify-between gap-2">
-                <span>{hardwareError}</span>
-                <button onClick={retryHardware} className="btn-outline btn-sm">{t(language, 'student.tryAgain')}</button>
-              </div>
-            )}
-            <div>
-              <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="text-slate-400">{t(language, 'student.micLevel')}</span>
-                <span className="font-mono text-slate-200">{micVolume}%</span>
-              </div>
-              <div className="grid grid-cols-20 gap-1 h-3">
-                {Array.from({ length: 20 }).map((_, idx) => {
-                  const active = micVolume >= (idx + 1) * 5;
-                  return <div key={idx} className={`h-full rounded-sm transition-all duration-100 ${active ? (idx > 15 ? 'bg-red-500' : idx > 11 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-white/10'}`} />;
-                })}
-              </div>
-            </div>
-            <div className="flex items-center gap-4 pt-3 border-t border-white/10">
-              <div className="w-28 h-20 bg-black rounded-lg overflow-hidden border border-white/10 relative shrink-0">
-                <video ref={webcamVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-                <span className="absolute bottom-1 end-1 bg-black/80 text-emerald-400 text-[11px] font-medium px-1 rounded">{t(language, 'student.live')}</span>
-              </div>
-              <p className="text-xs text-slate-400">{t(language, 'student.monitorNotice')}</p>
-            </div>
-            {!isElectron() && (
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
-                <span className={`text-xs ${browserScreenOn ? 'text-emerald-300' : 'text-amber-300'}`}>
-                  {browserScreenOn ? `✓ ${t(language, 'screenSharedWithProf')}` : t(language, 'shareScreenWithProf')}
+              <span className={`status-badge ${hardwareOk ? 'status-online' : 'status-disabled'}`}>
+                <span className="pulse-dot" /><span>{hardwareOk ? t(language, 'student.working') : t(language, 'student.notReady')}</span>
+              </span>
+              {hardwareOk && (
+                <span className="flex items-end gap-[3px] h-3.5" title={t(language, 'student.micLevel')} aria-label={`${t(language, 'student.micLevel')} ${micVolume}%`}>
+                  {Array.from({ length: 8 }).map((_, idx) => (
+                    <span key={idx} style={{ height: `${30 + idx * 10}%` }}
+                      className={`w-1 rounded-sm transition-colors duration-100 ${micVolume >= (idx + 1) * 12 ? (idx > 5 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-white/10'}`} />
+                  ))}
                 </span>
-                {!browserScreenOn && (
+              )}
+              <span className="ms-auto flex items-center gap-2">
+                {hardwareError && (
+                  <button onClick={retryHardware} className="btn-outline btn-sm">{t(language, 'student.tryAgain')}</button>
+                )}
+                {!isElectron() && !browserScreenOn && (
                   <button onClick={shareScreenInBrowser} className="btn-outline btn-sm">
                     <ScreenShare className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'student.shareMyScreen')}</span>
                   </button>
                 )}
-              </div>
-            )}
+              </span>
+            </div>
+            {hardwareError && <p className="text-xs text-red-300" role="alert">{hardwareError}</p>}
+            {/* Hidden: keeps the webcam stream attached so the camera stays active for the lab. */}
+            <video ref={webcamVideoRef} autoPlay playsInline muted className="hidden" />
           </div>
-
-          <p className="text-[11px] text-slate-500 leading-relaxed flex items-start gap-2"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden /><span>{t(language, 'student.labRules')}</span></p>
         </div>
       </div>
 

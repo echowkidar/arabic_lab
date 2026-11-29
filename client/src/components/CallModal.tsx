@@ -445,11 +445,6 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               <span>{screenIsMain ? t(language, 'showCamera') : t(language, 'showScreen')}</span>
             </button>
           )}
-          {sendingAutoScreen && (
-            <div className="absolute top-4 left-4 z-30 flex items-center gap-1.5 text-xs font-medium text-slate-200 bg-black/70 border border-white/10 px-2.5 py-1 rounded-full">
-              <ScreenShare className="w-3.5 h-3.5" aria-hidden />{t(language, 'screenSharedWithProf')}
-            </div>
-          )}
           {(hasRemoteScreen ? !screenIsMain && !showRemoteVideo : !showRemoteVideo) && (
             <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 p-12 text-center">
               <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-4">
@@ -480,7 +475,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             {isVideoOff ? <VideoOff className="w-4 h-4 text-red-400" aria-hidden /> : <Video className="w-4 h-4" aria-hidden />}<span>{t(language, isVideoOff ? 'core.cameraOffLabel' : 'core.cameraOnLabel')}</span>
           </button>
           <button onClick={handleToggleScreenShare} disabled={(!isScreenSharing && status !== 'connected') || sendingAutoScreen}
-            title={sendingAutoScreen ? t(language, 'screenSharedWithProf') : t(language, 'core.shareScreenTip')} aria-pressed={isScreenSharing}
+            title={t(language, 'core.shareScreenTip')} aria-pressed={isScreenSharing}
             className="btn-outline">
             {isScreenSharing ? <ScreenShareOff className="w-4 h-4" aria-hidden /> : <ScreenShare className="w-4 h-4" aria-hidden />}<span>{t(language, isScreenSharing ? 'core.stopSharing' : 'core.shareScreen')}</span>
           </button>
