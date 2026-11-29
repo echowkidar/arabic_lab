@@ -98,9 +98,15 @@ export function App() {
   const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const [gridTop, setGridTop] = useState(260);
   useEffect(() => {
+    // Only store a value when it really changed - setting a new object on every
+    // render caused an endless render loop ("Maximum update depth exceeded").
     const measure = () => {
-      setViewport({ w: window.innerWidth, h: window.innerHeight });
-      if (gridRef.current) setGridTop(gridRef.current.getBoundingClientRect().top + window.scrollY);
+      const w = window.innerWidth, h = window.innerHeight;
+      setViewport((v) => (v.w === w && v.h === h ? v : { w, h }));
+      if (gridRef.current) {
+        const top = Math.round(gridRef.current.getBoundingClientRect().top + window.scrollY);
+        setGridTop((t) => (Math.abs(t - top) < 2 ? t : top));
+      }
     };
     measure();
     window.addEventListener('resize', measure);
@@ -619,7 +625,7 @@ export function App() {
 
       {activeMonitorCabin && user && (
         <SilentMonitorModal
-          key={activeMonitorCabin.cabinNumber}
+          key={`monitor-${activeMonitorCabin.cabinNumber}`}
           cabin={cabins.find((c) => c.cabinNumber === activeMonitorCabin.cabinNumber) || activeMonitorCabin}
           currentUser={user}
           onClose={() => setActiveMonitorCabin(null)}
@@ -633,10 +639,10 @@ export function App() {
       )}
 
       {broadcastOpen && <BroadcastStudioModal currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} />}
-      {mediaOpen && <MediaLibraryModal key={(mediaTargetCabins || []).join(',')} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} />}
+      {mediaOpen && <MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} />}
       {submissionsOpen && <SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} />}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
-      {activeCall && user && <CallModal key={activeCall.roomId} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} />}
+      {activeCall && user && <CallModal key={`call-${activeCall.roomId}`} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} />}
       {recordingsOpen && <RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} />}
       {adminOpen && <AdminModal onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} />}
       {helpOpen && <HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} />}
