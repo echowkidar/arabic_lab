@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, Tray, Menu, nativeImage, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, Tray, Menu, nativeImage, globalShortcut, screen } = require('electron');
 const path = require('path');
 const https = require('https');
 const http = require('http');
@@ -39,9 +39,13 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       backgroundThrottling: false,
+      // Teacher-led playback and incoming calls must start without a click.
+      autoplayPolicy: 'no-user-gesture-required',
     },
     autoHideMenuBar: true,
   });
+
+  setupCallPopup(mainWindow);
 
   // Auto-grant media and screen capture permissions
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
@@ -174,6 +178,101 @@ function createWindow() {
     mainWindow = null;
   });
 }
+
+// ---------------------------------------------------------------------------
+// Call popup: a small frameless, always-on-top window the page opens with
+// window.open('', 'arabiclab-call'). It never takes keyboard focus, so a
+// student working in another program is not interrupted.
+// ---------------------------------------------------------------------------
+const CALL_POPUP_NAME = 'arabiclab-call';
+let callPopupWin = null;
+
+function sendWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('MAIN_WINDOW_STATE', {
+    visible: win.isVisible(),
+    minimized: win.isMinimized(),
+    focused: win.isFocused(),
+  });
+}
+
+function placeBottomRight(child, width, height) {
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) || screen.getPrimaryDisplay();
+  const wa = display.workArea;
+  const margin = 16;
+  child.setBounds({
+    x: Math.round(wa.x + wa.width - width - margin),
+    y: Math.round(wa.y + wa.height - height - margin),
+    width,
+    height,
+  });
+}
+
+function setupCallPopup(win) {
+  ['show', 'hide', 'minimize', 'restore', 'focus', 'blur', 'maximize', 'unmaximize'].forEach((ev) => {
+    win.on(ev, () => sendWindowState(win));
+  });
+
+  win.webContents.setWindowOpenHandler(({ frameName, features }) => {
+    if (frameName !== CALL_POPUP_NAME) return { action: 'allow' };
+    const size = {};
+    String(features || '').split(',').forEach((kv) => {
+      const [k, v] = kv.split('=').map((x) => (x || '').trim());
+      if (k === 'width' || k === 'height') size[k] = parseInt(v, 10) || undefined;
+    });
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: size.width || 360,
+        height: size.height || 96,
+        show: false,
+        frame: false,
+        resizable: false,
+        movable: true,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        focusable: false,
+        hasShadow: true,
+        backgroundColor: '#12161a',
+        title: 'Arabic Language Lab — Call',
+        webPreferences: { backgroundThrottling: false },
+      },
+    };
+  });
+
+  win.webContents.on('did-create-window', (child, { frameName }) => {
+    if (frameName !== CALL_POPUP_NAME) return;
+    callPopupWin = child;
+    child.on('closed', () => { if (callPopupWin === child) callPopupWin = null; });
+    const [w, h] = child.getSize();
+    placeBottomRight(child, w, h);
+    child.setAlwaysOnTop(true, 'floating');
+    child.setVisibleOnAllWorkspaces(true);
+    child.showInactive();
+  });
+}
+
+ipcMain.handle('GET_MAIN_WINDOW_STATE', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return { visible: false, minimized: false, focused: false };
+  return { visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() };
+});
+
+ipcMain.handle('SHOW_MAIN_WINDOW', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
+ipcMain.handle('RESIZE_CALL_POPUP', (_event, size) => {
+  const child = callPopupWin;
+  if (!child || child.isDestroyed() || !size) return;
+  placeBottomRight(child, Math.max(240, Number(size.width) || 360), Math.max(64, Number(size.height) || 96));
+});
 
 let pinPromptWindow = null;
 

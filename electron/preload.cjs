@@ -5,5 +5,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAutoStart: () => ipcRenderer.invoke('GET_AUTO_START'),
   setAutoStart: (enable) => ipcRenderer.invoke('SET_AUTO_START', enable),
   getAppVersion: () => ipcRenderer.invoke('GET_APP_VERSION'),
+  // Call popup support (v1.7+)
+  getWindowState: () => ipcRenderer.invoke('GET_MAIN_WINDOW_STATE'),
+  onWindowState: (cb) => {
+    const listener = (_e, state) => cb(state);
+    ipcRenderer.on('MAIN_WINDOW_STATE', listener);
+    return () => ipcRenderer.removeListener('MAIN_WINDOW_STATE', listener);
+  },
+  showMainWindow: () => ipcRenderer.invoke('SHOW_MAIN_WINDOW'),
+  resizeCallPopup: (size) => ipcRenderer.invoke('RESIZE_CALL_POPUP', size),
   isElectron: true,
 });

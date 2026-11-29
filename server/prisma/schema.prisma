@@ -17,6 +17,8 @@ model User {
   cabinNumber     Int?            @unique
   isActive        Boolean         @default(true)
   consentGivenAt  DateTime?
+  allowPeerCalls  Boolean         @default(false) // professor lets this cabin call other cabins
+  allowLogout     Boolean         @default(false) // professor lets this cabin see the Sign out button
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 

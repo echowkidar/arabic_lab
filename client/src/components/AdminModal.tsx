@@ -1,9 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { User, MonitoringLog, Language } from '../types';
 import { X, KeyRound, Power, History, CircleCheck, RefreshCw, Eye, Headphones, Video, Download, MonitorDown, Laptop, Info } from 'lucide-react';
-import { fetchUsers, resetPassword, toggleUserActive, fetchAuditLogs, SERVER_URL, listLearners, resetLearnerPin } from '../services/api';
+import { fetchUsers, fetchCabins, updateCabinPermissions, resetPassword, toggleUserActive, fetchAuditLogs, SERVER_URL, listLearners, resetLearnerPin } from '../services/api';
 import { t, tf } from '../i18n';
 import { formatDateTime } from '../services/recorder';
+import { socket } from '../services/socket';
+
+type Perm = { allowPeerCalls: boolean; allowLogout: boolean };
+
+const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: string }> = ({ on, onChange, label }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    title={label}
+    onClick={() => onChange(!on)}
+    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${on ? 'bg-emerald-500 border-emerald-400' : 'bg-white/10 border-white/15'}`}
+  >
+    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-[18px] rtl:-translate-x-[18px]' : 'translate-x-[3px] rtl:-translate-x-[3px]'}`} />
+  </button>
+);
 
 // Roll No + PIN student profiles (used for voice recordings on shared cabins).
 const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
@@ -93,16 +110,48 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
   const [resettingUser, setResettingUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [perms, setPerms] = useState<Record<number, Perm>>({});
 
   useEffect(() => {
     loadData();
   }, []);
 
+  useEffect(() => {
+    const onUpdated = (d: { cabins: { cabinNumber: number; allowPeerCalls: boolean; allowLogout: boolean }[] }) => {
+      setPerms((prev) => {
+        const next = { ...prev };
+        for (const c of d.cabins || []) next[c.cabinNumber] = { allowPeerCalls: c.allowPeerCalls, allowLogout: c.allowLogout };
+        return next;
+      });
+    };
+    socket.on('cabin:permissions-updated', onUpdated);
+    return () => { socket.off('cabin:permissions-updated', onUpdated); };
+  }, []);
+
+  const setPermission = async (cabins: number[] | 'ALL', patch: Partial<Perm>) => {
+    const targets = cabins === 'ALL' ? Array.from({ length: 25 }, (_, i) => i + 1) : cabins;
+    const snapshot = perms;
+    setPerms((prev) => {
+      const next = { ...prev };
+      for (const n of targets) next[n] = { ...next[n], ...patch } as Perm;
+      return next;
+    });
+    try {
+      await updateCabinPermissions(cabins, patch);
+    } catch (e: any) {
+      setPerms(snapshot);
+      alert(e?.message || t(language, 'staff.permsFail'));
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const [u, a] = await Promise.all([fetchUsers(), fetchAuditLogs()]);
+      const [u, a, cb] = await Promise.all([fetchUsers(), fetchAuditLogs(), fetchCabins().catch(() => [])]);
       setUsers(u);
+      const pm: Record<number, Perm> = {};
+      for (const c of cb) if (c.student) pm[c.cabinNumber] = { allowPeerCalls: !!c.student.allowPeerCalls, allowLogout: !!c.student.allowLogout };
+      setPerms(pm);
       setAuditLogs(a);
     } catch (err) {
       console.error('Failed to load admin data:', err);
@@ -146,7 +195,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
 
   return (
     <div className="modal-backdrop">
-      <div className="glass-panel-elevated w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden relative">
+      <div className="glass-panel-elevated w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden relative">
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
           <div>
@@ -219,17 +268,28 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
                 </form>
               )}
 
+              {/* Per-cabin permission bulk actions */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowPeerCalls: true })}>{t(language, 'staff.allowPeerAll')}</button>
+                <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowPeerCalls: false })}>{t(language, 'staff.blockPeerAll')}</button>
+                <span className="w-px h-5 bg-white/10 mx-1" aria-hidden="true" />
+                <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowLogout: true })}>{t(language, 'staff.allowLogoutAll')}</button>
+                <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowLogout: false })}>{t(language, 'staff.blockLogoutAll')}</button>
+              </div>
+
               {/* Users Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-white/10 text-slate-400 text-xs">
-                      <th className="pb-3 px-3 font-medium">{t(language, 'cabin')}</th>
-                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thStudentName')}</th>
-                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thUsername')}</th>
-                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thPolicy')}</th>
-                      <th className="pb-3 px-3 font-medium">{t(language, 'staff.thStatus')}</th>
-                      <th className="pb-3 px-3 font-medium text-right">{t(language, 'staff.thActions')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'cabin')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'staff.thStudentName')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'staff.thUsername')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'staff.thPolicy')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'staff.thStatus')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'staff.thPeerCalls')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap">{t(language, 'staff.thSignOut')}</th>
+                      <th className="pb-3 px-3 font-medium whitespace-nowrap text-right">{t(language, 'staff.thActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
@@ -237,7 +297,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
                       .filter((u) => u.role === 'STUDENT')
                       .map((student) => (
                         <tr key={student.id} className="hover:bg-white/[0.03]">
-                          <td className="py-2.5 px-3 font-medium text-slate-300">
+                          <td className="py-2.5 px-3 font-medium text-slate-300 whitespace-nowrap">
                             {tf(language, 'staff.cabinN', { n: String(student.cabinNumber || 0).padStart(2, '0') })}
                           </td>
                           <td className="py-2.5 px-3 text-slate-100">
@@ -259,8 +319,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
                               <span>{student.isActive ? t(language, 'staff.active') : t(language, 'staff.disabled')}</span>
                             </span>
                           </td>
+                          <td className="py-2.5 px-3">
+                            {student.cabinNumber ? <Toggle on={!!perms[student.cabinNumber]?.allowPeerCalls} onChange={(v) => setPermission([student.cabinNumber as number], { allowPeerCalls: v })} label={t(language, 'staff.thPeerCalls')} /> : null}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {student.cabinNumber ? <Toggle on={!!perms[student.cabinNumber]?.allowLogout} onChange={(v) => setPermission([student.cabinNumber as number], { allowLogout: v })} label={t(language, 'staff.thSignOut')} /> : null}
+                          </td>
                           <td className="py-2.5 px-3 text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                               <button
                                 onClick={() => setResettingUser(student)}
                                 className="btn-outline btn-sm"
@@ -284,6 +350,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
                   </tbody>
                 </table>
               </div>
+              <p className="text-xs text-slate-400">{t(language, 'staff.permsNote')}</p>
             </div>
           ) : activeTab === 'learners' ? (
             <LearnersPanel language={language} />

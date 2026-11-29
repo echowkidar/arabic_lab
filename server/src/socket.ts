@@ -1,5 +1,6 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { prisma } from './prisma.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_2026';
 
@@ -47,6 +48,30 @@ interface PendingCall { callerSocketId: string; callerCabin?: number; ringing: s
 interface LiveCall { sockets: [string, string]; cabins: number[] }
 const pendingCalls = new Map<string, PendingCall>();
 const liveCalls = new Map<string, LiveCall>();
+
+// Teacher-led playback state, so late joiners / reconnects start at the right place.
+interface MediaPlayState { mediaId: string; targets: 'ALL' | number[]; action: 'play' | 'pause'; time: number; at: number }
+const mediaStates = new Map<string, MediaPlayState>();
+
+/** Forget the teacher-led state of a media item (share revoked, playback stopped). */
+export function clearMediaState(mediaId: string) {
+  mediaStates.delete(mediaId);
+}
+
+/** Current position of a teacher-led item, advanced by the time it has been playing. */
+function snapshotState(s: MediaPlayState) {
+  const time = s.action === 'play' ? s.time + (Date.now() - s.at) / 1000 : s.time;
+  return { mediaId: s.mediaId, action: s.action, time, targets: s.targets };
+}
+
+/** Both cabins must be allowed by the professor before students may call each other. */
+async function peerCallsAllowed(cabins: number[]): Promise<boolean> {
+  const users = await prisma.user.findMany({
+    where: { role: 'STUDENT', cabinNumber: { in: cabins } },
+    select: { cabinNumber: true, allowPeerCalls: true, isActive: true },
+  });
+  return cabins.every((n) => users.some((u) => u.cabinNumber === n && u.allowPeerCalls && u.isActive));
+}
 
 export function getConnectedCabinsState() {
   return cabinStates;
@@ -288,22 +313,52 @@ export function setupSocketServer(io: SocketIOServer) {
       targets: 'ALL' | number[]; mediaId: string; action: 'play' | 'pause' | 'seek' | 'stop'; time?: number;
     }) => {
       if (auth.role !== 'PROFESSOR' && auth.role !== 'ADMIN') return;
-      const payload = { mediaId: data.mediaId, action: data.action, time: data.time };
+      if (!data?.mediaId) return;
+      const time = typeof data.time === 'number' && Number.isFinite(data.time) ? Math.max(0, data.time) : 0;
+      if (data.action === 'play') {
+        // A cabin has one player: starting this file pauses any other teacher-led file playing there.
+        const overlaps = (a: 'ALL' | number[], b: 'ALL' | number[]) =>
+          a === 'ALL' || b === 'ALL' || a.map(Number).some((n) => b.map(Number).includes(n));
+        mediaStates.forEach((st, id) => {
+          if (id === data.mediaId || st.action !== 'play' || !overlaps(st.targets, data.targets)) return;
+          const snap = snapshotState(st);
+          mediaStates.set(id, { ...st, action: 'pause', time: snap.time, at: Date.now() });
+        });
+      }
+      if (data.action === 'stop') mediaStates.delete(data.mediaId);
+      else if (data.action === 'play' || data.action === 'pause') {
+        mediaStates.set(data.mediaId, { mediaId: data.mediaId, targets: data.targets, action: data.action, time, at: Date.now() });
+      } else if (data.action === 'seek') {
+        const prev = mediaStates.get(data.mediaId);
+        mediaStates.set(data.mediaId, { mediaId: data.mediaId, targets: data.targets, action: prev?.action === 'play' ? 'play' : 'pause', time, at: Date.now() });
+      }
+      const payload = { mediaId: data.mediaId, action: data.action, time };
       if (data.targets === 'ALL') io.to('students').emit('media:control', payload);
       else if (Array.isArray(data.targets)) data.targets.forEach((n) => io.to(`cabin-${Number(n)}`).emit('media:control', payload));
     });
 
+    socket.on('media:state-request', (_data: unknown, ack?: (states: ReturnType<typeof snapshotState>[]) => void) => {
+      if (typeof ack !== 'function') return;
+      const cab = cabinOwnedBy(socket);
+      const isStaff = auth.role === 'PROFESSOR' || auth.role === 'ADMIN';
+      const list = [...mediaStates.values()]
+        .filter((st) => isStaff || (cab != null && (st.targets === 'ALL' || st.targets.map(Number).includes(cab))))
+        .map(snapshotState);
+      ack(list);
+    });
+
     // ---- 1:1 Calls ----
-    socket.on('call-user-request', (data: {
+    socket.on('call-user-request', async (data: {
       fromRole: string; fromName: string; fromCabin?: number;
       targetCabin?: number; targetSocketId?: string;
       callType: 'VIDEO' | 'AUDIO'; roomId: string;
     }) => {
       const base = {
         fromSocketId: socket.id,
-        fromRole: data.fromRole,
+        // Never trust the client here: a professor call is auto-accepted by students.
+        fromRole: auth.role === 'STUDENT' ? 'STUDENT' : 'PROFESSOR',
         fromName: data.fromName,
-        fromCabin: data.fromCabin ? Number(data.fromCabin) : undefined,
+        fromCabin: auth.role === 'STUDENT' ? cabinOfSocket(socket.id) : undefined,
         callType: data.callType,
         roomId: data.roomId,
       };
@@ -319,6 +374,18 @@ export function setupSocketServer(io: SocketIOServer) {
         pendingCalls.set(data.roomId, { callerSocketId: socket.id, callerCabin, ringing: 'professors' });
         io.to('professors').emit('incoming-call', base);
         return;
+      }
+
+      // Student -> student: only between cabins the professor has allowed.
+      if (auth.role === 'STUDENT' && data.targetCabin) {
+        const target = Number(data.targetCabin);
+        const allowed = callerCabin != null && target !== callerCabin
+          && await peerCallsAllowed([callerCabin, target]).catch(() => false);
+        if (!allowed) {
+          return socket.emit('call-response-received', {
+            accepted: false, responderSocketId: '', roomId: data.roomId, responderName: '', reason: 'NOT_ALLOWED',
+          });
+        }
       }
 
       // Always resolve the cabin's CURRENT socket (the client copy may be stale).

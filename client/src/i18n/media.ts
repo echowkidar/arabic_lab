@@ -13,4 +13,8 @@ export const media = {
   'media.nCabinsSelected': { en: '{n} cabins selected', ar: 'تم تحديد {n} كابينة', ur: '{n} کیبن منتخب' },
   'media.shareNowTo': { en: 'Share now → {target}', ar: 'مشاركة الآن ← {target}', ur: 'ابھی شیئر کریں ← {target}' },
   'media.shareHeader': { en: '{title} → {cabins}', ar: '{title} ← {cabins}', ur: '{title} ← {cabins}' },
+  'media.tapToListen': { en: 'Your professor started playback — click to listen', ar: 'بدأ الأستاذ التشغيل — اضغط للاستماع', ur: 'پروفیسر نے پلے بیک شروع کر دیا ہے — سننے کے لیے کلک کریں' },
+  'media.playingForStudents': { en: 'Playing for students', ar: 'قيد التشغيل للطلاب', ur: 'طلبہ کے لیے چل رہا ہے' },
+  'media.pausedForStudents': { en: 'Paused for students', ar: 'متوقف مؤقتًا للطلاب', ur: 'طلبہ کے لیے رکا ہوا ہے' },
+  'media.stopForEveryone': { en: 'Stop for everyone', ar: 'إيقاف للجميع', ur: 'سب کے لیے روکیں' },
 } as const;

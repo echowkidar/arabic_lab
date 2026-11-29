@@ -2,6 +2,59 @@ import { Response } from 'express';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { getConnectedCabinsState } from '../socket.js';
+import { emitTo, cabinRoom } from '../realtime.js';
+
+export async function updatePermissions(req: AuthRequest, res: Response) {
+  try {
+    const { cabins, allowPeerCalls, allowLogout } = req.body || {};
+    let nums: number[];
+    if (cabins === 'ALL') {
+      nums = Array.from({ length: 25 }, (_, i) => i + 1);
+    } else if (
+      Array.isArray(cabins) &&
+      cabins.length > 0 &&
+      cabins.every((n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 25)
+    ) {
+      nums = Array.from(new Set(cabins as number[]));
+    } else {
+      return res.status(400).json({ error: 'cabins must be "ALL" or an array of cabin numbers 1-25' });
+    }
+    const data: { allowPeerCalls?: boolean; allowLogout?: boolean } = {};
+    if (allowPeerCalls !== undefined) {
+      if (typeof allowPeerCalls !== 'boolean') return res.status(400).json({ error: 'allowPeerCalls must be boolean' });
+      data.allowPeerCalls = allowPeerCalls;
+    }
+    if (allowLogout !== undefined) {
+      if (typeof allowLogout !== 'boolean') return res.status(400).json({ error: 'allowLogout must be boolean' });
+      data.allowLogout = allowLogout;
+    }
+    if (Object.keys(data).length === 0) {
+      return res.status(400).json({ error: 'Nothing to update' });
+    }
+
+    await prisma.user.updateMany({
+      where: { role: 'STUDENT', cabinNumber: { in: nums } },
+      data,
+    });
+
+    const updated = await prisma.user.findMany({
+      where: { role: 'STUDENT', cabinNumber: { in: nums } },
+      orderBy: { cabinNumber: 'asc' },
+      select: { cabinNumber: true, allowPeerCalls: true, allowLogout: true },
+    });
+    for (const u of updated) {
+      emitTo(cabinRoom(u.cabinNumber as number), 'cabin:permissions', {
+        allowPeerCalls: u.allowPeerCalls,
+        allowLogout: u.allowLogout,
+      });
+    }
+    emitTo('professors', 'cabin:permissions-updated', { cabins: updated });
+    return res.json({ cabins: updated });
+  } catch (error: any) {
+    console.error('updatePermissions error:', error);
+    return res.status(500).json({ error: error.message });
+  }
+}
 
 export async function listCabins(req: AuthRequest, res: Response) {
   try {
@@ -15,6 +68,8 @@ export async function listCabins(req: AuthRequest, res: Response) {
         cabinNumber: true,
         isActive: true,
         consentGivenAt: true,
+        allowPeerCalls: true,
+        allowLogout: true,
       },
     });
 

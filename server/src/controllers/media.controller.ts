@@ -5,6 +5,7 @@ import multer from 'multer';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { emitTo, cabinRoom } from '../realtime.js';
+import { clearMediaState } from '../socket.js';
 
 // Class material (audio/video) the professor uploads or records.
 // Served only through the signed /api/files/stream endpoint.
@@ -173,6 +174,7 @@ export async function listShares(_req: AuthRequest, res: Response) {
 export async function revokeShare(req: AuthRequest, res: Response) {
   try {
     const share = await prisma.mediaShare.update({ where: { id: String(req.params.id) }, data: { active: false } });
+    clearMediaState(share.mediaId);
     emitTo(shareRooms(share), 'media:shares-updated', {});
     return res.json({ success: true });
   } catch {
@@ -189,11 +191,18 @@ export async function mySharedMedia(req: AuthRequest, res: Response) {
       orderBy: { createdAt: 'asc' },
       include: { media: true },
     });
+    // A file shared more than once keeps its first place in the list, but the
+    // NEWEST share decides the mode (e.g. re-shared as teacher-led).
+    const mine = shares.filter((s) => s.targetType === 'ALL' || parseCabins(s.cabins).includes(cabin));
+    const latest = new Map<string, (typeof mine)[number]>();
+    mine.forEach((s) => latest.set(s.mediaId, s));
     const seen = new Set<string>();
-    const items = shares
-      .filter((s) => s.targetType === 'ALL' || parseCabins(s.cabins).includes(cabin))
+    const items = mine
       .filter((s) => (seen.has(s.mediaId) ? false : (seen.add(s.mediaId), true)))
-      .map((s) => ({ shareId: s.id, mode: s.mode, sharedAt: s.createdAt, media: view(s.media) }));
+      .map((first) => {
+        const s = latest.get(first.mediaId) || first;
+        return { shareId: s.id, mode: s.mode, sharedAt: s.createdAt, media: view(s.media) };
+      });
     return res.json({ items });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

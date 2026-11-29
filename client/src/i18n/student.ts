@@ -19,6 +19,7 @@ export const student = {
   'student.pronunciationLabel': { en: 'Articulation points exercise', ar: 'تمرين مخارج الحروف', ur: 'مخارجِ حروف کی مشق' },
   'student.readAloudHint': { en: 'Read aloud and record yourself with the voice recorder above. Audio and video from the professor appear under Lab materials.', ar: 'اقرأ بصوت عالٍ وسجّل صوتك بمسجّل الصوت أعلاه. تظهر مواد الأستاذ الصوتية والمرئية ضمن مواد المختبر.', ur: 'بلند آواز سے پڑھیں اور اوپر دیے گئے وائس ریکارڈر سے اپنی آواز ریکارڈ کریں۔ پروفیسر کی آڈیو اور ویڈیو لیب مواد میں نظر آئیں گی۔' },
   'student.fromProfessor': { en: 'From your professor', ar: 'من الأستاذ', ur: 'پروفیسر کی طرف سے' },
+  'student.callNotAllowed': { en: 'Classmate calls are not allowed for one of these cabins.', ar: 'المكالمات بين الزملاء غير مسموحة لإحدى هاتين الكابينتين.', ur: 'ان میں سے ایک کیبن کے لیے ہم جماعت کو کال کرنے کی اجازت نہیں ہے۔' },
   'student.withClassmate': { en: 'Practice with a classmate', ar: 'تدرّب مع زميل', ur: 'ہم جماعت کے ساتھ مشق' },
   'student.talkCabin': { en: 'Talk with another cabin', ar: 'محادثة مع كابينة أخرى', ur: 'دوسرے کیبن سے بات کریں' },
   'student.talkCabinHint': { en: 'Choose a cabin and start a video call to practise Arabic conversation together.', ar: 'اختر كابينة وابدأ مكالمة فيديو لتتدربا معاً على المحادثة بالعربية.', ur: 'کیبن منتخب کریں اور ویڈیو کال کے ذریعے مل کر عربی بول چال کی مشق کریں۔' },

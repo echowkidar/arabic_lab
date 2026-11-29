@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Language } from '../types';
-import { RadioTower, Clapperboard, Users, LogOut, Languages, Monitor, Library, Inbox } from 'lucide-react';
+import { RadioTower, Clapperboard, Users, LogOut, Languages, Monitor, Library, Inbox, CircleHelp } from 'lucide-react';
+import { helpUi, pick } from '../help/content';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
 import { t, tf } from '../i18n';
@@ -14,13 +15,14 @@ interface NavbarProps {
   pendingSubmissions?: number;
   onOpenRecordings: () => void;
   onOpenAdmin?: () => void;
+  onOpenHelp?: () => void;
   recordingsCount: number;
   language: Language;
   onSelectLanguage: (lang: Language) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  user, onLogout, onOpenBroadcast, onOpenMedia, onOpenSubmissions, pendingSubmissions = 0, onOpenRecordings, onOpenAdmin,
+  user, onLogout, onOpenBroadcast, onOpenMedia, onOpenSubmissions, pendingSubmissions = 0, onOpenRecordings, onOpenAdmin, onOpenHelp,
   recordingsCount, language, onSelectLanguage,
 }) => {
   const [appVersion, setAppVersion] = useState<string>(APP_VERSION);
@@ -93,6 +95,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <div className="w-px h-6 bg-white/10 mx-1 hidden md:block" />
 
+        {onOpenHelp && (
+          <button onClick={onOpenHelp} className="btn-ghost" title={pick(helpUi.title, language)} aria-label={pick(helpUi.title, language)}>
+            <CircleHelp className="w-4 h-4" aria-hidden /><span className="hidden xl:inline">{pick(helpUi.open, language)}</span>
+          </button>
+        )}
+
         <label className="relative flex items-center" title={t(language, 'core.language')}>
           <Languages className="w-4 h-4 text-slate-400 absolute start-2.5 pointer-events-none" aria-hidden />
           <select value={language} onChange={(e) => onSelectLanguage(e.target.value as Language)} aria-label={t(language, 'core.language')}
@@ -109,9 +117,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="text-[13px] font-medium text-slate-100 max-w-[180px] truncate">{user.name}</div>
             <div className="text-[11px] text-slate-400">{roleLabel}{user.cabinNumber ? ` · ${tf(language, 'core.cabinN', { n: String(user.cabinNumber).padStart(2, '0') })}` : ''}</div>
           </div>
+          {(user.role !== 'STUDENT' || user.allowLogout) && (
           <button onClick={onLogout} className="btn-ghost btn-sm hover:!text-red-300" title={t(language, 'core.signOut')} aria-label={t(language, 'core.signOut')}>
             <LogOut className="w-4 h-4 rtl:-scale-x-100" aria-hidden /><span className="hidden sm:inline">{t(language, 'core.signOut')}</span>
           </button>
+          )}
         </div>
       </nav>
     </header>

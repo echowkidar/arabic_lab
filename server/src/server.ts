@@ -313,6 +313,7 @@ app.post('/api/audit/log', authenticateToken, requireRole('PROFESSOR', 'ADMIN'),
 
 const staff = [authenticateToken, requireRole('PROFESSOR', 'ADMIN')];
 const student = [authenticateToken, requireRole('STUDENT')];
+app.patch('/api/cabins/permissions', ...staff, cabinController.updatePermissions);
 
 // --- LEARNER PROFILES (Roll No + PIN; independent of the shared cabin login) ---
 app.post('/api/learners/register', ...student, learnerController.register);

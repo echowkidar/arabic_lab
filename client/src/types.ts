@@ -11,6 +11,8 @@ export interface User {
   hasConsented?: boolean;
   consentGivenAt?: string | null;
   createdAt?: string;
+  allowPeerCalls?: boolean;
+  allowLogout?: boolean;
 }
 
 export interface Cabin {
@@ -22,6 +24,8 @@ export interface Cabin {
     cabinNumber: number;
     isActive: boolean;
     consentGivenAt?: string | null;
+    allowPeerCalls?: boolean;
+    allowLogout?: boolean;
   } | null;
   status: 'ONLINE' | 'OFFLINE' | 'IN_CALL' | 'DISABLED';
   online: boolean;

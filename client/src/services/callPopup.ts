@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react';
+
+export interface MainWindowState { visible: boolean; minimized: boolean; focused: boolean }
+
+type ElectronCallApi = {
+  getWindowState?: () => Promise<MainWindowState>;
+  onWindowState?: (cb: (s: MainWindowState) => void) => () => void;
+  showMainWindow?: () => Promise<void>;
+  resizeCallPopup?: (size: { width: number; height: number }) => Promise<void>;
+};
+
+const api = (): ElectronCallApi | undefined => (window as unknown as { electronAPI?: ElectronCallApi }).electronAPI;
+
+/** True when the desktop app supports the floating call popup (EXE v1.7+). */
+export const popupSupported = () => Boolean(api()?.onWindowState && api()?.getWindowState);
+
+export const showMainWindow = () => { void api()?.showMainWindow?.(); };
+export const resizeCallPopup = (width: number, height: number) => { void api()?.resizeCallPopup?.({ width, height }); };
+
+const browserState = (): MainWindowState => ({
+  visible: document.visibilityState === 'visible',
+  minimized: false,
+  focused: document.hasFocus(),
+});
+
+/** Whether the main app window is on screen and in front (Electron), or the tab is active (browser). */
+export function useMainWindowState(): MainWindowState {
+  const [state, setState] = useState<MainWindowState>(() => browserState());
+
+  useEffect(() => {
+    const a = api();
+    if (a?.onWindowState && a.getWindowState) {
+      let alive = true;
+      a.getWindowState().then((s) => { if (alive && s) setState(s); }).catch(() => {});
+      const off = a.onWindowState((s) => setState(s));
+      return () => { alive = false; off?.(); };
+    }
+    const update = () => setState(browserState());
+    window.addEventListener('focus', update);
+    window.addEventListener('blur', update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.removeEventListener('blur', update);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
+  return state;
+}
+
+/**
+ * Opens the frameless always-on-top call popup (handled by the Electron main
+ * process for the window name `arabiclab-call`) and returns a node to portal into.
+ * The app's stylesheets are copied so the popup uses the same design system.
+ */
+export function usePopupWindow(open: boolean, opts: { width: number; height: number; title: string; lang: string; dir: string }): HTMLElement | null {
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+  const { width, height, title, lang, dir } = opts;
+
+  useEffect(() => {
+    if (!open) return;
+    const w = window.open('', 'arabiclab-call', `width=${width},height=${height}`);
+    if (!w) return;
+    const doc = w.document;
+    doc.title = title;
+    doc.documentElement.lang = lang;
+    doc.documentElement.dir = dir;
+    doc.head.innerHTML = '';
+    document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+      const clone = node.cloneNode(true) as HTMLElement;
+      if (node instanceof HTMLLinkElement) (clone as HTMLLinkElement).href = node.href; // absolute URL
+      doc.head.appendChild(clone);
+    });
+    doc.body.innerHTML = '';
+    doc.body.style.margin = '0';
+    doc.body.style.overflow = 'hidden';
+    doc.body.style.background = '#12161a';
+    const root = doc.createElement('div');
+    root.style.height = '100vh';
+    doc.body.appendChild(root);
+    setContainer(root);
+    return () => {
+      setContainer(null);
+      try { w.close(); } catch { /* already closed */ }
+    };
+  // Size changes are applied with resizeCallPopup; don't reopen the window for them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!container) return;
+    const doc = container.ownerDocument;
+    doc.title = title;
+    doc.documentElement.lang = lang;
+    doc.documentElement.dir = dir;
+  }, [container, title, lang, dir]);
+
+  return container;
+}

@@ -240,3 +240,10 @@ export async function downloadMediaItem(id: string): Promise<void> {
   a.click();
   a.remove();
 }
+
+export type CabinPermission = { cabinNumber: number; allowPeerCalls: boolean; allowLogout: boolean };
+export const updateCabinPermissions = (
+  cabins: number[] | 'ALL',
+  patch: { allowPeerCalls?: boolean; allowLogout?: boolean },
+) =>
+  request<{ cabins: CabinPermission[] }>('/cabins/permissions', { method: 'PATCH', json: { cabins, ...patch } }).then((d) => d.cabins);

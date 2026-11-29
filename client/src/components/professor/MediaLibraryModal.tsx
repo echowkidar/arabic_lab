@@ -481,32 +481,157 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
 };
 
 // ---------------- Shared-now tab ----------------
+type LedAction = 'play' | 'pause' | 'seek' | 'stop';
+interface LedState { mediaId: string; action: 'play' | 'pause'; time: number; at: number }
+const ledTargets = (s: MediaShare): 'ALL' | number[] => (s.targetType === 'ALL' ? 'ALL' : s.cabins);
+const emitLed = (s: MediaShare, action: LedAction, time: number) =>
+  socket.emit('media:control', { targets: ledTargets(s), mediaId: s.mediaId, action, time });
+
+// Teacher-led preview: the media element is the single source of truth. Every real play / pause /
+// seek / end on it (native controls or our buttons) is relayed to the students exactly once.
+const TeacherLedPlayer: React.FC<{
+  language: Language; share: MediaShare; initial?: LedState; onAction: (a: LedAction) => void;
+}> = ({ language, share, initial, onAction }) => {
+  const elRef = useRef<HTMLMediaElement | null>(null);
+  const muteRef = useRef(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const initialRef = useRef(initial);
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
+  const isVideo = share.media.kind === 'VIDEO';
+
+  useEffect(() => {
+    let alive = true;
+    getPlaybackUrl('media', share.mediaId)
+      .then((u) => { if (alive) setUrl(u); })
+      .catch((e) => { if (alive) setError(e?.message || t(language, 'cannotPlayFile')); });
+    return () => { alive = false; };
+  }, [share.mediaId, language]);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el || !url) return;
+    let alive = true;
+    const mute = (ms: number) => { muteRef.current = true; window.setTimeout(() => { muteRef.current = false; }, ms); };
+    const send = (a: LedAction) => { if (alive && !muteRef.current) { emitLed(share, a, a === 'stop' ? 0 : el.currentTime || 0); onActionRef.current(a); } };
+    const onPlay = () => { setPlaying(true); send('play'); };
+    const onPause = () => { setPlaying(false); if (!el.ended) send('pause'); };
+    const onSeeked = () => send('seek');
+    const onEnded = () => { setPlaying(false); send('stop'); };
+    const onMeta = () => {
+      // panel opened while students are already listening: join their position
+      const st = initialRef.current;
+      initialRef.current = undefined;
+      if (!st) return;
+      mute(800);
+      const t0 = st.action === 'play' ? st.time + (performance.now() - st.at) / 1000 : st.time;
+      if (Number.isFinite(t0)) el.currentTime = Math.min(t0, el.duration || t0);
+      if (st.action === 'play') el.play().catch(() => {});
+    };
+    el.addEventListener('play', onPlay);
+    el.addEventListener('pause', onPause);
+    el.addEventListener('seeked', onSeeked);
+    el.addEventListener('ended', onEnded);
+    el.addEventListener('loadedmetadata', onMeta);
+    if (el.readyState >= 1) onMeta();
+    return () => {
+      alive = false;
+      el.removeEventListener('play', onPlay);
+      el.removeEventListener('pause', onPause);
+      el.removeEventListener('seeked', onSeeked);
+      el.removeEventListener('ended', onEnded);
+      el.removeEventListener('loadedmetadata', onMeta);
+    };
+  }, [url, share]);
+
+  const play = () => { elRef.current?.play().catch(() => {}); };
+  const pause = () => { elRef.current?.pause(); };
+  const stop = () => {
+    const el = elRef.current;
+    if (el) {
+      muteRef.current = true;
+      el.pause();
+      el.currentTime = 0;
+      window.setTimeout(() => { muteRef.current = false; }, 400);
+    }
+    emitLed(share, 'stop', 0);
+    onAction('stop');
+    setPlaying(false);
+  };
+
+  if (error) return <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>;
+  return (
+    <div className="space-y-2">
+      {!url
+        ? <div className="flex items-center gap-2 text-xs text-slate-400 p-2" role="status"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />{t(language, 'psLoadingAudio')}</div>
+        : isVideo
+          ? <video ref={elRef as React.Ref<HTMLVideoElement>} src={url} controls playsInline className="w-full max-h-72 rounded-lg bg-black" />
+          : <audio ref={elRef as React.Ref<HTMLAudioElement>} src={url} controls className="w-full" />}
+      <div className="flex flex-wrap gap-2">
+        <button onClick={play} disabled={!url || playing} className="btn-primary btn-sm"><Play className="w-3.5 h-3.5" aria-hidden />{t(language, 'play')}</button>
+        <button onClick={pause} disabled={!url || !playing} className="btn-outline btn-sm"><Pause className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'pause')}</button>
+        <button onClick={stop} disabled={!url} className="btn-outline btn-sm"><Square className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'stop')}</button>
+      </div>
+    </div>
+  );
+};
+
 const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
   const [shares, setShares] = useState<MediaShare[]>([]);
   const [loading, setLoading] = useState(true);
   const [controlId, setControlId] = useState<string | null>(null);
-  const previewRef = useRef<HTMLMediaElement | null>(null);
+  const [states, setStates] = useState<Record<string, LedState>>({});
+  // state captured at the moment the panel opened (so the preview can join in)
+  const openStateRef = useRef<LedState | undefined>(undefined);
 
   const load = useCallback(async () => {
     try { setShares(await listMediaShares()); } catch { /* noop */ } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const revoke = async (id: string) => { await revokeMediaShare(id).catch(() => {}); if (controlId === id) setControlId(null); void load(); };
-
-  const control = (s: MediaShare, action: 'play' | 'pause' | 'stop') => {
-    const p = previewRef.current;
-    if (p) {
-      if (action === 'play') p.play().catch(() => {});
-      else if (action === 'pause') p.pause();
-      else { p.pause(); p.currentTime = 0; }
-    }
-    socket.emit('media:control', {
-      targets: s.targetType === 'ALL' ? 'ALL' : s.cabins,
-      mediaId: s.mediaId,
-      action,
-      time: action === 'stop' ? 0 : (p?.currentTime || 0),
+  // What are the students hearing right now? Asked on mount and every ~5 s.
+  const refreshStates = useCallback(() => {
+    if (!socket.connected) return;
+    socket.emit('media:state-request', {}, (list: Array<{ mediaId: string; action: string; time: number }> | undefined) => {
+      if (!Array.isArray(list)) return;
+      const at = performance.now();
+      const next: Record<string, LedState> = {};
+      for (const st of list) if (st.action === 'play' || st.action === 'pause') next[st.mediaId] = { mediaId: st.mediaId, action: st.action, time: st.time, at };
+      setStates(next);
     });
+  }, []);
+  useEffect(() => {
+    refreshStates();
+    const id = window.setInterval(refreshStates, 5000);
+    socket.on('connect', refreshStates);
+    return () => { window.clearInterval(id); socket.off('connect', refreshStates); };
+  }, [refreshStates]);
+
+  const openPanel = (s: MediaShare) => {
+    if (controlId === s.id) { setControlId(null); return; }
+    openStateRef.current = states[s.mediaId];
+    setControlId(s.id);
+  };
+
+  // Optimistic badge update after our own action (the next poll confirms it).
+  const noteAction = (s: MediaShare, a: LedAction) => {
+    setStates((cur) => {
+      const next = { ...cur };
+      if (a === 'play' || a === 'pause') next[s.mediaId] = { mediaId: s.mediaId, action: a, time: cur[s.mediaId]?.time ?? 0, at: performance.now() };
+      else if (a === 'stop') delete next[s.mediaId];
+      return next;
+    });
+  };
+
+  const stopForEveryone = (s: MediaShare) => { emitLed(s, 'stop', 0); noteAction(s, 'stop'); };
+
+  const revoke = async (s: MediaShare) => {
+    if (s.mode === 'synced' && s.media.kind !== 'DOCUMENT') { emitLed(s, 'stop', 0); noteAction(s, 'stop'); }
+    await revokeMediaShare(s.id).catch(() => {});
+    if (controlId === s.id) setControlId(null);
+    void load();
   };
 
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-emerald-400" /></div>;
@@ -516,33 +641,39 @@ const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
     <ul className="space-y-2.5 max-w-3xl mx-auto">
       {shares.map((s) => {
         const { date, time } = formatDateTime(s.createdAt);
+        const led = s.mode === 'synced' && s.media.kind !== 'DOCUMENT';
+        const st = led ? states[s.mediaId] : undefined;
         return (
           <li key={s.id} className="glass-panel p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-3">
               <KindIcon m={s.media} />
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-slate-100 font-semibold truncate">{s.media.title}</div>
-                <div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
                   <span className="font-mono">{date} {time}</span>
                   <span className="text-emerald-300">{s.targetType === 'ALL' ? t(language, 'allCabins') : s.cabins.map((n) => `C-${String(n).padStart(2, '0')}`).join(', ')}</span>
                   {s.media.kind !== 'DOCUMENT' && <span>{s.mode === 'synced' ? t(language, 'teacherLed') : t(language, 'selfPaced')}</span>}
+                  {st && (
+                    <span className={`status-badge ${st.action === 'play' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {st.action === 'play' ? <Play className="w-3 h-3" aria-hidden /> : <Pause className="w-3 h-3" aria-hidden />}
+                      {t(language, st.action === 'play' ? 'media.playingForStudents' : 'media.pausedForStudents')}
+                    </span>
+                  )}
                 </div>
               </div>
-              {s.mode === 'synced' && s.media.kind !== 'DOCUMENT' && (
-                <button onClick={() => setControlId(controlId === s.id ? null : s.id)} aria-pressed={controlId === s.id} className="btn-outline btn-sm">
+              {st && controlId !== s.id && (
+                <button onClick={() => stopForEveryone(s)} className="btn-danger-soft btn-sm"><Square className="w-3.5 h-3.5" aria-hidden />{t(language, 'media.stopForEveryone')}</button>
+              )}
+              {led && (
+                <button onClick={() => openPanel(s)} aria-pressed={controlId === s.id} className="btn-outline btn-sm">
                   <Radio className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'playbackControl')}
                 </button>
               )}
-              <button onClick={() => void revoke(s.id)} className="btn-danger-soft btn-sm"><X className="w-3.5 h-3.5" aria-hidden />{t(language, 'revoke')}</button>
+              <button onClick={() => void revoke(s)} className="btn-danger-soft btn-sm"><X className="w-3.5 h-3.5" aria-hidden />{t(language, 'revoke')}</button>
             </div>
             {controlId === s.id && (
-              <div className="glass-panel bg-black/30 p-3 space-y-2">
-                <SignedAudio language={language} type="media" id={s.mediaId} video={s.media.kind === 'VIDEO'} mediaRef={previewRef} />
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={() => control(s, 'play')} className="btn-primary btn-sm"><Play className="w-3.5 h-3.5" aria-hidden />{t(language, 'play')}</button>
-                  <button onClick={() => control(s, 'pause')} className="btn-outline btn-sm"><Pause className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'pause')}</button>
-                  <button onClick={() => control(s, 'stop')} className="btn-outline btn-sm"><Square className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'stop')}</button>
-                </div>
+              <div className="glass-panel bg-black/30 p-3">
+                <TeacherLedPlayer language={language} share={s} initial={openStateRef.current} onAction={(a) => noteAction(s, a)} />
               </div>
             )}
           </li>

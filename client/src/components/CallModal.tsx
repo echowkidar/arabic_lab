@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow } from 'lucide-react';
+import { popupSupported, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
@@ -30,6 +32,28 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const mountedRef = useRef(true);
   const remoteScreenRef = useRef<HTMLVideoElement | null>(null);
 
+  // Student receiving the professor's call: stay small so their work is not interrupted.
+  const studentWithProf = currentUser.role === 'STUDENT' && call.peerRole === 'PROFESSOR';
+  const [expanded, setExpanded] = useState(!studentWithProf);
+  const winState = useMainWindowState();
+  const appInFront = winState.visible && !winState.minimized && winState.focused;
+  const showPopup = studentWithProf && popupSupported() && !appInFront;
+  const isRtlLang = language === 'ar' || language === 'ur';
+  const isVideoCall = call.callType === 'VIDEO';
+  const popupSize = isVideoCall ? { width: 360, height: 262 } : { width: 340, height: 76 };
+  const popupRoot = usePopupWindow(showPopup, {
+    ...popupSize,
+    title: `${call.peerName} — ${t(language, isVideoCall ? 'core.videoCall' : 'core.voiceCall')}`,
+    lang: language,
+    dir: isRtlLang ? 'rtl' : 'ltr',
+  });
+
+  // Remote audio always plays from this element, whatever layout is on screen.
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const remoteMainStreamRef = useRef<MediaStream | null>(null);
+  const remoteScreenStreamRef = useRef<MediaStream | null>(null);
+  const localDisplayStreamRef = useRef<MediaStream | null>(null);
+  const popupVideoRef = useRef<HTMLVideoElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -63,6 +87,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         const composite = localCompositeRef.current;
         mic?.getAudioTracks().forEach((t) => composite.addTrack(t));
         camStreamRef.current?.getVideoTracks().forEach((t) => composite.addTrack(t));
+        localDisplayStreamRef.current = composite;
         if (localVideoRef.current) localVideoRef.current.srcObject = composite;
       } catch (e) {
         console.warn('Local media error:', e);
@@ -93,15 +118,22 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     // goes to the screen view, everything else (camera + voice) to the main view.
     const route = (stream: MediaStream) => {
       if (meta.screen && stream.id === meta.screen) {
+        remoteScreenStreamRef.current = stream;
         if (remoteScreenRef.current && remoteScreenRef.current.srcObject !== stream) remoteScreenRef.current.srcObject = stream;
         remoteScreenRef.current?.play().catch(() => {});
         setHasRemoteScreen(meta.screenOn !== 'off' && stream.getVideoTracks().length > 0);
         return;
       }
+      remoteMainStreamRef.current = stream;
+      if (remoteAudioRef.current && remoteAudioRef.current.srcObject !== stream) {
+        remoteAudioRef.current.srcObject = stream;
+      }
+      remoteAudioRef.current?.play().catch(() => {});
       if (remoteVideoRef.current && remoteVideoRef.current.srcObject !== stream) {
         remoteVideoRef.current.srcObject = stream;
       }
       remoteVideoRef.current?.play().catch(() => {});
+      if (popupVideoRef.current && popupVideoRef.current.srcObject !== stream) popupVideoRef.current.srcObject = stream;
       if (stream.getVideoTracks().length > 0) setHasRemoteVideo(true);
     };
     createPeer({
@@ -178,6 +210,19 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Video elements are re-created when the layout changes: hand them their streams again.
+  useEffect(() => {
+    const attach = (el: HTMLMediaElement | null, stream: MediaStream | null) => {
+      if (!el || !stream) return;
+      if (el.srcObject !== stream) el.srcObject = stream;
+      el.play().catch(() => {});
+    };
+    attach(remoteVideoRef.current, remoteMainStreamRef.current);
+    attach(remoteScreenRef.current, remoteScreenStreamRef.current);
+    attach(localVideoRef.current, localDisplayStreamRef.current);
+    attach(popupVideoRef.current, remoteMainStreamRef.current);
+  }, [expanded, popupRoot, hasRemoteVideo, hasRemoteScreen, isScreenSharing, remoteVideoOn]);
+
   const handleToggleMute = () => {
     const next = !isMuted;
     setIsMuted(next);
@@ -204,6 +249,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     if (videoSenderRef.current) setOutgoingTrack(sessionId, videoSenderRef.current, camTrack, composite);
     const micTrack = micStreamRef.current?.getAudioTracks()[0] || null;
     if (audioSenderRef.current) setOutgoingTrack(sessionId, audioSenderRef.current, micTrack, composite);
+    localDisplayStreamRef.current = composite;
     if (localVideoRef.current) localVideoRef.current.srcObject = composite;
     const camLive = Boolean(camTrack && camTrack.readyState === 'live' && camTrack.enabled);
     sendMeta(sessionId, { video: camLive ? 'on' : 'off' });
@@ -233,6 +279,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       // Browser/OS "Stop sharing" button: always STOP (never restart) sharing.
       screenVideo.onended = () => stopScreenShare();
       sendMeta(sessionId, { video: 'on' });
+      localDisplayStreamRef.current = screen;
       if (localVideoRef.current) localVideoRef.current.srcObject = screen;
       setIsScreenSharing(true);
     } catch (e) {
@@ -260,8 +307,96 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+  const statusText = status === 'connected'
+    ? t(language, isVideoCall ? 'core.videoCall' : 'core.voiceCall')
+    : status === 'disconnected' ? t(language, 'core.callReconnecting') : t(language, 'core.callConnecting');
+
+  const muteBtn = (
+    <button onClick={handleToggleMute} aria-pressed={isMuted} className={`btn-icon btn-sm ${isMuted ? '!text-red-300 !border-red-500/40' : ''}`}
+      title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-label={t(language, isMuted ? 'core.unmute' : 'core.mute')}>
+      {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+    </button>
+  );
+  const endBtn = (
+    <button onClick={handleHangup} className="btn-icon btn-sm !bg-red-500 !border-red-500 !text-white hover:!bg-red-400"
+      title={t(language, 'core.endCall')} aria-label={t(language, 'core.endCall')}>
+      <PhoneOff className="w-3.5 h-3.5" />
+    </button>
+  );
+
+  /** Small call bar: who, status and quick controls. */
+  const callBar = (extra: React.ReactNode) => (
+    <div className="flex items-center gap-2.5 px-3 py-2.5 min-w-0">
+      <div className="relative w-9 h-9 rounded-full bg-emerald-500/15 ring-1 ring-emerald-400/30 flex items-center justify-center shrink-0">
+        {isVideoCall ? <Video className="w-4 h-4 text-emerald-300" aria-hidden /> : <Phone className="w-4 h-4 text-emerald-300" aria-hidden />}
+        <span className={`absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-surface-elevated)] ${status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+      </div>
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="text-[13px] font-semibold text-white truncate">{t(language, 'core.roleProfessor')}</div>
+        <div className="text-[11px] text-slate-400 truncate tabular-nums">{statusText} · {fmt(duration)}</div>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        {muteBtn}
+        {extra}
+        {endBtn}
+      </div>
+    </div>
+  );
+
+  const remoteAudio = <audio ref={remoteAudioRef} autoPlay className="hidden" />;
+
+  // Floating popup outside the app (desktop app hidden, minimised or behind other windows).
+  const popup = popupRoot && createPortal(
+    <div className="h-screen w-screen flex flex-col overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)' }}>
+      {isVideoCall && (
+        <div className="relative flex-1 bg-black min-h-0">
+          <video ref={popupVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${showRemoteVideo ? '' : 'hidden'}`} />
+          {!showRemoteVideo && (
+            <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+              {t(language, hasRemoteVideo ? 'core.cameraOff' : 'core.waitingForVideo')}
+            </div>
+          )}
+        </div>
+      )}
+      {callBar(
+        <button onClick={showMainWindow} className="btn-icon btn-sm" title={t(language, 'core.openApp')} aria-label={t(language, 'core.openApp')}>
+          <AppWindow className="w-3.5 h-3.5" />
+        </button>,
+      )}
+    </div>,
+    popupRoot,
+  );
+
+  if (!expanded) {
+    return (
+      <>
+        {remoteAudio}
+        {popup}
+        <div className="fixed bottom-4 end-4 z-[80] w-[22rem] glass-panel-elevated overflow-hidden" role="status" aria-live="polite">
+          {isVideoCall && (
+            <div className="relative aspect-video bg-black">
+              <video ref={remoteVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${showRemoteVideo ? '' : 'hidden'}`} />
+              {!showRemoteVideo && (
+                <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+                  {t(language, hasRemoteVideo ? 'core.cameraOff' : 'core.waitingForVideo')}
+                </div>
+              )}
+            </div>
+          )}
+          {callBar(
+            <button onClick={() => setExpanded(true)} className="btn-icon btn-sm" title={t(language, 'core.expandCall')} aria-label={t(language, 'core.expandCall')}>
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>,
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="modal-backdrop z-50">
+      {remoteAudio}
+      {popup}
       <div className="glass-panel-elevated w-full max-w-4xl flex flex-col overflow-hidden relative">
         <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -278,16 +413,23 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               {status === 'connected' ? t(language, call.callType === 'VIDEO' ? 'core.videoCall' : 'core.voiceCall') : status === 'disconnected' ? t(language, 'core.callReconnecting') : t(language, 'core.callConnecting')} • {fmt(duration)}
             </p>
           </div>
-          <span className="status-badge status-online">
-            <ShieldCheck className="w-3.5 h-3.5" aria-hidden /> <span>{t(language, 'core.privateConnection')}</span>
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="status-badge status-online">
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden /> <span>{t(language, 'core.privateConnection')}</span>
+            </span>
+            {studentWithProf && (
+              <button onClick={() => setExpanded(false)} className="btn-icon" title={t(language, 'core.collapseCall')} aria-label={t(language, 'core.collapseCall')}>
+                <Minimize2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="relative bg-black min-h-[460px] flex items-center justify-center overflow-hidden">
           {/* Peer camera + voice (stays mounted so audio keeps playing) */}
           <video
             ref={remoteVideoRef}
-            autoPlay playsInline
+            autoPlay playsInline muted
             className={`${hasRemoteScreen && screenIsMain ? pipCls : mainCls} ${showRemoteVideo ? 'block' : 'hidden'}`}
           />
           {/* Student desktop (professor side) */}

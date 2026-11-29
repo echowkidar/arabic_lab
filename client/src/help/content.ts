@@ -1,0 +1,541 @@
+import type { LucideIcon } from 'lucide-react';
+import {
+  LayoutGrid, Eye, Phone, RadioTower, Library, Inbox, Clapperboard, Users,
+  LogIn, Hand, Mic, Lock, AudioWaveform, BookOpen, Video,
+} from 'lucide-react';
+import type { Language } from '../types';
+
+/** One string in all three UI languages. */
+export type L = { en: string; ar: string; ur: string };
+export const pick = (l: L, lang: Language) => l[lang] || l.en;
+
+export interface HelpSection {
+  id: string;
+  icon: LucideIcon;
+  title: L;
+  summary: L;
+  steps: L[];
+  tip?: L;
+}
+
+export const helpUi = {
+  title: { en: 'Help & user guide', ar: 'المساعدة ودليل الاستخدام', ur: 'مدد اور یوزر گائیڈ' },
+  subtitle: {
+    en: 'Step-by-step instructions for everything in the lab.',
+    ar: 'تعليمات خطوة بخطوة لكل ما في المختبر.',
+    ur: 'لیب کی ہر سہولت کے لیے مرحلہ وار ہدایات۔',
+  },
+  forProfessor: { en: 'For professors', ar: 'للأستاذ', ur: 'پروفیسر کے لیے' },
+  forStudent: { en: 'For students', ar: 'للطلاب', ur: 'طلبہ کے لیے' },
+  search: { en: 'Search help', ar: 'ابحث في المساعدة', ur: 'مدد میں تلاش کریں' },
+  noResults: {
+    en: 'No topics match your search.',
+    ar: 'لا توجد مواضيع مطابقة لبحثك.',
+    ur: 'آپ کی تلاش سے کوئی موضوع نہیں ملا۔',
+  },
+  topics: { en: 'Topics', ar: 'المواضيع', ur: 'موضوعات' },
+  tip: { en: 'Tip', ar: 'نصيحة', ur: 'مشورہ' },
+  open: { en: 'Help', ar: 'المساعدة', ur: 'مدد' },
+  close: { en: 'Close help', ar: 'إغلاق المساعدة', ur: 'مدد بند کریں' },
+} satisfies Record<string, L>;
+
+export const professorHelp: HelpSection[] = [
+  {
+    id: 'dashboard',
+    icon: LayoutGrid,
+    title: { en: 'The cabin dashboard', ar: 'لوحة الكبائن', ur: 'کیبن ڈیش بورڈ' },
+    summary: {
+      en: 'Every student cabin appears as a card, so you can see the whole class at a glance.',
+      ar: 'تظهر كل كابينة كبطاقة، فترى الفصل كله بنظرة واحدة.',
+      ur: 'ہر کیبن ایک کارڈ کی شکل میں نظر آتا ہے، تاکہ پوری کلاس ایک نظر میں دکھائی دے۔',
+    },
+    steps: [
+      {
+        en: 'Each card shows the student name, a status badge (Online, Offline or In call), a live preview of the screen and a microphone level bar.',
+        ar: 'تعرض كل بطاقة اسم الطالب وحالته (متصل، غير متصل، في مكالمة) ومعاينة مباشرة للشاشة ومؤشر مستوى الميكروفون.',
+        ur: 'ہر کارڈ پر طالب علم کا نام، اسٹیٹس (آن لائن، آف لائن یا کال میں)، اسکرین کا لائیو منظر اور مائیکروفون کی آواز کا پیمانہ ہوتا ہے۔',
+      },
+      {
+        en: 'The boxes at the top count cabins that are online, speaking or have a raised hand.',
+        ar: 'تعرض المربعات في الأعلى عدد الكبائن المتصلة والتي تتحدث والتي رفعت يدها.',
+        ur: 'اوپر کے خانے بتاتے ہیں کہ کتنے کیبن آن لائن ہیں، کتنے بول رہے ہیں اور کتنوں نے ہاتھ اٹھایا ہے۔',
+      },
+      {
+        en: 'Use the search box to find a student or cabin number, and the filter buttons (All, Online, Speaking, Hands raised, In call) to narrow the list.',
+        ar: 'استخدم مربع البحث للعثور على طالب أو رقم كابينة، وأزرار التصفية (الكل، متصل، يتحدث، أيدٍ مرفوعة، في مكالمة) لتضييق القائمة.',
+        ur: 'سرچ باکس سے کسی طالب علم یا کیبن نمبر کو تلاش کریں، اور فلٹر بٹن (سب، آن لائن، بول رہے ہیں، ہاتھ اٹھائے، کال میں) سے فہرست مختصر کریں۔',
+      },
+      {
+        en: 'When a student raises a hand, an orange bar appears at the top. Click the cabin in that bar to start a video call with the student.',
+        ar: 'عندما يرفع طالب يده يظهر شريط برتقالي في الأعلى. اضغط على الكابينة فيه لبدء مكالمة فيديو معه.',
+        ur: 'جب کوئی طالب علم ہاتھ اٹھاتا ہے تو اوپر نارنجی پٹی ظاہر ہوتی ہے۔ اس میں کیبن پر کلک کریں تو اس سے ویڈیو کال شروع ہو جائے گی۔',
+      },
+    ],
+    tip: {
+      en: 'A cabin shows "Not signed in" until a student logs in on that computer.',
+      ar: 'تظهر الكابينة «لم يسجّل الدخول» حتى يسجّل طالب الدخول على ذلك الحاسوب.',
+      ur: 'جب تک اس کمپیوٹر پر کوئی طالب علم لاگ ان نہ کرے، کیبن پر "لاگ ان نہیں" لکھا رہتا ہے۔',
+    },
+  },
+  {
+    id: 'live-view',
+    icon: Eye,
+    title: { en: 'Watching a cabin (live view)', ar: 'مراقبة كابينة (العرض المباشر)', ur: 'کیبن کی نگرانی (لائیو ویو)' },
+    summary: {
+      en: 'See a student\'s screen and listen to their microphone without interrupting them.',
+      ar: 'شاهد شاشة الطالب واستمع إلى ميكروفونه دون مقاطعته.',
+      ur: 'طالب علم کو روکے بغیر اس کی اسکرین دیکھیں اور اس کا مائیکروفون سنیں۔',
+    },
+    steps: [
+      {
+        en: 'Click "Monitor" on a cabin card, or click its screen preview. The student is not notified.',
+        ar: 'اضغط «مراقبة» على بطاقة الكابينة أو على معاينة شاشتها. لا يتلقى الطالب أي إشعار.',
+        ur: 'کیبن کارڈ پر "نگرانی" یا اسکرین کے منظر پر کلک کریں۔ طالب علم کو اس کی اطلاع نہیں ہوتی۔',
+      },
+      {
+        en: 'Use "Listening" to hear or mute the student\'s microphone, and "Show camera" / "Hide camera" for their webcam.',
+        ar: 'استخدم زر الاستماع لسماع ميكروفون الطالب أو كتمه، وزر الكاميرا لإظهار كاميرته أو إخفائها.',
+        ur: '"سن رہے ہیں" بٹن سے طالب علم کا مائیکروفون سنیں یا بند کریں، اور کیمرہ بٹن سے اس کا ویب کیم دکھائیں یا چھپائیں۔',
+      },
+      {
+        en: 'Use the arrows next to "1 / 25" to move to the previous or next cabin without closing the window.',
+        ar: 'استخدم الأسهم بجانب «1 / 25» للانتقال إلى الكابينة السابقة أو التالية دون إغلاق النافذة.',
+        ur: '"1 / 25" کے ساتھ والے تیروں سے ونڈو بند کیے بغیر پچھلے یا اگلے کیبن پر جائیں۔',
+      },
+      {
+        en: 'Press "Record" to save what you are watching. Press it again to stop; the video is saved under Recordings.',
+        ar: 'اضغط «تسجيل» لحفظ ما تشاهده، واضغطه مرة أخرى للإيقاف؛ يُحفظ الفيديو في «التسجيلات».',
+        ur: 'جو دیکھ رہے ہیں اسے محفوظ کرنے کے لیے "ریکارڈ" دبائیں۔ روکنے کے لیے دوبارہ دبائیں؛ ویڈیو "ریکارڈنگز" میں محفوظ ہو جائے گی۔',
+      },
+      {
+        en: '"Start call" opens a call with this student, and "Share file" sends them a file from your Media Library.',
+        ar: '«بدء مكالمة» يفتح مكالمة مع هذا الطالب، و«مشاركة ملف» يرسل إليه ملفًا من مكتبة الوسائط.',
+        ur: '"کال شروع کریں" سے اس طالب علم کو کال ہوتی ہے، اور "فائل شیئر کریں" سے میڈیا لائبریری کی فائل اسے بھیجی جاتی ہے۔',
+      },
+    ],
+    tip: {
+      en: 'Every time you watch, listen or view a webcam, it is written to the Monitoring history (Users → Monitoring history).',
+      ar: 'تُسجَّل كل مراقبة أو استماع أو مشاهدة للكاميرا في «سجل المراقبة» (المستخدمون ← سجل المراقبة).',
+      ur: 'ہر بار دیکھنا، سننا یا ویب کیم دیکھنا "نگرانی کی تاریخ" میں درج ہوتا ہے (صارفین ← نگرانی کی تاریخ)۔',
+    },
+  },
+  {
+    id: 'calls',
+    icon: Phone,
+    title: { en: 'Video and voice calls', ar: 'مكالمات الفيديو والمكالمات الصوتية', ur: 'ویڈیو اور وائس کال' },
+    summary: {
+      en: 'Talk to one student privately while the rest of the class continues.',
+      ar: 'تحدّث مع طالب واحد على انفراد بينما يواصل باقي الفصل عمله.',
+      ur: 'باقی کلاس کا کام جاری رہتے ہوئے کسی ایک طالب علم سے الگ بات کریں۔',
+    },
+    steps: [
+      {
+        en: 'On a cabin card, press "Video call" or "Voice call". The call opens automatically on the student\'s side.',
+        ar: 'على بطاقة الكابينة اضغط «مكالمة فيديو» أو «مكالمة صوتية». تُفتح المكالمة تلقائيًا عند الطالب.',
+        ur: 'کیبن کارڈ پر "ویڈیو کال" یا "وائس کال" دبائیں۔ طالب علم کی طرف کال خود بخود کھل جاتی ہے۔',
+      },
+      {
+        en: 'During the call you can mute your microphone, turn your camera on or off and share your screen.',
+        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها ومشاركة شاشتك.',
+        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔',
+      },
+      {
+        en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',
+        ar: 'اضغط «إنهاء المكالمة» للانتهاء. إذا لم يُجب أحد خلال 45 ثانية تتوقف المكالمة تلقائيًا.',
+        ur: 'ختم کرنے کے لیے "کال ختم کریں" دبائیں۔ اگر 45 سیکنڈ میں جواب نہ ملے تو کال خود رک جاتی ہے۔',
+      },
+      {
+        en: 'When a student calls you, a small notice appears at the top of the screen. Press "Accept" or "Decline".',
+        ar: 'عندما يتصل بك طالب يظهر إشعار صغير أعلى الشاشة. اضغط «قبول» أو «رفض».',
+        ur: 'جب کوئی طالب علم آپ کو کال کرے تو اسکرین کے اوپر ایک چھوٹی اطلاع آتی ہے۔ "قبول کریں" یا "مسترد کریں" دبائیں۔',
+      },
+    ],
+  },
+  {
+    id: 'broadcast',
+    icon: RadioTower,
+    title: { en: 'Broadcasting to the class', ar: 'البث إلى الفصل', ur: 'کلاس کو براڈکاسٹ' },
+    summary: {
+      en: 'Show your screen and speak to every cabin at once, like a live lecture.',
+      ar: 'اعرض شاشتك وتحدّث إلى جميع الكبائن معًا، كمحاضرة مباشرة.',
+      ur: 'لائیو لیکچر کی طرح اپنی اسکرین دکھائیں اور ایک ساتھ تمام کیبنز سے بات کریں۔',
+    },
+    steps: [
+      {
+        en: 'Press "Broadcast to class" in the top bar.',
+        ar: 'اضغط «بث للفصل» في الشريط العلوي.',
+        ur: 'اوپر والی پٹی میں "کلاس کو براڈکاسٹ" دبائیں۔',
+      },
+      {
+        en: 'Choose "All cabins", or "Choose cabins" and tick only the cabins that should receive it.',
+        ar: 'اختر «كل الكبائن» أو «اختيار الكبائن» وحدّد الكبائن التي يجب أن تستقبل البث فقط.',
+        ur: '"تمام کیبن" منتخب کریں، یا "کیبن منتخب کریں" پر جا کر صرف وہ کیبن چنیں جنہیں براڈکاسٹ ملنا چاہیے۔',
+      },
+      {
+        en: 'Optionally press "Share screen" to present a window or your whole screen. Your voice and camera are included.',
+        ar: 'يمكنك الضغط على «مشاركة الشاشة» لعرض نافذة أو الشاشة كاملة. يُضاف صوتك وكاميرتك تلقائيًا.',
+        ur: 'چاہیں تو "اسکرین شیئر کریں" دبا کر کوئی ونڈو یا پوری اسکرین دکھائیں۔ آپ کی آواز اور کیمرہ ساتھ شامل رہتے ہیں۔',
+      },
+      {
+        en: 'Press "Start broadcast". It opens on the students\' screens automatically. Press "Stop broadcast" when you finish.',
+        ar: 'اضغط «بدء البث» فيظهر على شاشات الطلاب تلقائيًا، واضغط «إيقاف البث» عند الانتهاء.',
+        ur: '"براڈکاسٹ شروع کریں" دبائیں۔ یہ طلبہ کی اسکرین پر خود کھل جاتا ہے۔ ختم ہونے پر "براڈکاسٹ روکیں" دبائیں۔',
+      },
+    ],
+  },
+  {
+    id: 'media',
+    icon: Library,
+    title: { en: 'Sharing audio, video and documents', ar: 'مشاركة الصوت والفيديو والمستندات', ur: 'آڈیو، ویڈیو اور دستاویزات شیئر کرنا' },
+    summary: {
+      en: 'The Media Library keeps your lesson files and sends them to cabins.',
+      ar: 'تحفظ مكتبة الوسائط ملفات دروسك وترسلها إلى الكبائن.',
+      ur: 'میڈیا لائبریری آپ کی سبق کی فائلیں محفوظ رکھتی ہے اور انہیں کیبنز تک بھیجتی ہے۔',
+    },
+    steps: [
+      {
+        en: 'Open "Media Library". Drag files into the upload area (audio, video, PDF, Word, PowerPoint, Excel or text), or use the "Record" tab to record your own voice.',
+        ar: 'افتح «مكتبة الوسائط». اسحب الملفات إلى منطقة الرفع (صوت، فيديو، PDF، Word، PowerPoint، Excel أو نص)، أو استخدم تبويب «تسجيل» لتسجيل صوتك.',
+        ur: '"میڈیا لائبریری" کھولیں۔ فائلیں اپلوڈ والی جگہ میں گھسیٹ کر ڈالیں (آڈیو، ویڈیو، PDF، Word، PowerPoint، Excel یا ٹیکسٹ)، یا "ریکارڈ" ٹیب سے اپنی آواز ریکارڈ کریں۔',
+      },
+      {
+        en: 'Tick the files you want to send, then open the "Share" tab and choose the cabins.',
+        ar: 'حدّد الملفات التي تريد إرسالها، ثم افتح تبويب «مشاركة» واختر الكبائن.',
+        ur: 'جو فائلیں بھیجنی ہیں ان پر نشان لگائیں، پھر "شیئر" ٹیب کھول کر کیبن منتخب کریں۔',
+      },
+      {
+        en: 'Pick the playback control: "Teacher-led" (you play and pause for everyone together) or "Self-paced" (each student plays it on their own). Then press "Share now".',
+        ar: 'اختر طريقة التشغيل: «بقيادة الأستاذ» (تشغّل وتوقف للجميع معًا) أو «تحكم ذاتي» (يشغّل كل طالب بنفسه). ثم اضغط «مشاركة الآن».',
+        ur: 'پلے بیک کنٹرول چنیں: "پروفیسر کنٹرول" (آپ سب کے لیے ایک ساتھ چلائیں اور روکیں) یا "اپنی رفتار" (ہر طالب علم خود چلائے)۔ پھر "ابھی شیئر کریں" دبائیں۔',
+      },
+      {
+        en: 'The "Shared now" tab lists everything students can see. Press "Revoke" to take a file back.',
+        ar: 'يعرض تبويب «المشارَك الآن» كل ما يراه الطلاب. اضغط «إلغاء المشاركة» لسحب ملف.',
+        ur: '"ابھی شیئر شدہ" ٹیب میں وہ سب کچھ ہے جو طلبہ دیکھ سکتے ہیں۔ کوئی فائل واپس لینے کے لیے "واپس لیں" دبائیں۔',
+      },
+    ],
+    tip: {
+      en: 'To send something to one student quickly, press "Send file" on their cabin card — that cabin is already selected.',
+      ar: 'لإرسال ملف إلى طالب واحد بسرعة، اضغط «إرسال ملف» على بطاقة كابينته — تكون الكابينة محددة مسبقًا.',
+      ur: 'کسی ایک طالب علم کو جلدی فائل بھیجنی ہو تو اس کے کیبن کارڈ پر "فائل بھیجیں" دبائیں — وہ کیبن پہلے سے منتخب ہوگا۔',
+    },
+  },
+  {
+    id: 'submissions',
+    icon: Inbox,
+    title: { en: 'Checking and grading student work', ar: 'مراجعة أعمال الطلاب وتقييمها', ur: 'طلبہ کے کام کی جانچ اور نمبر دینا' },
+    summary: {
+      en: 'Student voice recordings and practice sessions arrive in Submissions.',
+      ar: 'تصل تسجيلات الطلاب الصوتية وجلسات التدريب إلى «التسليمات».',
+      ur: 'طلبہ کی وائس ریکارڈنگز اور پریکٹس سیشن "جمع شدہ کام" میں آتے ہیں۔',
+    },
+    steps: [
+      {
+        en: 'The number on the "Submissions" button shows new work. A small notice also appears when a student saves a recording.',
+        ar: 'يُظهر الرقم على زر «التسليمات» الأعمال الجديدة، ويظهر إشعار صغير عندما يحفظ طالب تسجيلًا.',
+        ur: '"جمع شدہ کام" بٹن پر لکھا نمبر نیا کام بتاتا ہے۔ جب کوئی طالب علم ریکارڈنگ محفوظ کرتا ہے تو ایک چھوٹی اطلاع بھی آتی ہے۔',
+      },
+      {
+        en: 'Switch between "Voice recordings" and "Practice sessions", then select a student from the list and listen.',
+        ar: 'بدّل بين «التسجيلات الصوتية» و«جلسات التدريب»، ثم اختر طالبًا من القائمة واستمع.',
+        ur: '"وائس ریکارڈنگز" اور "پریکٹس سیشنز" میں سے چنیں، پھر فہرست سے طالب علم منتخب کر کے سنیں۔',
+      },
+      {
+        en: 'Enter the marks and a remark, then press "Save". The student sees the grade in My Recordings.',
+        ar: 'أدخل الدرجة وملاحظة ثم اضغط «حفظ». يرى الطالب التقييم في «تسجيلاتي».',
+        ur: 'نمبر اور تبصرہ لکھ کر "محفوظ کریں" دبائیں۔ طالب علم "میری ریکارڈنگز" میں اپنے نمبر دیکھتا ہے۔',
+      },
+      {
+        en: 'Press "Lock" to stop the student from deleting a recording, for example before an exam.',
+        ar: 'اضغط «قفل» لمنع الطالب من حذف التسجيل، مثلًا قبل الامتحان.',
+        ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔',
+      },
+    ],
+    tip: {
+      en: 'Keyboard: ↑ / ↓ moves between students, Space plays or pauses, Esc closes.',
+      ar: 'لوحة المفاتيح: ↑ / ↓ للتنقل بين الطلاب، المسافة للتشغيل أو الإيقاف، Esc للإغلاق.',
+      ur: 'کی بورڈ: ↑ / ↓ سے طلبہ کے درمیان جائیں، اسپیس سے چلائیں یا روکیں، Esc سے بند کریں۔',
+    },
+  },
+  {
+    id: 'recordings',
+    icon: Clapperboard,
+    title: { en: 'Saved class recordings', ar: 'تسجيلات الفصل المحفوظة', ur: 'محفوظ کلاس ریکارڈنگز' },
+    summary: {
+      en: 'Videos you recorded from the live view are kept here.',
+      ar: 'تُحفظ هنا الفيديوهات التي سجّلتها من العرض المباشر.',
+      ur: 'لائیو ویو سے ریکارڈ کی گئی ویڈیوز یہاں محفوظ رہتی ہیں۔',
+    },
+    steps: [
+      {
+        en: 'Open "Recordings" and select a recording from the list to watch it.',
+        ar: 'افتح «التسجيلات» واختر تسجيلًا من القائمة لمشاهدته.',
+        ur: '"ریکارڈنگز" کھولیں اور دیکھنے کے لیے فہرست سے کوئی ریکارڈنگ منتخب کریں۔',
+      },
+      {
+        en: 'Press "Download" to keep a copy on this computer, or "Delete" to remove it permanently.',
+        ar: 'اضغط «تنزيل» للاحتفاظ بنسخة على هذا الحاسوب، أو «حذف» لإزالته نهائيًا.',
+        ur: 'اس کمپیوٹر پر کاپی رکھنے کے لیے "ڈاؤن لوڈ"، یا ہمیشہ کے لیے ہٹانے کے لیے "حذف کریں" دبائیں۔',
+      },
+    ],
+  },
+  {
+    id: 'users',
+    icon: Users,
+    title: { en: 'Accounts and lab setup', ar: 'الحسابات وإعداد المختبر', ur: 'اکاؤنٹس اور لیب سیٹ اپ' },
+    summary: {
+      en: 'Manage cabin logins, student PINs and new lab computers from "Users".',
+      ar: 'أدِر حسابات الكبائن ورموز الطلاب وأجهزة المختبر الجديدة من «المستخدمون».',
+      ur: '"صارفین" سے کیبن لاگ ان، طلبہ کے PIN اور لیب کے نئے کمپیوٹرز کا انتظام کریں۔',
+    },
+    steps: [
+      {
+        en: '"Cabin accounts": reset a cabin\'s password, or disable an account so nobody can sign in with it.',
+        ar: '«حسابات الكبائن»: أعد تعيين كلمة مرور الكابينة، أو عطّل الحساب حتى لا يدخل به أحد.',
+        ur: '"کیبن اکاؤنٹس": کسی کیبن کا پاس ورڈ ری سیٹ کریں، یا اکاؤنٹ بند کریں تاکہ اس سے کوئی لاگ ان نہ کر سکے۔',
+      },
+      {
+        en: '"Students (Roll No + PIN)": if a student forgets their PIN, set a new one here.',
+        ar: '«الطلاب (الرقم الجامعي + الرمز)»: إذا نسي طالب رمزه فعيّن له رمزًا جديدًا هنا.',
+        ur: '"طلبہ (رول نمبر + PIN)": اگر کوئی طالب علم اپنا PIN بھول جائے تو یہاں نیا PIN لگائیں۔',
+      },
+      {
+        en: 'In "Cabin accounts", the "Classmate calls" and "Sign out" switches control each cabin: classmate calls and the student\'s Sign out button are off until you turn them on. Use the buttons above the table to change all cabins at once.',
+        ar: 'في «حسابات الكبائن» يتحكم مفتاحا «مكالمات الزملاء» و«تسجيل الخروج» في كل كابينة: تبقى مكالمات الزملاء وزر تسجيل الخروج للطالب معطَّلين حتى تفعّلهما. استخدم الأزرار فوق الجدول لتغيير جميع الكبائن دفعة واحدة.',
+        ur: '"کیبن اکاؤنٹس" میں "ہم جماعت کالز" اور "سائن آؤٹ" کے سوئچ ہر کیبن کو کنٹرول کرتے ہیں: جب تک آپ آن نہ کریں، ہم جماعت کالز اور طالب علم کا سائن آؤٹ بٹن بند رہتے ہیں۔ تمام کیبنز کو ایک ساتھ بدلنے کے لیے جدول کے اوپر والے بٹن استعمال کریں۔',
+      },
+      {
+        en: '"Monitoring history" lists every screen view, listen and webcam view with the date and time.',
+        ar: '«سجل المراقبة» يعرض كل مشاهدة للشاشة واستماع ومشاهدة للكاميرا مع التاريخ والوقت.',
+        ur: '"نگرانی کی تاریخ" میں ہر اسکرین دیکھنے، سننے اور ویب کیم دیکھنے کا ریکارڈ تاریخ اور وقت کے ساتھ ہوتا ہے۔',
+      },
+      {
+        en: '"Install on cabin PCs" gives the Windows installer and the setup script for new student computers.',
+        ar: '«التثبيت على أجهزة الكبائن» يوفّر برنامج تثبيت ويندوز وملف الإعداد لأجهزة الطلاب الجديدة.',
+        ur: '"کیبن کمپیوٹرز پر انسٹال" میں طلبہ کے نئے کمپیوٹرز کے لیے ونڈوز انسٹالر اور سیٹ اپ فائل ملتی ہے۔',
+      },
+    ],
+  },
+];
+
+export const studentHelp: HelpSection[] = [
+  {
+    id: 'start',
+    icon: LogIn,
+    title: { en: 'Getting started', ar: 'البداية', ur: 'شروعات' },
+    summary: {
+      en: 'Sign in at your cabin and make sure your headset works.',
+      ar: 'سجّل الدخول في كابينتك وتأكد من أن سماعتك تعمل.',
+      ur: 'اپنے کیبن پر لاگ ان کریں اور دیکھ لیں کہ ہیڈسیٹ ٹھیک کام کر رہا ہے۔',
+    },
+    steps: [
+      {
+        en: 'Enter the cabin username (for example cabin01) and the password given by the lab.',
+        ar: 'أدخل اسم مستخدم الكابينة (مثل cabin01) وكلمة المرور التي يعطيها المختبر.',
+        ur: 'کیبن کا یوزر نیم (مثلاً cabin01) اور لیب کا دیا ہوا پاس ورڈ درج کریں۔',
+      },
+      {
+        en: 'Tick the box to confirm you understand that the professor can see your screen and hear your audio during class, then press "Sign in".',
+        ar: 'ضع علامة في المربع لتأكيد علمك بأن الأستاذ يرى شاشتك ويسمع صوتك أثناء الدرس، ثم اضغط «تسجيل الدخول».',
+        ur: 'خانے پر نشان لگا کر تصدیق کریں کہ آپ جانتے ہیں کہ کلاس کے دوران پروفیسر آپ کی اسکرین دیکھ اور آواز سن سکتے ہیں، پھر "لاگ ان کریں" دبائیں۔',
+      },
+      {
+        en: 'Check "Your equipment". It should say "Working". If not, allow the microphone and camera when the browser asks, then press "Try again".',
+        ar: 'تحقق من قسم «أجهزتك»؛ يجب أن يظهر «يعمل». إن لم يظهر فاسمح بالميكروفون والكاميرا عندما يطلب المتصفح، ثم اضغط «حاول مرة أخرى».',
+        ur: '"آپ کے آلات" دیکھیں۔ وہاں "کام کر رہا ہے" لکھا ہونا چاہیے۔ اگر نہیں، تو براؤزر پوچھے تو مائیکروفون اور کیمرہ کی اجازت دیں، پھر "دوبارہ کوشش کریں" دبائیں۔',
+      },
+      {
+        en: 'You can change the language at any time from the top bar.',
+        ar: 'يمكنك تغيير اللغة في أي وقت من الشريط العلوي.',
+        ur: 'آپ اوپر کی پٹی سے کسی بھی وقت زبان بدل سکتے ہیں۔',
+      },
+    ],
+  },
+  {
+    id: 'help',
+    icon: Hand,
+    title: { en: 'Asking the professor for help', ar: 'طلب المساعدة من الأستاذ', ur: 'پروفیسر سے مدد مانگنا' },
+    summary: {
+      en: 'Raise your hand or call the professor directly.',
+      ar: 'ارفع يدك أو اتصل بالأستاذ مباشرة.',
+      ur: 'ہاتھ اٹھائیں یا پروفیسر کو براہِ راست کال کریں۔',
+    },
+    steps: [
+      {
+        en: 'Press "Raise hand". The professor gets an alert with your cabin number. Press it again to lower your hand.',
+        ar: 'اضغط «رفع اليد» فيصل للأستاذ تنبيه برقم كابينتك. اضغطه مرة أخرى لإنزال يدك.',
+        ur: '"ہاتھ اٹھائیں" دبائیں۔ پروفیسر کو آپ کے کیبن نمبر کے ساتھ اطلاع ملتی ہے۔ ہاتھ نیچے کرنے کے لیے دوبارہ دبائیں۔',
+      },
+      {
+        en: 'Press "Call professor" for a video call, or the phone button next to it for a voice-only call.',
+        ar: 'اضغط «مكالمة الأستاذ» لمكالمة فيديو، أو زر الهاتف بجانبه لمكالمة صوتية فقط.',
+        ur: 'ویڈیو کال کے لیے "پروفیسر کو کال کریں" دبائیں، یا صرف آواز والی کال کے لیے اس کے ساتھ والا فون بٹن دبائیں۔',
+      },
+      {
+        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. You can keep working; use its buttons to mute, open the app or end the call.',
+        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. يمكنك مواصلة عملك، واستخدم أزرارها لكتم الصوت أو فتح التطبيق أو إنهاء المكالمة.',
+        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ اس کے بٹنوں سے آواز بند کریں، ایپ کھولیں یا کال ختم کریں۔',
+      },
+    ],
+  },
+  {
+    id: 'recorder',
+    icon: Mic,
+    title: { en: 'Recording your voice', ar: 'تسجيل صوتك', ur: 'اپنی آواز ریکارڈ کرنا' },
+    summary: {
+      en: 'Practise pronunciation with the Voice Recorder. Saved recordings reach your professor.',
+      ar: 'تدرّب على النطق باستخدام المسجّل الصوتي. تصل التسجيلات المحفوظة إلى أستاذك.',
+      ur: 'وائس ریکارڈر سے تلفظ کی مشق کریں۔ محفوظ کی گئی ریکارڈنگ آپ کے پروفیسر تک پہنچ جاتی ہے۔',
+    },
+    steps: [
+      {
+        en: 'Press "Start recording" and speak. Press "Stop" when you finish (up to 10 minutes).',
+        ar: 'اضغط «بدء التسجيل» وتحدّث، ثم اضغط «إيقاف» عند الانتهاء (حتى 10 دقائق).',
+        ur: '"ریکارڈنگ شروع کریں" دبا کر بولیں۔ ختم ہونے پر "روکیں" دبائیں (زیادہ سے زیادہ 10 منٹ)۔',
+      },
+      {
+        en: 'Listen to your recording. Press "Record again" to try once more, or give it a title and press "Save".',
+        ar: 'استمع إلى تسجيلك. اضغط «سجّل مرة أخرى» لإعادة المحاولة، أو اكتب عنوانًا واضغط «حفظ».',
+        ur: 'اپنی ریکارڈنگ سنیں۔ دوبارہ کوشش کے لیے "پھر سے ریکارڈ کریں" دبائیں، یا عنوان لکھ کر "محفوظ کریں" دبائیں۔',
+      },
+      {
+        en: 'The first time you save, you are asked for your Roll No and PIN (see the next topic).',
+        ar: 'عند الحفظ أول مرة يُطلب منك رقمك الجامعي ورمزك السري (انظر الموضوع التالي).',
+        ur: 'پہلی بار محفوظ کرتے وقت آپ سے رول نمبر اور PIN پوچھا جائے گا (اگلا موضوع دیکھیں)۔',
+      },
+    ],
+  },
+  {
+    id: 'my-recordings',
+    icon: Lock,
+    title: { en: 'My Recordings and your PIN', ar: 'تسجيلاتي ورمزك السري', ur: 'میری ریکارڈنگز اور آپ کا PIN' },
+    summary: {
+      en: 'Cabin computers are shared, so your recordings are protected by your Roll No and a PIN.',
+      ar: 'أجهزة الكبائن مشتركة، لذلك تُحمى تسجيلاتك برقمك الجامعي ورمز سري.',
+      ur: 'کیبن کمپیوٹر سب استعمال کرتے ہیں، اس لیے آپ کی ریکارڈنگز رول نمبر اور PIN سے محفوظ رہتی ہیں۔',
+    },
+    steps: [
+      {
+        en: 'First time: press "First time? Create profile", enter your Roll No and choose a 4–6 digit PIN.',
+        ar: 'أول مرة: اضغط «أول مرة؟ أنشئ ملفك»، وأدخل رقمك الجامعي واختر رمزًا من 4 إلى 6 أرقام.',
+        ur: 'پہلی بار: "پہلی بار؟ پروفائل بنائیں" دبائیں، اپنا رول نمبر لکھیں اور 4 سے 6 ہندسوں کا PIN چنیں۔',
+      },
+      {
+        en: 'Next time, enter your Roll No and PIN and press "Unlock" to see your recordings.',
+        ar: 'في المرات التالية أدخل رقمك الجامعي ورمزك واضغط «فتح» لرؤية تسجيلاتك.',
+        ur: 'اگلی بار رول نمبر اور PIN لکھ کر "کھولیں" دبائیں تو آپ کی ریکارڈنگز نظر آئیں گی۔',
+      },
+      {
+        en: 'Each recording shows its status: Submitted, then Graded with your marks and the professor\'s remark.',
+        ar: 'يظهر لكل تسجيل حالته: «مُسلَّم» ثم «مُقيَّم» مع درجتك وملاحظة الأستاذ.',
+        ur: 'ہر ریکارڈنگ پر اس کا اسٹیٹس ہوتا ہے: "جمع کرایا گیا"، پھر "نمبر دیے گئے" آپ کے نمبروں اور پروفیسر کے تبصرے کے ساتھ۔',
+      },
+      {
+        en: 'Press "Lock" before you leave. It also locks by itself after 5 minutes without activity.',
+        ar: 'اضغط «قفل» قبل أن تغادر. كما يُقفل تلقائيًا بعد 5 دقائق دون نشاط.',
+        ur: 'جانے سے پہلے "لاک" دبائیں۔ 5 منٹ تک کچھ نہ کرنے پر یہ خود بھی لاک ہو جاتا ہے۔',
+      },
+    ],
+    tip: {
+      en: 'Forgot your PIN? Ask your professor — they can set a new one.',
+      ar: 'نسيت رمزك؟ اطلب من أستاذك — يمكنه تعيين رمز جديد.',
+      ur: 'PIN بھول گئے؟ اپنے پروفیسر سے کہیں — وہ نیا PIN لگا سکتے ہیں۔',
+    },
+  },
+  {
+    id: 'practice-studio',
+    icon: AudioWaveform,
+    title: { en: 'Practice Studio (multi-track)', ar: 'استوديو التدريب (متعدد المسارات)', ur: 'پریکٹس اسٹوڈیو (ملٹی ٹریک)' },
+    summary: {
+      en: 'Record several takes next to the professor\'s reference audio and compare them.',
+      ar: 'سجّل عدة محاولات بجانب المقطع المرجعي للأستاذ وقارن بينها.',
+      ur: 'پروفیسر کے ریفرنس آڈیو کے ساتھ کئی بار ریکارڈ کریں اور ان کا موازنہ کریں۔',
+    },
+    steps: [
+      {
+        en: 'Unlock with your Roll No and PIN, then press "New session". Choose a reference track from your professor, or record freely.',
+        ar: 'افتح برقمك الجامعي ورمزك، ثم اضغط «جلسة جديدة». اختر مقطعًا مرجعيًا من أستاذك أو سجّل بحرية.',
+        ur: 'رول نمبر اور PIN سے کھولیں، پھر "نیا سیشن" دبائیں۔ پروفیسر کا ریفرنس ٹریک چنیں یا آزادانہ ریکارڈ کریں۔',
+      },
+      {
+        en: 'Put on headphones and press "Record new track". Repeat as many times as you like — each take becomes its own track.',
+        ar: 'ضع السماعات واضغط «تسجيل مسار جديد». كرّر ما شئت — تصبح كل محاولة مسارًا مستقلًا.',
+        ur: 'ہیڈ فون لگائیں اور "نیا ٹریک ریکارڈ کریں" دبائیں۔ جتنی بار چاہیں دہرائیں — ہر کوشش الگ ٹریک بن جاتی ہے۔',
+      },
+      {
+        en: 'Play all tracks together. Use M (mute), S (solo) and the volume slider on each track to compare.',
+        ar: 'شغّل كل المسارات معًا، واستخدم M (كتم) وS (منفرد) ومنزلق الصوت في كل مسار للمقارنة.',
+        ur: 'تمام ٹریک ایک ساتھ چلائیں۔ موازنے کے لیے ہر ٹریک پر M (میوٹ)، S (سولو) اور آواز کا سلائیڈر استعمال کریں۔',
+      },
+      {
+        en: 'When you are happy, press "Send to professor". After sending, the session can no longer be changed.',
+        ar: 'عندما تكون راضيًا اضغط «إرسال إلى الأستاذ». بعد الإرسال لا يمكن تعديل الجلسة.',
+        ur: 'مطمئن ہوں تو "پروفیسر کو بھیجیں" دبائیں۔ بھیجنے کے بعد سیشن میں تبدیلی نہیں ہو سکتی۔',
+      },
+    ],
+  },
+  {
+    id: 'materials',
+    icon: BookOpen,
+    title: { en: 'Lab materials and documents', ar: 'مواد المختبر والمستندات', ur: 'لیب مواد اور دستاویزات' },
+    summary: {
+      en: 'Audio, video and documents shared by your professor appear on your screen.',
+      ar: 'تظهر على شاشتك الملفات الصوتية والفيديو والمستندات التي يشاركها أستاذك.',
+      ur: 'پروفیسر کی شیئر کی ہوئی آڈیو، ویڈیو اور دستاویزات آپ کی اسکرین پر آ جاتی ہیں۔',
+    },
+    steps: [
+      {
+        en: 'Audio and video appear under "Lab Materials". Choose a file from the list and press "Play".',
+        ar: 'يظهر الصوت والفيديو في «مواد المختبر». اختر ملفًا من القائمة واضغط «تشغيل».',
+        ur: 'آڈیو اور ویڈیو "لیب مواد" میں آتی ہیں۔ فہرست سے فائل چن کر "چلائیں" دبائیں۔',
+      },
+      {
+        en: 'If it says "Self-paced", you control it: repeat one file, play the list continuously, or change the speed.',
+        ar: 'إذا ظهر «تحكم ذاتي» فأنت تتحكم: كرّر ملفًا، أو شغّل القائمة متتابعة، أو غيّر السرعة.',
+        ur: 'اگر "اپنی رفتار" لکھا ہو تو کنٹرول آپ کے پاس ہے: ایک فائل دہرائیں، پوری فہرست مسلسل چلائیں یا رفتار بدلیں۔',
+      },
+      {
+        en: 'If it says "Teacher-led", the professor plays and pauses it for the whole class.',
+        ar: 'إذا ظهر «بقيادة الأستاذ» فإن الأستاذ يشغّله ويوقفه للفصل كله.',
+        ur: 'اگر "پروفیسر کنٹرول" لکھا ہو تو پروفیسر پوری کلاس کے لیے اسے چلاتے اور روکتے ہیں۔',
+      },
+      {
+        en: 'Documents (PDF, Word, slides) appear in their own list. Press "Open" to read, or "Download" to save a copy.',
+        ar: 'تظهر المستندات (PDF وWord والعروض) في قائمة خاصة. اضغط «فتح» للقراءة أو «تنزيل» لحفظ نسخة.',
+        ur: 'دستاویزات (PDF، Word، سلائیڈز) الگ فہرست میں آتی ہیں۔ پڑھنے کے لیے "کھولیں" یا کاپی کے لیے "ڈاؤن لوڈ" دبائیں۔',
+      },
+    ],
+    tip: {
+      en: 'When the professor broadcasts a live lesson, it opens on your screen automatically.',
+      ar: 'عندما يبث الأستاذ درسًا مباشرًا يُفتح على شاشتك تلقائيًا.',
+      ur: 'جب پروفیسر لائیو سبق براڈکاسٹ کرتے ہیں تو وہ آپ کی اسکرین پر خود کھل جاتا ہے۔',
+    },
+  },
+  {
+    id: 'classmate',
+    icon: Video,
+    title: { en: 'Practising with a classmate', ar: 'التدرّب مع زميل', ur: 'ہم جماعت کے ساتھ مشق' },
+    summary: {
+      en: 'Have a video conversation in Arabic with another cabin.',
+      ar: 'أجرِ محادثة فيديو بالعربية مع كابينة أخرى.',
+      ur: 'کسی دوسرے کیبن کے ساتھ عربی میں ویڈیو گفتگو کریں۔',
+    },
+    steps: [
+      {
+        en: 'In "Practice with a classmate", choose the cabin number of your partner.',
+        ar: 'في «التدرّب مع زميل» اختر رقم كابينة زميلك.',
+        ur: '"ہم جماعت کے ساتھ مشق" میں اپنے ساتھی کا کیبن نمبر چنیں۔',
+      },
+      {
+        en: 'Press "Call cabin …". Your classmate sees the call and can accept or decline it.',
+        ar: 'اضغط «مكالمة الكابينة …». يرى زميلك المكالمة ويمكنه قبولها أو رفضها.',
+        ur: '"کیبن … کو کال کریں" دبائیں۔ آپ کے ساتھی کو کال نظر آئے گی اور وہ قبول یا مسترد کر سکتا ہے۔',
+      },
+      {
+        en: 'This section only appears when your professor has allowed classmate calls for your cabin.',
+        ar: 'يظهر هذا القسم فقط عندما يسمح الأستاذ بمكالمات الزملاء لكابينتك.',
+        ur: 'یہ سیکشن صرف اسی وقت نظر آتا ہے جب پروفیسر آپ کے کیبن کے لیے ہم جماعت کالز کی اجازت دے۔',
+      },
+    ],
+  },
+];

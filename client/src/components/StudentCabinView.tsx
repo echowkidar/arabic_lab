@@ -353,6 +353,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           <div className={eyebrow}>{t(language, 'student.fromProfessor')}</div>
           <MaterialsPlayer language={language} onNewMaterial={() => showToast(t(language, 'newMaterial'))} />
 
+          {user.allowPeerCalls && (<>
           <div className={eyebrow}>{t(language, 'student.withClassmate')}</div>
           <div className="glass-panel p-4">
             <div className="flex items-center gap-2 mb-1"><Users className="w-4 h-4 text-slate-400" aria-hidden /><h3 className="text-sm font-semibold text-white font-arabic">{t(language, 'student.talkCabin')}</h3></div>
@@ -369,6 +370,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
               </button>
             </div>
           </div>
+          </>)}
 
           <div className={eyebrow}>{t(language, 'student.yourEquipment')}</div>
           <div className="glass-panel p-4 space-y-4">

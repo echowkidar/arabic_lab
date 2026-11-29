@@ -69,6 +69,8 @@ export async function login(req: AuthRequest, res: Response) {
         role: user.role,
         cabinNumber: user.cabinNumber,
         hasConsented: Boolean(consentGivenAt),
+        allowPeerCalls: user.allowPeerCalls,
+        allowLogout: user.allowLogout,
       },
     });
   } catch (error: any) {
@@ -104,6 +106,8 @@ export async function me(req: AuthRequest, res: Response) {
         isActive: true,
         consentGivenAt: true,
         createdAt: true,
+        allowPeerCalls: true,
+        allowLogout: true,
       },
     });
     if (!user) return res.status(404).json({ error: 'User not found' });

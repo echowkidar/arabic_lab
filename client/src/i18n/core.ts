@@ -114,4 +114,8 @@ export const core = {
   'core.downloadWinAppTip': { en: 'Windows installer for lab computers (ArabicLab-Setup.exe)', ar: 'مثبّت ويندوز لأجهزة المختبر (ArabicLab-Setup.exe)', ur: 'لیب کمپیوٹرز کے لیے ونڈوز انسٹالر (ArabicLab-Setup.exe)' },
   'core.studentPcSetup': { en: 'Student PC setup (.bat)', ar: 'إعداد حاسوب الطالب (.bat)', ur: 'طالب علم کے پی سی کا سیٹ اپ (.bat)' },
   'core.studentPcSetupTip': { en: 'One-click setup script that opens this lab in kiosk mode on a student computer', ar: 'ملف إعداد بنقرة واحدة يفتح المختبر بوضع الكشك على حاسوب الطالب', ur: 'ایک کلک کا سیٹ اپ اسکرپٹ جو طالب علم کے کمپیوٹر پر لیب کو کیوسک موڈ میں کھولتا ہے' },
+  'core.callWithProfessor': { en: 'Call with your professor', ar: 'مكالمة مع الأستاذ', ur: 'پروفیسر کے ساتھ کال' },
+  'core.openApp': { en: 'Open the lab app', ar: 'فتح تطبيق المختبر', ur: 'لیب ایپ کھولیں' },
+  'core.expandCall': { en: 'Show the full call window', ar: 'عرض نافذة المكالمة كاملة', ur: 'کال کی پوری ونڈو دکھائیں' },
+  'core.collapseCall': { en: 'Make the call small', ar: 'تصغير نافذة المكالمة', ur: 'کال کو چھوٹا کریں' },
 } as const;

@@ -11,6 +11,7 @@ import { SubmissionsModal } from './components/professor/SubmissionsModal';
 import { t, tf } from './i18n';
 import { RecordingsModal } from './components/RecordingsModal';
 import { AdminModal } from './components/AdminModal';
+import { HelpModal } from './components/HelpModal';
 import { StudentCabinView } from './components/StudentCabinView';
 import { LoginView } from './components/LoginView';
 import { fetchCabins, fetchRecordings, getMe, listSubmissions } from './services/api';
@@ -42,6 +43,7 @@ export function App() {
   const [submissionToast, setSubmissionToast] = useState<StudentRecording | null>(null);
   const [recordingsOpen, setRecordingsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
   const [incomingCall, setIncomingCall] = useState<any | null>(null);
   const activeCallRef = useRef<ActiveCall | null>(null);
@@ -167,6 +169,17 @@ export function App() {
     setIncomingCall(null);
   };
 
+  // Professor changed this cabin's permissions (classmate calls / sign out).
+  const isStudentUser = user?.role === 'STUDENT';
+  useEffect(() => {
+    if (!isStudentUser) return;
+    const onPerms = (data: { allowPeerCalls?: boolean; allowLogout?: boolean }) => {
+      setUser((prev: any) => (prev ? { ...prev, ...data } : prev));
+    };
+    socket.on('cabin:permissions', onPerms);
+    return () => { socket.off('cabin:permissions', onPerms); };
+  }, [isStudentUser]);
+
   useEffect(() => {
     if (!user) return;
 
@@ -186,7 +199,9 @@ export function App() {
         setActiveCall((prev) => (prev && prev.roomId === data.roomId ? { ...prev, peerSocketId: data.responderSocketId, accepted: true } : prev));
       } else {
         if (activeCallRef.current?.roomId === data.roomId) {
-          showCallNotice(data.reason === 'UNAVAILABLE'
+          showCallNotice(data.reason === 'NOT_ALLOWED'
+            ? t(langRef.current, 'student.callNotAllowed')
+            : data.reason === 'UNAVAILABLE'
             ? t(langRef.current, 'core.callUnavailable')
             : t(langRef.current, 'core.callDeclined'));
         }
@@ -318,6 +333,7 @@ export function App() {
         pendingSubmissions={pendingSubmissions}
         onOpenRecordings={() => setRecordingsOpen(true)}
         onOpenAdmin={user.role !== 'STUDENT' ? () => setAdminOpen(true) : undefined}
+        onOpenHelp={() => setHelpOpen(true)}
         recordingsCount={recordings.length}
         language={language} onSelectLanguage={setLanguage}
       />
@@ -443,6 +459,7 @@ export function App() {
       {activeCall && user && <CallModal key={activeCall.roomId} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} />}
       {recordingsOpen && <RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} />}
       {adminOpen && <AdminModal onClose={() => setAdminOpen(false)} language={language} />}
+      {helpOpen && <HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }

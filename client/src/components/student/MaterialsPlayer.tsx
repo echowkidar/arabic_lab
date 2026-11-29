@@ -32,7 +32,11 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const [continuous, setContinuous] = useState(true);
   const mediaRef = useRef<HTMLVideoElement | null>(null);
   const autoPlayNext = useRef(false);
-  const pendingControl = useRef<{ action: string; time?: number } | null>(null);
+  // Teacher-led controls waiting for their file (by mediaId). receivedAt compensates the wait for play.
+  const pendingRef = useRef<Map<string, { action: string; time?: number; receivedAt: number; soft?: boolean }>>(new Map());
+  const loadedIdRef = useRef<string | null>(null);
+  const ledRef = useRef<{ time: number; at: number } | null>(null);
+  const [needsGesture, setNeedsGesture] = useState(false);
   const knownIds = useRef<Set<string>>(new Set());
   const loadedOnce = useRef(false);
 
@@ -40,9 +44,12 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const teacherLed = current?.mode === 'synced';
   const currentIdRef = useRef<string | null>(null);
   currentIdRef.current = current?.media.id ?? null;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const onNewRef = useRef(onNewMaterial);
   onNewRef.current = onNewMaterial;
 
+  const flushRef = useRef<() => void>(() => {});
   const load = useCallback(async () => {
     try {
       const list = await listMySharedMedia();
@@ -55,8 +62,27 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       const keep = list.filter((i) => i.media.kind !== 'DOCUMENT').findIndex((i) => i.media.id === currentIdRef.current);
       setAllItems(list);
       setIndex(keep >= 0 ? keep : 0);
-    } catch { /* offline - keep the last list */ }
+    } catch { /* offline - keep the last list */ return; }
+    requestState();
   }, []);
+
+  // Ask the server what the professor is playing right now (late join / reconnect / reload).
+  const requestState = () => {
+    if (!socket.connected) return;
+    socket.emit('media:state-request', {}, (states: Array<{ mediaId: string; action: string; time: number }> | undefined) => {
+      if (!Array.isArray(states)) return;
+      const now = performance.now();
+      for (const st of states) {
+        if (st.action !== 'play' && st.action !== 'pause') continue;
+        const known = itemsRef.current.find((x) => x.media.id === st.mediaId);
+        if (known && known.mode !== 'synced') continue;
+        const cur = pendingRef.current.get(st.mediaId);
+        if (cur && !cur.soft) continue; // a live control is newer
+        pendingRef.current.set(st.mediaId, { action: st.action, time: st.time, receivedAt: now, soft: true });
+      }
+      flushRef.current();
+    });
+  };
 
   useEffect(() => { void load(); }, [load]);
 
@@ -88,6 +114,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       const u = await getPlaybackUrl('media', id);
       if (currentIdRef.current !== id) return;
       if (resume) resumeRef.current = resume;
+      loadedIdRef.current = null;
       setUrl(u);
       return true;
     } catch (e: any) {
@@ -101,8 +128,9 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   useEffect(() => {
     resignedRef.current = false;
     resumeRef.current = null;
+    loadedIdRef.current = null;
     setUrl(null); setUrlError(null);
-    setCur(0); setDur(0); setPlaying(false);
+    setCur(0); setDur(0); setPlaying(false); setNeedsGesture(false);
     if (!current) return;
     void fetchUrl(current.media.id);
   }, [current?.media.id, fetchUrl]);
@@ -133,46 +161,101 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
     });
   };
 
-  const applyControl = (action: string, time?: number) => {
-    const m = mediaRef.current;
-    if (!m) { pendingControl.current = { action, time }; return; }
-    if (typeof time === 'number' && Number.isFinite(time)) m.currentTime = time;
-    if (action === 'play') safePlay(m);
-    else if (action === 'pause') m.pause();
-    else if (action === 'stop') { m.pause(); m.currentTime = 0; }
+  // Play on a teacher-led command; the browser may refuse autoplay without a user gesture.
+  const ledPlay = (m: HTMLVideoElement) => {
+    m.play().then(() => setNeedsGesture(false)).catch((e: any) => {
+      if (e?.name === 'NotAllowedError') setNeedsGesture(true);
+      else if (e?.name === 'NotSupportedError' || e?.name === 'NetworkError') recover();
+    });
   };
+
+  const applyControl = (m: HTMLVideoElement, p: { action: string; time?: number; receivedAt: number; soft?: boolean }) => {
+    const elapsed = Math.max(0, (performance.now() - p.receivedAt) / 1000);
+    const hasTime = typeof p.time === 'number' && Number.isFinite(p.time);
+    const target = hasTime ? (p.time as number) + (p.action === 'play' ? elapsed : 0) : undefined;
+    m.playbackRate = 1;
+    if (p.action === 'stop') { m.pause(); m.currentTime = 0; setCur(0); setNeedsGesture(false); ledRef.current = null; return; }
+    if (target !== undefined) {
+      // periodic state refreshes must not cause audible jumps when already in sync
+      if (!(p.soft && Math.abs(m.currentTime - target) < (p.action === 'play' ? 1.5 : 0.5))) { m.currentTime = target; setCur(target); }
+    }
+    if (p.action === 'play') {
+      ledRef.current = { time: target ?? m.currentTime, at: performance.now() };
+      if (!(p.soft && !m.paused)) ledPlay(m);
+    } else if (p.action === 'pause') { m.pause(); setNeedsGesture(false); ledRef.current = null; }
+  };
+
+  // Apply every pending teacher-led control whose file is selected and loaded; select files that are not.
+  const flush = () => {
+    const now = performance.now();
+    for (const [mid, p] of Array.from(pendingRef.current)) {
+      if (now - p.receivedAt > 60000) { pendingRef.current.delete(mid); continue; }
+      const idx = items.findIndex((x) => x.media.id === mid);
+      if (idx < 0) continue; // list not refreshed yet
+      if (idx !== index) {
+        // "play" always switches. A paused teacher-led file is selected only when the student
+        // is not listening to something else (e.g. after a reload), so nobody is yanked away.
+        const busy = Boolean(mediaRef.current && !mediaRef.current.paused);
+        if (p.action !== 'play' && (busy || !p.soft)) { pendingRef.current.delete(mid); continue; }
+        setIndex(idx); break;
+      }
+      const m = mediaRef.current;
+      if (!m || loadedIdRef.current !== mid || m.readyState < 1) continue; // applied from onLoaded
+      pendingRef.current.delete(mid);
+      applyControl(m, p);
+    }
+  };
+  flushRef.current = flush;
+  useEffect(() => { flush(); }, [items, index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Teacher-led playback commands from the professor
   useEffect(() => {
     const onControl = (d: { mediaId: string; action: string; time?: number }) => {
-      // items = audio/video only, so documents never match
-      const i = items.findIndex((x) => x.media.id === d.mediaId);
-      if (i < 0) return;
-      if (i !== index) { pendingControl.current = { action: d.action, time: d.time }; setIndex(i); return; }
-      applyControl(d.action, d.time);
+      const known = itemsRef.current.some((x) => x.media.id === d.mediaId);
+      if (d.action === 'stop' && !known) { pendingRef.current.delete(d.mediaId); return; }
+      // One player: a new "play" replaces any other file still waiting to play.
+      if (d.action === 'play') {
+        for (const [mid, p] of Array.from(pendingRef.current)) if (mid !== d.mediaId && p.action === 'play') pendingRef.current.delete(mid);
+      }
+      pendingRef.current.set(d.mediaId, { action: d.action, time: d.time, receivedAt: performance.now() });
+      // file not in our list yet: refresh it, the control is applied once it appears
+      if (!known) void load();
+      flushRef.current();
     };
     socket.on('media:control', onControl);
     return () => { socket.off('media:control', onControl); };
-  }, [items, index]);
+  }, [load]);
 
   const onLoaded = () => {
     const m = mediaRef.current;
     if (!m) return;
+    loadedIdRef.current = currentIdRef.current;
     setDur(m.duration || current?.media.durationSec || 0);
-    m.playbackRate = rate;
-    if (resumeRef.current) {
+    m.playbackRate = teacherLed ? 1 : rate;
+    if (currentIdRef.current && pendingRef.current.has(currentIdRef.current)) {
+      resumeRef.current = null;
+      flush();
+    } else if (resumeRef.current) {
       const r = resumeRef.current;
       resumeRef.current = null;
       if (r.time > 0) m.currentTime = r.time;
       if (r.play) safePlay(m);
-    } else if (pendingControl.current) {
-      const p = pendingControl.current;
-      pendingControl.current = null;
-      applyControl(p.action, p.time);
     } else if (autoPlayNext.current) {
       autoPlayNext.current = false;
       safePlay(m);
     }
+  };
+
+  // Teacher-led always plays at 1x; the student's own choice comes back in self-paced mode.
+  useEffect(() => { if (mediaRef.current) mediaRef.current.playbackRate = teacherLed ? 1 : rate; }, [teacherLed, rate, url]);
+
+  // The browser blocked autoplay: the student's click starts it at the teacher's current position.
+  const startLed = () => {
+    const m = mediaRef.current; if (!m) return;
+    const led = ledRef.current;
+    if (led) m.currentTime = led.time + (performance.now() - led.at) / 1000;
+    m.playbackRate = 1;
+    m.play().then(() => setNeedsGesture(false)).catch(() => {});
   };
 
   const onEnded = () => {
@@ -185,7 +268,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
     const m = mediaRef.current; if (!m) return;
     if (m.paused) safePlay(m); else m.pause();
   };
-  const stop = () => { const m = mediaRef.current; if (!m) return; m.pause(); m.currentTime = 0; };
+  const stop = () => { const m = mediaRef.current; if (!m) return; m.pause(); m.currentTime = 0; setCur(0); };
   const go = (i: number) => { if (i < 0 || i >= items.length) return; autoPlayNext.current = playing; setIndex(i); };
   const changeRate = (r: number) => { setRate(r); if (mediaRef.current) mediaRef.current.playbackRate = r; };
 
@@ -232,12 +315,18 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
                 preload="metadata"
                 className={isVideo ? 'w-full max-h-72 rounded-lg bg-black' : 'hidden'}
                 onLoadedMetadata={onLoaded}
-                onPlay={() => setPlaying(true)}
+                onPlay={() => { setPlaying(true); setNeedsGesture(false); }}
                 onPause={() => setPlaying(false)}
                 onTimeUpdate={(e) => setCur((e.target as HTMLVideoElement).currentTime)}
                 onEnded={onEnded}
                 onError={recover}
               />
+            )}
+            {teacherLed && needsGesture && url && (
+              <div className="flex items-center gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2" role="status">
+                <Radio className="w-4 h-4 shrink-0" aria-hidden /><span className="flex-1">{t(language, 'media.tapToListen')}</span>
+                <button onClick={startLed} className="btn-primary btn-sm"><Play className="w-3.5 h-3.5" aria-hidden />{t(language, 'play')}</button>
+              </div>
             )}
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-mono text-slate-400 w-11 text-right">{formatDuration(cur)}</span>
@@ -256,7 +345,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
               <span className="w-px h-6 bg-white/10 mx-1" />
               <button onClick={() => setRepeatOne((v) => !v)} disabled={teacherLed} className={`btn-icon ${repeatOne ? '!bg-emerald-500/20 !border-emerald-500/50 !text-emerald-300' : ''}`} title={t(language, 'repeatOne')} aria-label={t(language, 'repeatOne')} aria-pressed={repeatOne}><Repeat1 className="w-4 h-4" /></button>
               <button onClick={() => setContinuous((v) => !v)} disabled={teacherLed} className={`btn-icon ${continuous ? '!bg-emerald-500/20 !border-emerald-500/50 !text-emerald-300' : ''}`} title={t(language, 'continuous')} aria-label={t(language, 'continuous')} aria-pressed={continuous}><ListVideo className="w-4 h-4" /></button>
-              <select value={rate} onChange={(e) => changeRate(Number(e.target.value))} disabled={teacherLed} title={t(language, 'speed')}
+              <select value={teacherLed ? 1 : rate} onChange={(e) => changeRate(Number(e.target.value))} disabled={teacherLed} title={t(language, 'speed')}
                 className="input w-auto font-mono disabled:opacity-40" aria-label={t(language, 'speed')}>
                 {SPEEDS.map((s) => <option key={s} value={s} className="bg-slate-900">{s}×</option>)}
               </select>
