@@ -16,9 +16,9 @@ const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: str
     aria-label={label}
     title={label}
     onClick={() => onChange(!on)}
-    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${on ? 'bg-emerald-500 border-emerald-400' : 'bg-white/10 border-white/15'}`}
+    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${on ? 'bg-emerald-500 border-emerald-400' : 'bg-white/15 border-white/20'}`}
   >
-    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-[18px] rtl:-translate-x-[18px]' : 'translate-x-[3px] rtl:-translate-x-[3px]'}`} />
+    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-[#fff] shadow transition-transform ${on ? 'translate-x-[18px] rtl:-translate-x-[18px]' : 'translate-x-[3px] rtl:-translate-x-[3px]'}`} />
   </button>
 );
 

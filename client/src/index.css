@@ -56,6 +56,19 @@
   --ruby-500: #ef4444;
   --border-glow: var(--border-strong);
 
+  /* Neutral tints (white on dark, ink on light) */
+  --tint-1: rgba(255, 255, 255, 0.03);
+  --tint-2: rgba(255, 255, 255, 0.06);
+  --tint-3: rgba(255, 255, 255, 0.1);
+  --tint-4: rgba(255, 255, 255, 0.18);
+  --scroll-thumb: rgba(255, 255, 255, 0.1);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.2);
+  --page-glow: rgba(16, 185, 129, 0.05);
+  --status-call-text: #fcd34d;
+  --status-disabled-text: #fca5a5;
+  --danger-soft-text: #fca5a5;
+  --danger-soft-text-hover: #fecaca;
+
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -77,7 +90,7 @@ body {
   color: var(--text-primary);
   min-height: 100vh;
   overflow-x: hidden;
-  background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.05), transparent 70%);
+  background-image: radial-gradient(ellipse 80% 50% at 50% -10%, var(--page-glow), transparent 70%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv11', 'ss01', 'ss03';
@@ -88,12 +101,12 @@ body {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--scroll-thumb);
   border-radius: 10px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
-::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.2); }
+::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
 
 /* Keyboard focus (all interactive elements) */
 :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
@@ -157,9 +170,9 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     white-space: nowrap;
   }
   .status-online { background: var(--accent-soft); color: var(--accent-text); }
-  .status-in-call { background: var(--warning-soft); color: #fcd34d; }
-  .status-offline { background: rgba(255, 255, 255, 0.05); color: var(--text-muted); }
-  .status-disabled { background: var(--danger-soft); color: #fca5a5; }
+  .status-in-call { background: var(--warning-soft); color: var(--status-call-text); }
+  .status-offline { background: var(--tint-2); color: var(--text-muted); }
+  .status-disabled { background: var(--danger-soft); color: var(--status-disabled-text); }
 
   .pulse-dot {
     width: 6px;
@@ -225,7 +238,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   .btn-danger:active { background: #dc2626; }
 
   .btn-outline {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--tint-1);
     color: var(--text-primary);
     border-color: var(--border-default);
   }
@@ -233,21 +246,21 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     background: var(--bg-surface-hover);
     border-color: var(--border-strong);
   }
-  .btn-outline:active { background: rgba(255, 255, 255, 0.08); }
+  .btn-outline:active { background: var(--tint-3); }
 
   /* Destructive action inside a list/row: quiet until hovered */
   .btn-danger-soft {
     background: transparent;
-    color: #fca5a5;
+    color: var(--danger-soft-text);
     border-color: rgba(239, 68, 68, 0.35);
   }
-  .btn-danger-soft:hover { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+  .btn-danger-soft:hover { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.6); color: var(--danger-soft-text-hover); }
 
   .btn-ghost {
     background: transparent;
     color: var(--text-secondary);
   }
-  .btn-ghost:hover { background: rgba(255, 255, 255, 0.06); color: var(--text-primary); }
+  .btn-ghost:hover { background: var(--tint-2); color: var(--text-primary); }
 
   .btn-icon {
     width: 36px;
@@ -255,7 +268,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     flex-shrink: 0;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-default);
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--tint-1);
     color: var(--text-secondary);
     display: inline-flex;
     align-items: center;
@@ -300,7 +313,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease;
   }
-  .segmented > button:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.04); }
+  .segmented > button:hover { color: var(--text-primary); background: var(--tint-1); }
   .segmented > button[aria-pressed="true"],
   .segmented > button[aria-selected="true"] {
     background: var(--bg-surface-hover);
@@ -320,7 +333,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     font-size: 0.6875rem;
     font-weight: 700;
     line-height: 1;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--tint-3);
     color: var(--text-primary);
   }
   .count-chip.is-alert { background: var(--accent); color: #04140e; }
@@ -352,7 +365,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   /* ---------- Audio meters ---------- */
   .vu-meter-bar {
     height: 5px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--tint-3);
     border-radius: 3px;
     overflow: hidden;
     position: relative;
@@ -389,7 +402,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     justify-content: center;
     z-index: 999;
     padding: 16px;
-    animation: fadeIn 0.15s ease;
+    /* no fade-in: animating a full-screen layer flickered on weak GPUs */
   }
 
   /* ---------- Cabin grid ---------- */
@@ -434,3 +447,127 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* =====================================================================
+ * Light theme  (<html data-theme="light">)
+ * Design tokens switch to a light palette, and Tailwind's neutral/accent
+ * colour variables are remapped so classes like text-white / text-slate-300 /
+ * bg-white/5 / border-white/10 read correctly on light surfaces.
+ * Video / screen areas (black backgrounds) keep the dark palette inside them.
+ * ===================================================================== */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-primary: #f3f5f7;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-hover: #eef1f4;
+  --bg-input: #f8fafc;
+
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-default: rgba(15, 23, 42, 0.13);
+  --border-strong: rgba(15, 23, 42, 0.22);
+
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-text: #047857;
+  --danger-soft: rgba(239, 68, 68, 0.1);
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --info-soft: rgba(14, 165, 233, 0.12);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-arabic: #0f172a;
+
+  --tint-1: rgba(15, 23, 42, 0.03);
+  --tint-2: rgba(15, 23, 42, 0.05);
+  --tint-3: rgba(15, 23, 42, 0.08);
+  --tint-4: rgba(15, 23, 42, 0.14);
+  --scroll-thumb: rgba(15, 23, 42, 0.18);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.3);
+  --page-glow: rgba(16, 185, 129, 0.08);
+  --status-call-text: #b45309;
+  --status-disabled-text: #b91c1c;
+  --danger-soft-text: #b91c1c;
+  --danger-soft-text-hover: #991b1b;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 18px 40px -14px rgba(15, 23, 42, 0.22);
+
+  /* Tailwind remaps: "white" means ink, light slates become dark slates. */
+  --color-white: #0f172a;
+  --color-slate-100: oklch(20.8% 0.042 265.755);
+  --color-slate-200: oklch(27.9% 0.041 260.031);
+  --color-slate-300: oklch(37.2% 0.044 257.287);
+  --color-slate-400: oklch(44.6% 0.043 257.281);
+  --color-slate-500: oklch(51% 0.046 257.417);
+  --color-slate-600: oklch(70.4% 0.04 256.788);
+  --color-slate-700: oklch(86.9% 0.022 252.894);
+  /* Pale accent shades used for text become deeper shades. */
+  --color-emerald-100: oklch(37.8% 0.077 168.94);
+  --color-emerald-200: oklch(43.2% 0.095 166.913);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-400: oklch(59.6% 0.145 163.225);
+  --color-sky-100: oklch(39.1% 0.09 240.876);
+  --color-sky-200: oklch(44.3% 0.11 240.79);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-400: oklch(58.8% 0.158 241.966);
+  --color-amber-100: oklch(41.4% 0.112 45.904);
+  --color-amber-200: oklch(47.3% 0.137 46.201);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-red-100: oklch(39.6% 0.141 25.723);
+  --color-red-200: oklch(44.4% 0.177 26.899);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-400: oklch(57.7% 0.245 27.325);
+  --color-orange-100: oklch(40.8% 0.123 38.172);
+  --color-orange-200: oklch(47% 0.157 37.304);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-orange-400: oklch(64.6% 0.222 41.116);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-yellow-300: oklch(55.4% 0.135 66.442);
+  --color-green-300: oklch(52.7% 0.154 150.069);
+  --color-blue-300: oklch(48.8% 0.243 264.376);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+}
+
+/* Subtle dark tints used as panels become light tints. */
+:root[data-theme="light"] :is(.bg-black\/30, .bg-black\/40) { background-color: var(--tint-2); }
+
+/* Keep video / live-screen areas dark, with light text inside them. */
+:root[data-theme="light"] :is(.bg-black, .bg-black\/60, .bg-black\/70, .bg-black\/80, .bg-black\/90,
+  .bg-slate-800, .bg-slate-900, .bg-slate-950, .theme-keep-dark) {
+  --color-white: #fff;
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-emerald-200: oklch(90.5% 0.093 164.15);
+  --color-emerald-300: oklch(84.5% 0.143 164.978);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-sky-300: oklch(82.8% 0.111 230.318);
+  --color-sky-400: oklch(74.6% 0.16 232.661);
+  --color-amber-300: oklch(87.9% 0.169 91.605);
+  --color-red-300: oklch(80.8% 0.114 19.571);
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --text-primary: #ecf0f3;
+  --text-secondary: #a1abb5;
+  --text-muted: #6b7682;
+  --tint-1: rgba(255, 255, 255, 0.03);
+  --tint-2: rgba(255, 255, 255, 0.06);
+  --tint-3: rgba(255, 255, 255, 0.1);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --bg-surface-hover: #1f252b;
+}
+
+/* Text on solid coloured buttons/banners stays white. */
+:root[data-theme="light"] :is(.bg-orange-500, .bg-red-500, .bg-emerald-600, .bg-emerald-500).text-white,
+:root[data-theme="light"] .\!text-white { color: #fff !important; }
+
+/* Smooth switch between themes (colours only). */
+:root.theme-switching, :root.theme-switching * { transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important; }
+

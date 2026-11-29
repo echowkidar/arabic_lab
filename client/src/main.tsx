@@ -9,6 +9,9 @@ import '@fontsource/amiri/arabic-400.css';
 import '@fontsource/amiri/arabic-700.css';
 import './index.css'
 import App from './App.tsx'
+import { applyTheme, getTheme } from './services/theme'
+
+applyTheme(getTheme())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

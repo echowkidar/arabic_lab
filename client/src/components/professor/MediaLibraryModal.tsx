@@ -305,7 +305,7 @@ const DocFrame: React.FC<{ id: string; language: Language }> = ({ id, language }
   useEffect(() => { let a = true; getPlaybackUrl('media', id).then((u) => a && setUrl(u)).catch((e) => a && setErr(e.message)); return () => { a = false; }; }, [id]);
   if (err) return <div className="text-sm text-red-300" role="alert">{err}</div>;
   if (!url) return <div className="flex p-2"><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div>;
-  return <iframe src={url} title={t(language, 'media.preview')} className="w-full h-[60vh] rounded bg-white" />;
+  return <iframe src={url} title={t(language, 'media.preview')} className="w-full h-[60vh] rounded bg-[#fff]" />;
 };
 
 // ---------------- Record tab ----------------

@@ -72,7 +72,7 @@ export const SharedDocuments: React.FC<SharedDocumentsProps> = ({ language, item
             <button onClick={() => download(viewer.id)} className="btn-primary btn-sm"><Download className="w-3.5 h-3.5" aria-hidden />{t(language, 'download')}</button>
             <button onClick={() => setViewer(null)} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" /></button>
           </div>
-          <div className="flex-1 rounded-lg overflow-hidden bg-white">
+          <div className="flex-1 rounded-lg overflow-hidden bg-[#fff]">
             {viewer.url
               ? <iframe src={viewer.url} title={viewer.title} className="w-full h-full" />
               : <div className="h-full flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>}

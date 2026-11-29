@@ -556,7 +556,7 @@ export function App() {
             </div>
           </div>
 
-          {filteredCabins.length === 0 && (
+          {cabins.length > 0 && filteredCabins.length === 0 && (
             <div className="glass-panel py-12 text-center">
               <p className="text-sm font-medium text-slate-200">{t(language, 'core.noCabinsMatch')}</p>
               <button onClick={() => { setFilterType('ALL'); setSearchQuery(''); }} className="btn-ghost btn-sm mt-3">{t(language, 'core.showAllCabins')}</button>

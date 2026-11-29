@@ -66,6 +66,7 @@ export function usePopupWindow(open: boolean, opts: { width: number; height: num
     doc.title = title;
     doc.documentElement.lang = lang;
     doc.documentElement.dir = dir;
+    doc.documentElement.dataset.theme = document.documentElement.dataset.theme || 'dark';
     doc.head.innerHTML = '';
     document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
       const clone = node.cloneNode(true) as HTMLElement;
@@ -75,7 +76,7 @@ export function usePopupWindow(open: boolean, opts: { width: number; height: num
     doc.body.innerHTML = '';
     doc.body.style.margin = '0';
     doc.body.style.overflow = 'hidden';
-    doc.body.style.background = '#12161a';
+    doc.body.style.background = 'var(--bg-surface-elevated)';
     const root = doc.createElement('div');
     root.style.height = '100vh';
     doc.body.appendChild(root);

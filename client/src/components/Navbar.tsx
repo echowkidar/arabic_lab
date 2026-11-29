@@ -4,6 +4,7 @@ import { RadioTower, Clapperboard, Users, LogOut, Languages, Monitor, Library, I
 import { helpUi, pick } from '../help/content';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
+import { ThemeToggle } from './common/ThemeToggle';
 import { t, tf } from '../i18n';
 
 interface NavbarProps {
@@ -100,6 +101,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <CircleHelp className="w-4 h-4" aria-hidden /><span className="hidden xl:inline">{pick(helpUi.open, language)}</span>
           </button>
         )}
+
+        <ThemeToggle language={language} />
 
         <label className="relative flex items-center" title={t(language, 'core.language')}>
           <Languages className="w-4 h-4 text-slate-400 absolute start-2.5 pointer-events-none" aria-hidden />

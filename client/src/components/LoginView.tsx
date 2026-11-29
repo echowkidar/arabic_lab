@@ -4,6 +4,7 @@ import { login, SERVER_URL } from '../services/api';
 import { KeyRound, User as UserIcon, ArrowRight, Sparkles, Languages, Download, MonitorDown } from 'lucide-react';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
+import { ThemeToggle } from './common/ThemeToggle';
 import { t, tf } from '../i18n';
 
 interface LoginViewProps {
@@ -74,6 +75,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
           <span className="text-xs text-slate-500" title={`${t(language, 'core.appName')} v${appVersion} (${t(language, isElectron ? 'core.desktopApp' : 'core.web')})`}>
             v{appVersion} · {t(language, isElectron ? 'core.desktopApp' : 'core.web')}
           </span>
+          <div className="flex items-center gap-1">
+          <ThemeToggle language={language} />
           <label className="relative flex items-center">
             <Languages className="w-4 h-4 text-slate-400 absolute start-2.5 pointer-events-none" aria-hidden />
             <select value={language} onChange={(e) => onSelectLanguage(e.target.value as Language)} aria-label={t(language, 'core.language')}
@@ -83,6 +86,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
               <option value="ur">اردو</option>
             </select>
           </label>
+          </div>
         </div>
 
         <div className="glass-panel-elevated p-7">
