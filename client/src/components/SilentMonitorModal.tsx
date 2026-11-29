@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { withDuration } from '../services/mediaDuration';
 import { Cabin, User, Language } from '../types';
-import { X, Camera, CameraOff, Headphones, HeadphoneOff, CircleDot, Square, CircleCheck, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2, FileUp } from 'lucide-react';
+import { X, Camera, CameraOff, Headphones, HeadphoneOff, CircleDot, Square, CircleCheck, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2, FileUp, Monitor } from 'lucide-react';
 import { t, tf } from '../i18n';
-import { renderOfflineWorkstation } from '../services/screenSimulators';
 import { uploadRecording, logAudit } from '../services/api';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, RtcMeta } from '../services/rtcEngine';
@@ -23,7 +22,6 @@ interface SilentMonitorModalProps {
 export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
   cabin, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, onRecordingSaved, currentUser, language,
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mainVideoRef = useRef<HTMLVideoElement | null>(null);
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
   const screenStreamInRef = useRef<MediaStream | null>(null);
@@ -123,21 +121,6 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
 
   // Audio listen toggle
   useEffect(() => { if (mainVideoRef.current) mainVideoRef.current.muted = !isAudioListening; }, [isAudioListening]);
-
-  // Offline canvas fallback
-  useEffect(() => {
-    if (hasLiveVideo || liveScreenData) return;
-    const canvas = canvasRef.current; if (!canvas) return;
-    const ctx = canvas.getContext('2d'); if (!ctx) return;
-    let active = true; let animId = 0;
-    const render = () => {
-      if (!active) return;
-      renderOfflineWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, cabin.student?.name || tf(language, 'staff.monStudentN', { n: cabin.cabinNumber }), language);
-      animId = requestAnimationFrame(render);
-    };
-    render();
-    return () => { active = false; cancelAnimationFrame(animId); };
-  }, [hasLiveVideo, liveScreenData, cabin.cabinNumber, cabin.student?.name, language]);
 
   // Fullscreen
   const toggleFullscreen = () => {
@@ -240,29 +223,33 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
           </div>
         </div>
 
-        <div className="relative flex-1 bg-black overflow-hidden flex items-center justify-center min-h-[500px]">
+        <div className={`relative flex-1 overflow-hidden flex items-center justify-center min-h-[500px] ${hasLiveVideo || (liveScreenData && isCabinOnline) ? 'media-stage' : 'media-empty'}`}>
           {/* Live WebRTC video */}
           <video ref={mainVideoRef} autoPlay playsInline className={`w-full h-full object-contain ${hasLiveVideo ? 'block' : 'hidden'} ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
           {/* Fallback: last thumbnail or offline canvas */}
           {!hasLiveVideo && (liveScreenData && isCabinOnline ? (
             <img src={liveScreenData} alt={tf(language, 'staff.cabinN', { n: pad })} className={`w-full h-full object-contain ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
           ) : (
-            <canvas ref={canvasRef} width={1920} height={1080} className={`w-full h-full object-contain ${isFullscreen ? 'max-h-screen' : 'max-h-[75vh]'}`} />
+            <div className="text-center px-8 py-16 max-w-md">
+              <span className={`media-empty-icon mb-4 ${isCabinOnline ? '' : 'is-muted'}`}><Monitor className="w-6 h-6" aria-hidden="true" /></span>
+              <h3 className="media-empty-title text-base">{t(language, isCabinOnline ? 'staff.monConnectingTitle' : 'staff.monNotSignedTitle')}</h3>
+              <p className="media-empty-sub text-sm mt-1.5">{t(language, isCabinOnline ? 'staff.monConnectingSub' : 'staff.monNotSignedSub')}</p>
+            </div>
           ))}
 
           {/* Webcam PiP */}
           {/* Always mounted (hidden when toggled off) so the stream stays attached */}
-          <div className={`absolute top-6 left-6 w-36 h-36 rounded-full overflow-hidden border-2 border-white/20 shadow-lg bg-slate-900 z-10 ${isWebcamActive ? 'block' : 'hidden'}`}>
+          <div className={`absolute top-6 left-6 w-36 h-36 rounded-full overflow-hidden ring-2 ring-white/20 shadow-lg media-empty z-10 ${isWebcamActive ? 'block' : 'hidden'}`}>
             <video ref={pipVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${hasWebcam ? 'block' : 'hidden'}`} />
             {!hasWebcam && (
               <div className="w-full h-full flex flex-col items-center justify-center text-center p-2">
-                <Camera className="w-6 h-6 text-slate-500 mb-1" aria-hidden="true" />
-                <div className="text-[11px] text-slate-400">{t(language, 'staff.monNoCam')}</div>
+                <span className="media-empty-icon is-sm is-muted mb-1"><Camera className="w-4 h-4" aria-hidden="true" /></span>
+                <div className="media-empty-sub text-[11px]">{t(language, 'staff.monNoCam')}</div>
               </div>
             )}
           </div>
 
-          <div className="absolute bottom-4 left-6 right-6 flex flex-wrap items-center justify-between gap-2 bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl border border-white/10 text-xs text-slate-300 pointer-events-none">
+          <div className={`absolute bottom-4 start-6 end-6 flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl text-xs pointer-events-none ${hasLiveVideo || (liveScreenData && isCabinOnline) ? 'bg-black/60 border border-white/10 text-slate-300' : 'glass-panel text-slate-400 shadow-sm'}`}>
             <span className="flex items-center gap-1.5 text-slate-200 font-medium"><span className={`w-2 h-2 rounded-full ${hasLiveVideo ? 'bg-emerald-400' : 'bg-amber-400'}`} />{hasLiveVideo ? t(language, 'staff.monLiveBar') : t(language, 'staff.monConnecting')}</span>
             <span className="text-slate-400">{t(language, 'staff.monSound')}: {isAudioListening ? t(language, 'staff.monOn') : t(language, 'staff.monMuted')} • {t(language, 'staff.monCamera')}: {isWebcamActive ? (hasWebcam ? t(language, 'staff.monCamLive') : t(language, 'staff.monCamWaiting')) : t(language, 'staff.monCamHidden')}</span>
           </div>

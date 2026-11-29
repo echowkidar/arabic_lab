@@ -114,21 +114,21 @@ export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
             <button onClick={onClose} className="btn-icon" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" aria-hidden="true" /></button>
           </div>
         </div>
-        <div className="relative flex-1 bg-black overflow-hidden flex items-center justify-center min-h-[480px]">
+        <div className={`relative flex-1 overflow-hidden flex items-center justify-center min-h-[480px] ${hasVideo ? 'media-stage' : 'media-empty'}`}>
           <video ref={mainVideoRef} autoPlay playsInline className={`w-full h-full object-contain ${hasVideo ? 'block' : 'hidden'}`} />
           {!hasVideo && (
-            <div className="flex flex-col items-center justify-center text-center p-8 text-slate-400">
-              <div className="w-14 h-14 rounded-full bg-white/5 flex items-center justify-center mb-4"><Headphones className="w-6 h-6 text-slate-400" aria-hidden="true" /></div>
-              <h4 className="text-base font-semibold text-white font-arabic">
+            <div className="flex flex-col items-center justify-center text-center p-8">
+              <span className="media-empty-icon mb-4"><Headphones className="w-6 h-6" aria-hidden="true" /></span>
+              <h4 className="media-empty-title text-base">
                 {hasAudio
                   ? t(language, 'staff.bvListening')
                   : t(language, 'staff.bvConnecting')}
               </h4>
-              <p className="text-sm text-slate-500 mt-1">{t(language, 'staff.bvWait')}</p>
+              <p className="media-empty-sub text-sm mt-1">{t(language, 'staff.bvWait')}</p>
             </div>
           )}
           {/* Always mounted so the stream can attach before it's shown */}
-          <div className={`absolute bottom-4 right-4 w-48 h-36 rounded-xl overflow-hidden border border-white/20 shadow-lg bg-slate-900 z-10 ${hasWebcam ? 'block' : 'hidden'}`}>
+          <div className={`absolute bottom-4 right-4 w-48 h-36 rounded-xl overflow-hidden ring-1 ring-white/20 shadow-lg media-empty z-10 ${hasWebcam ? 'block' : 'hidden'}`}>
             <video ref={pipVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             <div className="absolute bottom-1 left-2 right-2 bg-black/70 px-1.5 py-0.5 rounded text-[11px] text-slate-200 font-medium text-center">{t(language, 'staff.bvProfCam')}</div>
           </div>

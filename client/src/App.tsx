@@ -563,7 +563,18 @@ export function App() {
             </div>
           )}
 
-          <section className="cabin-grid">
+          <section className="cabin-grid" aria-busy={cabins.length === 0}>
+            {/* Loading: skeleton cards instead of an empty page */}
+            {cabins.length === 0 && Array.from({ length: 10 }).map((_, i) => (
+              <div key={`sk-${i}`} className="glass-card p-3 space-y-3 animate-pulse" aria-hidden>
+                <div className="flex items-center justify-between">
+                  <div className="space-y-1.5"><div className="h-2.5 w-12 rounded bg-white/10" /><div className="h-3.5 w-24 rounded bg-white/10" /></div>
+                  <div className="h-4 w-14 rounded-full bg-white/10" />
+                </div>
+                <div className="aspect-video rounded-lg media-empty" />
+                <div className="grid grid-cols-2 gap-1.5"><div className="h-7 rounded-md bg-white/[0.06]" /><div className="h-7 rounded-md bg-white/[0.06]" /><div className="h-7 rounded-md bg-white/[0.06]" /><div className="h-7 rounded-md bg-white/[0.06]" /></div>
+              </div>
+            ))}
             {filteredCabins.map((cabin) => (
               <CabinCard key={cabin.cabinNumber} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
             ))}

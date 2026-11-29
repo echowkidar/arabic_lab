@@ -1,8 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { Cabin, Language } from '../types';
 import { Eye, Video, Phone, Mic, Hand, Monitor, Camera, FileUp } from 'lucide-react';
 import { t, tf } from '../i18n';
-import { renderMockWorkstation, renderOfflineWorkstation } from '../services/screenSimulators';
 
 interface CabinCardProps {
   cabin: Cabin;
@@ -13,45 +12,8 @@ interface CabinCardProps {
 }
 
 export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, language }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const animFrameRef = useRef<number | null>(null);
-
   const isSpeaking = cabin.online && cabin.audioLevel > 20;
-
   const hasLiveScreen = Boolean(cabin.online && cabin.screenData);
-
-  // Preview canvas. Offline: drawn once. Online without a real screen image: a light
-  // animation capped at ~12 fps (25 cards at 60 fps made open dialogs flicker on lab PCs).
-  useEffect(() => {
-    if (hasLiveScreen) return; // real screen shown with <img>
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const name = cabin.student?.name || tf(language, 'core.studentN', { n: cabin.cabinNumber });
-
-    if (!cabin.online) {
-      renderOfflineWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, name, language);
-      return;
-    }
-
-    const startTime = Date.now();
-    let active = true;
-    let last = 0;
-    const render = (now: number) => {
-      if (!active) return;
-      if (now - last >= 80 && document.visibilityState === 'visible') {
-        last = now;
-        renderMockWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, name, (Date.now() - startTime) / 1000, isSpeaking, language);
-      }
-      animFrameRef.current = requestAnimationFrame(render);
-    };
-    animFrameRef.current = requestAnimationFrame(render);
-    return () => {
-      active = false;
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    };
-  }, [cabin.cabinNumber, cabin.student?.name, isSpeaking, cabin.online, hasLiveScreen, language]);
 
   const cabinPad = String(cabin.cabinNumber).padStart(2, '0');
 
@@ -97,14 +59,25 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
       {/* Screen preview */}
       <button
         type="button"
-        className="relative mx-3 rounded-lg overflow-hidden ring-1 ring-white/5 bg-black/60 aspect-video group cursor-pointer text-left"
+        className={`relative mx-3 rounded-lg overflow-hidden ring-1 ring-white/10 aspect-video group cursor-pointer text-left ${hasLiveScreen ? 'media-stage' : 'media-empty'}`}
         onClick={() => onMonitor(cabin)}
         title={t(language, 'core.openLiveViewTip')}
       >
         {cabin.online && cabin.screenData ? (
           <img src={cabin.screenData} alt={tf(language, 'core.cabinScreenAlt', { n: cabinPad })} className="w-full h-full object-cover" />
         ) : (
-          <canvas ref={canvasRef} width={280} height={158} className="w-full h-full object-cover" />
+          // Nothing to show yet: a calm placeholder instead of a black box.
+          <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-3 text-center">
+            <span className={`media-empty-icon is-sm ${cabin.online ? '' : 'is-muted'}`}>
+              <Monitor className="w-[18px] h-[18px]" aria-hidden />
+            </span>
+            <span className="media-empty-title text-[12px] leading-tight">
+              {cabin.online ? t(language, 'core.screenStarting') : t(language, 'core.notSignedIn')}
+            </span>
+            <span className="media-empty-sub text-[11px] leading-tight">
+              {cabin.online ? t(language, 'core.screenStartingSub') : tf(language, 'core.waitingForStudent', { n: cabinPad })}
+            </span>
+          </div>
         )}
 
         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">

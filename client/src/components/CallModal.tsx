@@ -446,18 +446,24 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             </button>
           )}
           {(hasRemoteScreen ? !screenIsMain && !showRemoteVideo : !showRemoteVideo) && (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 p-12 text-center">
-              <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-4">
-                {call.callType === 'AUDIO' ? <Phone className="w-8 h-8 text-slate-400" aria-hidden /> : <VideoOff className="w-8 h-8 text-slate-400" aria-hidden />}
-              </div>
-              <h3 className="text-lg font-semibold text-white">{call.peerName}</h3>
-              <p className="text-sm text-slate-400 mt-1">
+            <div className="absolute inset-0 flex flex-col items-center justify-center media-empty p-12 text-center">
+              <span className="media-empty-icon mb-4 !w-20 !h-20 !rounded-full">
+                {call.callType === 'AUDIO' ? <Phone className="w-8 h-8" aria-hidden /> : <VideoOff className="w-8 h-8" aria-hidden />}
+              </span>
+              <h3 className="media-empty-title text-lg">{call.peerName}</h3>
+              <p className="media-empty-sub text-sm mt-1">
                 {call.callType === 'AUDIO' ? t(language, 'core.voiceCall') : t(language, hasRemoteVideo ? 'core.cameraOff' : 'core.waitingForVideo')}
               </p>
             </div>
           )}
-          <div className="absolute bottom-4 right-4 w-44 h-32 rounded-xl bg-slate-900 border border-white/20 overflow-hidden shadow-lg z-10">
-            <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+          <div className="absolute bottom-4 end-4 w-44 h-32 rounded-xl media-empty ring-1 ring-white/20 overflow-hidden shadow-lg z-10">
+            {(isVideoOff || call.callType === 'AUDIO') && !isScreenSharing && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+                <span className="media-empty-icon is-sm is-muted"><VideoOff className="w-4 h-4" aria-hidden /></span>
+                <span className="media-empty-sub text-[11px]">{t(language, 'core.stageNoCamera')}</span>
+              </div>
+            )}
+            <video ref={localVideoRef} autoPlay playsInline muted className={`relative w-full h-full object-cover ${(isVideoOff || call.callType === 'AUDIO') && !isScreenSharing ? 'opacity-0' : ''}`} />
             <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between pointer-events-none">
               <span className="text-[11px] font-medium text-white bg-black/70 px-1.5 py-0.5 rounded truncate max-w-[90px]">{currentUser.name}</span>
               <span className={`text-[11px] px-1.5 rounded font-medium ${isMuted ? 'bg-red-500 text-white' : 'bg-black/70 text-slate-200'}`}>

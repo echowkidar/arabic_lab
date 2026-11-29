@@ -126,4 +126,9 @@ export const core = {
   'core.themeDark': { en: 'Switch to dark theme', ar: 'التبديل إلى المظهر الداكن', ur: 'ڈارک تھیم پر جائیں' },
   'core.themeLightShort': { en: 'Light', ar: 'فاتح', ur: 'لائٹ' },
   'core.themeDarkShort': { en: 'Dark', ar: 'داكن', ur: 'ڈارک' },
+  'core.screenStarting': { en: 'Online', ar: 'متصل', ur: 'آن لائن' },
+  'core.screenStartingSub': { en: 'Screen preview will appear here', ar: 'ستظهر معاينة الشاشة هنا', ur: 'اسکرین کا منظر یہاں نظر آئے گا' },
+  'core.stageVoiceCall': { en: 'Voice call in progress', ar: 'مكالمة صوتية جارية', ur: 'وائس کال جاری ہے' },
+  'core.stageNoCamera': { en: 'Camera is off', ar: 'الكاميرا متوقفة', ur: 'کیمرہ بند ہے' },
+  'core.stageYourCamera': { en: 'Your camera', ar: 'كاميرتك', ur: 'آپ کا کیمرہ' },
 } as const;

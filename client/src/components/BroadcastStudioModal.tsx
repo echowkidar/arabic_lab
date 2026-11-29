@@ -272,18 +272,35 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
           </div>
         )}
 
-        <div className="relative flex-1 bg-black overflow-hidden flex items-center justify-center min-h-[440px]">
+        <div className={`relative flex-1 overflow-hidden flex items-center justify-center min-h-[440px] ${isScreenSharing ? 'media-stage' : 'media-empty'}`}>
           {isScreenSharing ? (
             <video ref={screenVideoRef} autoPlay playsInline muted className="w-full h-full max-h-[62vh] object-contain" />
           ) : (
-            <div className="text-center p-10 text-slate-400">
-              <ScreenShare className="w-12 h-12 mx-auto mb-3 text-slate-600" aria-hidden="true" />
-              <p className="text-sm">{t(language, 'staff.bsHint')}</p>
+            <div className="text-center p-10 max-w-md">
+              <span className="media-empty-icon mb-4"><ScreenShare className="w-6 h-6" aria-hidden="true" /></span>
+              <h3 className="media-empty-title text-base">{t(language, isBroadcasting ? 'staff.bsLiveTitle' : 'staff.bsReadyTitle')}</h3>
+              <p className="media-empty-sub text-sm mt-1.5">{t(language, 'staff.bsHint')}</p>
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
+                {[
+                  { on: isScreenSharing, label: t(language, 'staff.bsSrcScreen') },
+                  { on: shareWebcam, label: t(language, 'staff.bsSrcCamera') },
+                  { on: shareMic, label: t(language, 'staff.bsSrcMic') },
+                ].map((src) => (
+                  <span key={src.label} className={`status-badge ${src.on ? 'status-online' : 'status-offline'}`}>
+                    <span className="pulse-dot" />{src.label}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
           {shareWebcam && (
-            <div className="absolute bottom-4 right-4 w-36 h-36 rounded-full overflow-hidden border-2 border-white/20 shadow-lg z-10">
-              <video ref={webcamVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+            <div className="absolute bottom-4 end-4 w-36 h-36 rounded-full overflow-hidden ring-2 ring-white/20 shadow-lg z-10 media-empty">
+              {/* shown until the camera picture arrives */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
+                <span className="media-empty-icon is-sm is-muted"><Video className="w-4 h-4" aria-hidden="true" /></span>
+                <span className="media-empty-sub text-[11px]">{t(language, 'staff.bsCamPreview')}</span>
+              </div>
+              <video ref={webcamVideoRef} autoPlay playsInline muted className="relative w-full h-full object-cover" />
             </div>
           )}
         </div>
