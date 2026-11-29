@@ -53,9 +53,9 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
     const q = query.trim().toLowerCase();
     if (!q) return items;
     return items.filter((r) =>
-      r.learner?.name.toLowerCase().includes(q)
-      || r.learner?.rollNo.toLowerCase().includes(q)
-      || r.title.toLowerCase().includes(q)
+      (r.learner?.name || '').toLowerCase().includes(q)
+      || (r.learner?.rollNo || '').toLowerCase().includes(q)
+      || (r.title || '').toLowerCase().includes(q)
       || (r.cabinNumber != null && [`cabin ${r.cabinNumber}`, `c-${String(r.cabinNumber).padStart(2, '0')}`, String(r.cabinNumber), String(r.cabinNumber).padStart(2, '0')].includes(q)));
   }, [items, query]);
 

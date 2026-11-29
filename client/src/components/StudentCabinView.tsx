@@ -87,14 +87,16 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     (async () => {
       try {
         const mic = await getMicStream().catch(() => null);
-        if (mic && !cancelled) {
+        if (cancelled) { stopStream(mic); return; }
+        if (mic) {
           micStreamRef.current = mic;
           const analyzer = new AudioAnalyzer();
           analyzer.start(mic, handleLevel);
           analyzerRef.current = analyzer;
         }
         const cam = await getWebcamStream().catch(() => null);
-        if (cam && !cancelled) {
+        if (cancelled) { stopStream(cam); return; }
+        if (cam) {
           webcamStreamRef.current = cam;
           if (webcamVideoRef.current) webcamVideoRef.current.srcObject = cam;
           socket.emit('webcam-active', { active: true });
@@ -152,6 +154,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     };
 
     const stopped = new Set<string>();
+    const MAX_STOPPED = 50;
 
     const onMonitorStart = async (data: { professorSocketId: string; sessionId: string }) => {
       const { professorSocketId, sessionId } = data;
@@ -196,7 +199,10 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     };
 
     const onMonitorStop = (data: { sessionId: string }) => {
-      if (!watchersRef.current.has(data.sessionId)) stopped.add(data.sessionId);
+      if (!watchersRef.current.has(data.sessionId)) {
+        if (stopped.size >= MAX_STOPPED) stopped.clear();
+        stopped.add(data.sessionId);
+      }
       closePeer(data.sessionId);
       watchersRef.current.delete(data.sessionId);
       if (watchersRef.current.size === 0) {
@@ -213,7 +219,14 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
 
     socket.on('monitor:start', onMonitorStart);
     socket.on('monitor:stop', onMonitorStop);
-    return () => { socket.off('monitor:start', onMonitorStart); socket.off('monitor:stop', onMonitorStop); };
+    return () => {
+      socket.off('monitor:start', onMonitorStart); socket.off('monitor:stop', onMonitorStop);
+      watchersRef.current.forEach((id) => closePeer(id));
+      watchersRef.current.clear();
+      mixedRef.current?.stop();
+      mixedRef.current = null;
+      stopped.clear();
+    };
   }, []);
 
   // 4) Broadcast events + grade notifications

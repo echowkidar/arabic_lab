@@ -57,19 +57,28 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
 
   // Acquire mic + webcam on mount
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
         const mic = await getMicStream().catch(() => null);
-        if (mic) { micStreamRef.current = mic; setOutTrack('audio', mic.getAudioTracks()[0]); }
+        if (cancelled) { stopStream(mic); return; }
+        if (mic) {
+          micStreamRef.current = mic;
+          const at = mic.getAudioTracks()[0];
+          if (at) setOutTrack('audio', at);
+        }
         const cam = await getWebcamStream().catch(() => null);
+        if (cancelled) { stopStream(cam); return; }
         if (cam) {
           webcamStreamRef.current = cam;
-          camOutRef.current.addTrack(cam.getVideoTracks()[0]);
+          const vt = cam.getVideoTracks()[0];
+          if (vt) camOutRef.current.addTrack(vt);
           if (webcamVideoRef.current) webcamVideoRef.current.srcObject = cam;
         }
       } catch (e: any) { setError(e?.message || t(language, 'staff.bsErrDevice')); }
     })();
     return () => {
+      cancelled = true;
       // Closing the studio while on air must also end the students' viewers.
       if (isBroadcastingRef.current) socket.emit('broadcast:stop');
       closePeersByPurpose('broadcast');

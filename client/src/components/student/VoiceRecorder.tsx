@@ -36,6 +36,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const recRef = useRef<ActiveRecording | null>(null);
   const analyzerRef = useRef<AudioAnalyzer | null>(null);
   const timerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   const releaseMic = () => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -46,6 +47,11 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     streamRef.current = null;
     setLevel(0);
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => () => {
     recRef.current?.cancel();
@@ -67,6 +73,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     setSavedRec(null);
     try {
       const stream = await getMicStream();
+      if (!mountedRef.current) { stopStream(stream); return; }
       streamRef.current = stream;
       const analyzer = new AudioAnalyzer();
       analyzer.start(stream, setLevel);

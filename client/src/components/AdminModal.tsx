@@ -45,7 +45,7 @@ const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
   };
 
   const q = query.trim().toLowerCase();
-  const visible = rows.filter((r) => !q || r.name.toLowerCase().includes(q) || r.rollNo.toLowerCase().includes(q));
+  const visible = rows.filter((r) => !q || (r.name || '').toLowerCase().includes(q) || (r.rollNo || '').toLowerCase().includes(q));
 
   return (
     <div className="space-y-3">

@@ -322,6 +322,7 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
   const rec = useRef<ActiveRecording | null>(null);
   const analyzer = useRef<AudioAnalyzer | null>(null);
   const timer = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   const release = () => {
     if (timer.current) clearInterval(timer.current);
@@ -331,17 +332,22 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
     streams.current.forEach(stopStream); streams.current = [];
     setLevel(0);
   };
-  useEffect(() => () => { rec.current?.cancel(); release(); }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; rec.current?.cancel(); release(); };
+  }, []);
 
   const start = async () => {
     setError(null);
     try {
       const mic = await getMicStream();
+      if (!mountedRef.current) { stopStream(mic); return; }
       streams.current.push(mic);
       const tracks = [...mic.getAudioTracks()];
       if (withDesktop) {
         try {
           const scr = await getScreenStream(true);
+          if (!mountedRef.current) { stopStream(scr); stopStream(mic); return; }
           streams.current.push(scr);
           scr.getVideoTracks().forEach((v) => v.stop());
           tracks.push(...scr.getAudioTracks());
@@ -540,7 +546,7 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
 // ---------------- Shared-now tab ----------------
 type LedAction = 'play' | 'pause' | 'seek' | 'stop';
 interface LedState { mediaId: string; action: 'play' | 'pause'; time: number; at: number }
-const ledTargets = (s: MediaShare): 'ALL' | number[] => (s.targetType === 'ALL' ? 'ALL' : s.cabins);
+const ledTargets = (s: MediaShare): 'ALL' | number[] => (s.targetType === 'ALL' ? 'ALL' : (s.cabins || []));
 const emitLed = (s: MediaShare, action: LedAction, time: number) =>
   socket.emit('media:control', { targets: ledTargets(s), mediaId: s.mediaId, action, time });
 
@@ -719,7 +725,7 @@ const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
                   <span className="font-mono">{date} {time}</span>
                   <span>{typeLabel(s.media)}</span>
-                  <span className="text-emerald-300">{s.targetType === 'ALL' ? t(language, 'allCabins') : s.cabins.map((n) => `C-${String(n).padStart(2, '0')}`).join(', ')}</span>
+                  <span className="text-emerald-300">{s.targetType === 'ALL' ? t(language, 'allCabins') : (s.cabins || []).map((n) => `C-${String(n).padStart(2, '0')}`).join(', ')}</span>
                   {s.media.kind !== 'DOCUMENT' && <span>{s.mode === 'synced' ? t(language, 'teacherLed') : t(language, 'selfPaced')}</span>}
                   {st && (
                     <span className={`status-badge ${st.action === 'play' ? 'text-emerald-300' : 'text-amber-300'}`}>

@@ -49,6 +49,10 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const teacherLed = current?.mode === 'synced';
   const currentIdRef = useRef<string | null>(null);
   currentIdRef.current = current?.media.id ?? null;
+  const currentShareRef = useRef<string | null>(null);
+  currentShareRef.current = current?.shareId ?? null;
+  const langRef = useRef(language);
+  langRef.current = language;
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const onNewRef = useRef(onNewMaterial);
@@ -64,7 +68,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       loadedOnce.current = true;
       knownIds.current = new Set(list.map((i) => i.media.id));
       // keep the current file selected if it is still shared
-      const keep = list.filter((i) => i.media.kind !== 'DOCUMENT').findIndex((i) => i.media.id === currentIdRef.current);
+      const keep = list.filter((i) => i.media.kind !== 'DOCUMENT').findIndex((i) => i.shareId === currentShareRef.current);
       setAllItems(list);
       setIndex(keep >= 0 ? keep : 0);
     } catch { /* offline - keep the last list */ return; }
@@ -124,12 +128,12 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       setUrl(u);
       return true;
     } catch (e: any) {
-      if (currentIdRef.current === id) { setUrl(null); setUrlError(e?.message || t(language, 'cannotPlayFile')); }
+      if (currentIdRef.current === id) { setUrl(null); setUrlError(e?.message || t(langRef.current, 'cannotPlayFile')); }
       return false;
     } finally {
       if (currentIdRef.current === id) setLoadingUrl(false);
     }
-  }, [language]);
+  }, []);
 
   useEffect(() => {
     resignedRef.current = false;

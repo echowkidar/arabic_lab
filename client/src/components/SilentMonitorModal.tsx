@@ -59,6 +59,11 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
   const isAudioListeningRef = useRef(isAudioListening);
   isAudioListeningRef.current = isAudioListening;
 
+  // Audit once per viewed cabin (reconnects re-subscribe but must not re-log).
+  useEffect(() => {
+    logAudit(cabin.cabinNumber, 'SCREEN_VIEW').catch(() => {});
+  }, [cabin.cabinNumber]);
+
   // Subscribe to the cabin's live A/V over WebRTC
   useEffect(() => {
     setHasLiveVideo(false);
@@ -99,7 +104,6 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
       onMeta: (m) => { meta = m; inbound.forEach(route); },
       onTrack: (stream) => { inbound.set(stream.id, stream); route(stream); },
     });
-    logAudit(cabin.cabinNumber, 'SCREEN_VIEW').catch(() => {});
     socket.emit('monitor:request', { cabinNumber: cabin.cabinNumber, sessionId });
 
     return () => {

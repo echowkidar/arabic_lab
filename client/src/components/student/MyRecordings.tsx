@@ -62,7 +62,7 @@ export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey
   }, [session, load]);
 
   const q = query.trim().toLowerCase();
-  const visible = q ? items.filter((r) => r.title.toLowerCase().includes(q)) : items;
+  const visible = q ? items.filter((r) => (r.title || '').toLowerCase().includes(q)) : items;
 
   const act = async (id: string, fn: () => Promise<unknown>) => {
     setBusyId(id);

@@ -76,7 +76,7 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
     const q = query.trim().toLowerCase();
     if (!q) return items;
     return items.filter((r) =>
-      r.learner?.name.toLowerCase().includes(q) || r.learner?.rollNo.toLowerCase().includes(q) || r.title.toLowerCase().includes(q)
+      (r.learner?.name || '').toLowerCase().includes(q) || (r.learner?.rollNo || '').toLowerCase().includes(q) || (r.title || '').toLowerCase().includes(q)
       || (r.cabinNumber != null && [String(r.cabinNumber), String(r.cabinNumber).padStart(2, '0'), `cabin ${r.cabinNumber}`].includes(q)));
   }, [items, query]);
 

@@ -36,7 +36,7 @@ export const RecordingsModal: React.FC<RecordingsModalProps> = ({ recordings, on
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return recordings;
-    return recordings.filter((r) => r.title.toLowerCase().includes(q) || (r.student?.name || '').toLowerCase().includes(q));
+    return recordings.filter((r) => (r.title || '').toLowerCase().includes(q) || (r.student?.name || '').toLowerCase().includes(q));
   }, [recordings, query]);
 
   // The list is refreshed when the modal opens: select the first recording once it arrives

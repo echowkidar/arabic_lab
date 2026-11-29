@@ -18,6 +18,7 @@ import { LoginView } from './components/LoginView';
 import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Search, Video, Hand } from 'lucide-react';
 
 export function App() {
@@ -159,7 +160,7 @@ export function App() {
         fetchCabins(),
         user && user.role !== 'STUDENT' ? fetchRecordings() : Promise.resolve([] as Recording[]),
       ]);
-      setCabins(c);
+      setCabins(Array.from(new Map(c.map((x) => [x.cabinNumber, x])).values()));
       setRecordings(r);
     } catch (err) {
       console.warn('Data load error:', err);
@@ -253,7 +254,7 @@ export function App() {
   useEffect(() => {
     if (!user) return;
 
-    socket.on('incoming-call', (callData) => {
+    const onIncomingCall = (callData: any) => {
       // Student receiving a PROFESSOR call -> auto-accept (no clicking needed).
       if (user.role === 'STUDENT' && callData.fromRole === 'PROFESSOR') {
         acceptCall(callData);
@@ -267,9 +268,10 @@ export function App() {
       }
       setIncomingCall(callData);
       playChime();
-    });
+    };
+    socket.on('incoming-call', onIncomingCall);
 
-    socket.on('call-response-received', (data: { accepted: boolean; responderSocketId: string; roomId: string; responderName: string; reason?: string }) => {
+    const onCallResponse = (data: { accepted: boolean; responderSocketId: string; roomId: string; responderName: string; reason?: string }) => {
       if (data.accepted) {
         setActiveCall((prev) => (prev && prev.roomId === data.roomId ? { ...prev, peerSocketId: data.responderSocketId, accepted: true } : prev));
       } else {
@@ -282,36 +284,44 @@ export function App() {
         }
         setActiveCall((prev) => (prev && prev.roomId === data.roomId ? null : prev));
       }
-    });
+    };
+    socket.on('call-response-received', onCallResponse);
 
-    socket.on('call-ended-by-peer', (data: { roomId?: string }) => {
+    const onCallEnded = (data: { roomId?: string }) => {
       setActiveCall((prev) => {
         if (!prev) return null;
         if (data?.roomId && prev.roomId !== data.roomId) return prev; // not our call
         return null;
       });
       setIncomingCall((prev: any) => (prev && data?.roomId && prev.roomId !== data.roomId ? prev : null));
-    });
+    };
+    socket.on('call-ended-by-peer', onCallEnded);
 
     // Caller hung up before we answered, or another professor already took it.
-    socket.on('call-dismiss', (data: { roomId: string }) => {
+    const onCallDismiss = (data: { roomId: string }) => {
       setIncomingCall((prev: any) => (prev && prev.roomId === data?.roomId ? null : prev));
-    });
+    };
+    socket.on('call-dismiss', onCallDismiss);
 
-    socket.on('hand-raised', (data) => {
+    const onHandRaised = (data: any) => {
+      if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
       playChime();
       setRaisedHandsAlert((prev) => (prev.some((h) => Number(h.cabinNumber) === n) ? prev : [...prev, { ...data, cabinNumber: n }]));
       setCabins((prev) => prev.map((c) => (Number(c.cabinNumber) === n ? { ...c, handRaised: true } : c)));
-    });
+    };
+    socket.on('hand-raised', onHandRaised);
 
-    socket.on('hand-lowered', (data) => {
+    const onHandLowered = (data: any) => {
+      if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
       setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== n));
       setCabins((prev) => prev.map((c) => (Number(c.cabinNumber) === n ? { ...c, handRaised: false } : c)));
-    });
+    };
+    socket.on('hand-lowered', onHandLowered);
 
-    socket.on('cabin-snapshot', (snapshot: Record<number, any>) => {
+    const onSnapshot = (snapshot: Record<number, any>) => {
+      if (!snapshot || typeof snapshot !== 'object') return;
       setRaisedHandsAlert((prev) => prev.filter((h) => {
         const live = snapshot[h.cabinNumber];
         return !live || (Boolean(live.online) && Boolean(live.handRaised));
@@ -329,9 +339,11 @@ export function App() {
           isScreenShared: Boolean(live.isScreenShared), isWebcamActive: Boolean(live.isWebcamActive),
         };
       }));
-    });
+    };
+    socket.on('cabin-snapshot', onSnapshot);
 
-    socket.on('cabin-updated', (u: any) => {
+    const onCabinUpdated = (u: any) => {
+      if (!u || typeof u.cabinNumber !== 'number') return;
       if (u.online === false || u.handRaised === false) {
         setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== Number(u.cabinNumber)));
       }
@@ -344,7 +356,8 @@ export function App() {
           status: !c.student?.isActive ? 'DISABLED' : isOnline ? (u.inCall ? 'IN_CALL' : 'ONLINE') : 'OFFLINE',
         };
       }));
-    });
+    };
+    socket.on('cabin-updated', onCabinUpdated);
 
     // Audio levels arrive many times a second: buffer them and flush ~4x/s.
     const levelBuf = new Map<number, number>();
@@ -362,10 +375,12 @@ export function App() {
         return { ...c, audioLevel: lvl, online: true, status };
       }));
     };
-    socket.on('cabin-audio-level', (data: { cabinNumber: number; level: number }) => {
+    const onAudioLevel = (data: { cabinNumber: number; level: number }) => {
+      if (!data || typeof data.cabinNumber === 'undefined') return;
       levelBuf.set(Number(data.cabinNumber), data.level);
       if (levelTimer === null) levelTimer = window.setTimeout(flushLevels, 250);
-    });
+    };
+    socket.on('cabin-audio-level', onAudioLevel);
 
     // Socket dropped and came back: any call we thought was active is a ghost now.
     let wasDown = false;
@@ -383,14 +398,16 @@ export function App() {
     socket.on('disconnect', onDisc);
     socket.on('connect', onReconn);
 
-    socket.on('cabin-screen-update', (data: { cabinNumber: number; screenData: string }) => {
+    const onScreenUpdate = (data: { cabinNumber: number; screenData: string }) => {
+      if (!data || typeof data.cabinNumber !== 'number') return;
       setCabins((prev) => prev.map((c) => (c.cabinNumber === data.cabinNumber ? { ...c, screenData: data.screenData, isScreenShared: true, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)));
-    });
+    };
+    socket.on('cabin-screen-update', onScreenUpdate);
 
     return () => {
-      socket.off('incoming-call'); socket.off('call-response-received'); socket.off('call-ended-by-peer'); socket.off('call-dismiss');
-      socket.off('hand-raised'); socket.off('hand-lowered'); socket.off('cabin-snapshot');
-      socket.off('cabin-updated'); socket.off('cabin-audio-level'); socket.off('cabin-screen-update');
+      socket.off('incoming-call', onIncomingCall); socket.off('call-response-received', onCallResponse); socket.off('call-ended-by-peer', onCallEnded); socket.off('call-dismiss', onCallDismiss);
+      socket.off('hand-raised', onHandRaised); socket.off('hand-lowered', onHandLowered); socket.off('cabin-snapshot', onSnapshot);
+      socket.off('cabin-updated', onCabinUpdated); socket.off('cabin-audio-level', onAudioLevel); socket.off('cabin-screen-update', onScreenUpdate);
       socket.off('disconnect', onDisc); socket.off('connect', onReconn);
       if (levelTimer !== null) clearTimeout(levelTimer);
     };
@@ -624,28 +641,30 @@ export function App() {
       )}
 
       {activeMonitorCabin && user && (
+        <ErrorBoundary variant="dialog" onReset={() => setActiveMonitorCabin(null)}>
         <SilentMonitorModal
           key={`monitor-${activeMonitorCabin.cabinNumber}`}
           cabin={cabins.find((c) => c.cabinNumber === activeMonitorCabin.cabinNumber) || activeMonitorCabin}
           currentUser={user}
           onClose={() => setActiveMonitorCabin(null)}
-          onNextCabin={() => { const n = (activeMonitorCabin.cabinNumber % 25) + 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { ...activeMonitorCabin, cabinNumber: n }); }}
-          onPrevCabin={() => { const n = activeMonitorCabin.cabinNumber === 1 ? 25 : activeMonitorCabin.cabinNumber - 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { ...activeMonitorCabin, cabinNumber: n }); }}
+          onNextCabin={() => { const n = (activeMonitorCabin.cabinNumber % 25) + 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { cabinNumber: n, online: false, status: 'OFFLINE', audioLevel: 0, handRaised: false, inCall: false, isScreenShared: false, isWebcamActive: false, student: null, socketId: null, screenData: null } as Cabin); }}
+          onPrevCabin={() => { const n = activeMonitorCabin.cabinNumber === 1 ? 25 : activeMonitorCabin.cabinNumber - 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { cabinNumber: n, online: false, status: 'OFFLINE', audioLevel: 0, handRaised: false, inCall: false, isScreenShared: false, isWebcamActive: false, student: null, socketId: null, screenData: null } as Cabin); }}
           onStartCall={(c, type) => handleStartCall(c, type)}
           onShareFiles={(c) => openMediaFor(c.cabinNumber)}
           onRecordingSaved={() => { void loadLabData(); }}
           language={language}
         />
+        </ErrorBoundary>
       )}
 
-      {broadcastOpen && <BroadcastStudioModal currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} />}
-      {mediaOpen && <MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} />}
-      {submissionsOpen && <SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} />}
+      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
+      {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
+      {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
-      {activeCall && user && <CallModal key={`call-${activeCall.roomId}`} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} />}
-      {recordingsOpen && <RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} />}
-      {adminOpen && <AdminModal onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} />}
-      {helpOpen && <HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} />}
+      {activeCall && user && <ErrorBoundary variant="dialog" onReset={() => setActiveCall(null)}><CallModal key={`call-${activeCall.roomId}`} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} /></ErrorBoundary>}
+      {recordingsOpen && <ErrorBoundary variant="dialog" onReset={() => setRecordingsOpen(false)}><RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} /></ErrorBoundary>}
+      {adminOpen && <ErrorBoundary variant="dialog" onReset={() => setAdminOpen(false)}><AdminModal onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} /></ErrorBoundary>}
+      {helpOpen && <ErrorBoundary variant="dialog" onReset={() => setHelpOpen(false)}><HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} /></ErrorBoundary>}
     </div>
   );
 }

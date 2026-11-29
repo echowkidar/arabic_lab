@@ -285,9 +285,9 @@ export const deleteMediaItem = (id: string) => request<{ success: boolean }>(`/m
 
 export const shareMediaItems = (mediaIds: string[], targetType: 'ALL' | 'CABINS', cabins: number[], mode: 'student' | 'synced') =>
   request<{ shares: unknown[] }>('/media-shares', { method: 'POST', json: { mediaIds, targetType, cabins, mode } });
-export const listMediaShares = () => request<{ shares: MediaShare[] }>('/media-shares').then((d) => d.shares);
+export const listMediaShares = () => request<{ shares: MediaShare[] }>('/media-shares').then((d) => (d.shares || []).filter((x) => x && x.media));
 export const revokeMediaShare = (id: string) => request<{ success: boolean }>(`/media-shares/${id}`, { method: 'DELETE' });
-export const listMySharedMedia = () => request<{ items: SharedMaterial[] }>('/media-shares/mine').then((d) => d.items);
+export const listMySharedMedia = () => request<{ items: SharedMaterial[] }>('/media-shares/mine').then((d) => (d.items || []).filter((x) => x && x.media));
 
 // ---- Signed playback URLs (audio/video elements can't send auth headers) ----
 export async function getPlaybackUrl(type: 'student' | 'media' | 'recording', id: string): Promise<string> {
