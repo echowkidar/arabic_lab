@@ -90,6 +90,29 @@ export async function listRecordings(req: AuthRequest, res: Response) {
   }
 }
 
+/** Rename a recording, or fill in its length once a player has measured it. */
+export async function updateRecording(req: AuthRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const data: { title?: string; durationSec?: number } = {};
+    if (typeof req.body?.title === 'string') {
+      const title = req.body.title.trim().slice(0, 160);
+      if (!title) return res.status(400).json({ error: 'Title is required.' });
+      data.title = title;
+    }
+    const d = Number(req.body?.durationSec);
+    if (Number.isFinite(d) && d > 0 && d < 24 * 3600) {
+      const current = await prisma.recording.findUnique({ where: { id }, select: { durationSec: true } });
+      if (current && !(current.durationSec > 0)) data.durationSec = Math.round(d);
+    }
+    if (!Object.keys(data).length) return res.status(400).json({ error: 'Nothing to update.' });
+    const recording = await prisma.recording.update({ where: { id }, data });
+    return res.json({ recording });
+  } catch {
+    return res.status(404).json({ error: 'Recording not found' });
+  }
+}
+
 export async function deleteRecording(req: AuthRequest, res: Response) {
   try {
     const { id } = req.params;

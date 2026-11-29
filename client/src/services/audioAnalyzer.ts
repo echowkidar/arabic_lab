@@ -4,6 +4,7 @@ export class AudioAnalyzer {
   private microphone: MediaStreamAudioSourceNode | null = null;
   private javascriptNode: ScriptProcessorNode | null = null;
   private isAnalyzing = false;
+  private lastTick = 0;
 
   start(stream: MediaStream, onVolumeChange: (volume: number) => void) {
     try {
@@ -24,6 +25,10 @@ export class AudioAnalyzer {
 
       this.javascriptNode.onaudioprocess = () => {
         if (!this.isAnalyzing || !this.analyser) return;
+        // Weak lab PCs: sample the level at most ~10x/second.
+        const now = performance.now();
+        if (now - this.lastTick < 100) return;
+        this.lastTick = now;
         const array = new Uint8Array(this.analyser.frequencyBinCount);
         this.analyser.getByteFrequencyData(array);
 

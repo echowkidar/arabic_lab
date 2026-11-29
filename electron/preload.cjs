@@ -14,5 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   showMainWindow: () => ipcRenderer.invoke('SHOW_MAIN_WINDOW'),
   resizeCallPopup: (size) => ipcRenderer.invoke('RESIZE_CALL_POPUP', size),
+  // Tell the app shell a call/monitoring/broadcast is running so updates wait.
+  setBusy: (busy) => ipcRenderer.send('SET_BUSY', Boolean(busy)),
   isElectron: true,
 });

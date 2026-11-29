@@ -52,7 +52,8 @@ app.use(express.urlencoded({ extended: true }));
 // Static file serving for recordings
 // Static file serving for recordings and downloads
 const uploadDir = path.resolve(process.cwd(), process.env.RECORDINGS_DIR || './uploads/recordings');
-app.use('/uploads/recordings', express.static(uploadDir));
+// Monitor recordings are NOT served statically: signed playback type 'recording'.
+void uploadDir;
 
 const downloadsDir = path.resolve(process.cwd(), './downloads');
 app.use('/downloads', express.static(downloadsDir));
@@ -284,6 +285,7 @@ timeout /t 5
 // --- AUTH ROUTES ---
 app.post('/api/auth/login', authController.login);
 app.get('/api/auth/me', authenticateToken, authController.me);
+app.post('/api/auth/refresh', authenticateToken, authController.refresh);
 app.post('/api/auth/consent', authenticateToken, authController.giveConsent);
 app.post('/api/auth/change-password', authenticateToken, authController.changePassword);
 
@@ -305,6 +307,7 @@ app.post(
   recordingController.uploadRecording
 );
 app.get('/api/recordings', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), recordingController.listRecordings);
+app.patch('/api/recordings/:id', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), recordingController.updateRecording);
 app.delete('/api/recordings/:id', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), recordingController.deleteRecording);
 
 // --- AUDIT LOG ROUTES ---

@@ -46,4 +46,11 @@ export const student = {
   'student.off': { en: 'OFF', ar: 'متوقف', ur: 'آف' },
   'student.kindVideoLower': { en: 'video', ar: 'فيديو', ur: 'ویڈیو' },
   'student.kindAudioLower': { en: 'audio', ar: 'صوت', ur: 'آڈیو' },
+  'student.ledNotice': { en: 'Your professor controls this file. It will start when your professor presses Play.', ar: 'الأستاذ هو من يتحكم في هذا الملف، وسيبدأ تشغيله عندما يضغط الأستاذ على «تشغيل».', ur: 'اس فائل کو پروفیسر کنٹرول کرتے ہیں۔ جب پروفیسر پلے دبائیں گے تو یہ شروع ہو جائے گی۔' },
+  'student.ledPlaying': { en: 'Playing now (started by your professor)', ar: 'قيد التشغيل الآن (بدأه الأستاذ)', ur: 'ابھی چل رہی ہے (پروفیسر نے شروع کی)' },
+  'student.ledPaused': { en: 'Paused by your professor', ar: 'أوقفه الأستاذ مؤقتاً', ur: 'پروفیسر نے روک دی ہے' },
+  'student.ledLocked': { en: 'Your professor is playing this file, so other files are locked until they pause or stop it.', ar: 'الأستاذ يشغّل هذا الملف حالياً، لذا تُقفل الملفات الأخرى حتى يوقفه مؤقتاً أو نهائياً.', ur: 'پروفیسر یہ فائل چلا رہے ہیں، اس لیے جب تک وہ اسے روک نہ دیں دوسری فائلیں بند رہیں گی۔' },
+  'student.searchRecordings': { en: 'Search recordings', ar: 'ابحث في التسجيلات', ur: 'ریکارڈنگز تلاش کریں' },
+  'student.unlockInRecordings': { en: 'Unlock with your Roll No and PIN in My Recordings above', ar: 'افتح بالرقم الجامعي والرمز السري في «تسجيلاتي» أعلاه', ur: 'اوپر «میری ریکارڈنگز» میں اپنے رول نمبر اور پن سے کھولیں' },
+  'student.goToUnlock': { en: 'Go to unlock', ar: 'انتقل إلى الفتح', ur: 'کھولنے کی جگہ پر جائیں' },
 } as const;

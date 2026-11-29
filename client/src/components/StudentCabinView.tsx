@@ -8,7 +8,7 @@ import { VoiceRecorder } from './student/VoiceRecorder';
 import { MyRecordings } from './student/MyRecordings';
 import { PracticeStudio } from './student/PracticeStudio';
 import { MaterialsPlayer } from './student/MaterialsPlayer';
-import { lockLearner } from '../services/learnerSession';
+import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
 import { createPeer, closePeer, addMediaTrack, sendMeta } from '../services/rtcEngine';
@@ -16,10 +16,11 @@ import { createPeer, closePeer, addMediaTrack, sendMeta } from '../services/rtcE
 interface StudentCabinViewProps {
   user: User;
   onStartCall: (targetCabin: number | 'PROFESSOR', type: 'VIDEO' | 'AUDIO') => void;
+  onBroadcastWatching?: (watching: boolean) => void;
   language: Language;
 }
 
-export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, language }) => {
+export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, onBroadcastWatching, language }) => {
   const cabinNumber = user.cabinNumber || 1;
   const cabinPad = String(cabinNumber).padStart(2, '0');
 
@@ -52,6 +53,34 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     devicesReadyRef.current = { promise, resolve };
   }
 
+  // Mic level: re-render ~8/s, emit to the server at most 4/s and only on a real change.
+  const levelRef = useRef({ uiAt: 0, emitAt: 0, emitted: -100 });
+  const handleLevel = (vol: number) => {
+    const now = performance.now();
+    const st = levelRef.current;
+    if (now - st.uiAt >= 125) { st.uiAt = now; setMicVolume(vol); }
+    if (now - st.emitAt >= 250 && Math.abs(vol - st.emitted) >= 3) {
+      st.emitAt = now; st.emitted = vol;
+      socket.emit('audio-level-update', { level: vol });
+    }
+  };
+  const handRaisedRef = useRef(false);
+  handRaisedRef.current = handRaised;
+
+  // After a socket reconnect the server forgot our hand / webcam state: re-send it
+  // once socket.ts has re-registered the session.
+  useEffect(() => {
+    const onConnect = () => {
+      window.setTimeout(() => {
+        if (handRaisedRef.current) socket.emit('raise-hand', { studentName: user.name });
+        socket.emit('webcam-active', { active: Boolean(webcamStreamRef.current) });
+      }, 400);
+    };
+    socket.on('connect', onConnect);
+    return () => { socket.off('connect', onConnect); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 1) Auto-acquire mic + webcam on mount (no manual click needed)
   useEffect(() => {
     let cancelled = false;
@@ -61,10 +90,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
         if (mic && !cancelled) {
           micStreamRef.current = mic;
           const analyzer = new AudioAnalyzer();
-          analyzer.start(mic, (vol) => {
-            setMicVolume(vol);
-            socket.emit('audio-level-update', { level: vol });
-          });
+          analyzer.start(mic, handleLevel);
           analyzerRef.current = analyzer;
         }
         const cam = await getWebcamStream().catch(() => null);
@@ -194,10 +220,14 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   useEffect(() => {
     const onBroadcast = (data: { professorSocketId: string; title: string }) => setBroadcast(data);
     const onBroadcastEnd = () => setBroadcast(null);
-    const onRecUpdated = (d: { recording: StudentRecording }) => {
-      if (d?.recording?.status === 'GRADED') {
-        showToast(`${t(language, 'gradeArrived')}: ${d.recording.marks}/${d.recording.maxMarks}`);
-      }
+    const onRecUpdated = (d: { recording: StudentRecording; learnerId?: string }) => {
+      if (d?.recording?.status !== 'GRADED') return;
+      const me = getLearnerSession()?.learner.id;
+      const owner = d.learnerId ?? (d.recording as any).learnerId;
+      // A different learner's grade (shared cabin PC): never show it.
+      if (owner && me && owner !== me) return;
+      if (me && owner === me) showToast(`${t(language, 'gradeArrived')}: ${d.recording.marks}/${d.recording.maxMarks}`);
+      else showToast(t(language, 'core.recordingGraded'));
     };
     socket.on('broadcast:incoming', onBroadcast);
     socket.on('broadcast:ended', onBroadcastEnd);
@@ -209,6 +239,9 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
+
+  useEffect(() => { onBroadcastWatching?.(Boolean(broadcast)); }, [broadcast]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onBroadcastWatching?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Never leave a student's recordings unlocked for the next person.
   useEffect(() => () => lockLearner(), []);
@@ -242,7 +275,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
         const mic = await getMicStream();
         micStreamRef.current = mic;
         const analyzer = new AudioAnalyzer();
-        analyzer.start(mic, (vol) => { setMicVolume(vol); socket.emit('audio-level-update', { level: vol }); });
+        analyzer.start(mic, handleLevel);
         analyzerRef.current = analyzer;
       }
       if (!webcamStreamRef.current) {

@@ -353,7 +353,7 @@ export async function review(req: AuthRequest, res: Response) {
       include: { tracks: tracksInclude, learner: { select: learnerSelect } },
     });
     const v = sessionView(s);
-    if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:reviewed', { session: v });
+    if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:reviewed', { session: v, learnerId: s.learnerId });
     return res.json({ session: v });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

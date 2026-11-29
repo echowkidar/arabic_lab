@@ -61,18 +61,24 @@ export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
       refresh();
     };
 
-    createPeer({
-      sessionId,
-      remoteSocketId: professorSocketId,
-      purpose: 'broadcast',
-      polite: true,
-      onMeta: (m) => { meta = m; inbound.forEach(route); refresh(); },
-      onTrack: (stream) => { inbound.set(stream.id, stream); route(stream); },
-    });
-    // Tell the professor we're ready so it offers us the stream
-    socket.emit('broadcast:viewer-ready', { professorSocketId, cabinNumber });
+    const join = () => {
+      createPeer({
+        sessionId,
+        remoteSocketId: professorSocketId,
+        purpose: 'broadcast',
+        polite: true,
+        onMeta: (m) => { meta = m; inbound.forEach(route); refresh(); },
+        onTrack: (stream) => { inbound.set(stream.id, stream); route(stream); },
+      });
+      // Tell the professor we're ready so it offers us the stream
+      socket.emit('broadcast:viewer-ready', { professorSocketId, cabinNumber });
+    };
+    join();
+    // After a socket reconnect the professor lost us: rebuild the peer and announce again.
+    const onReconnect = () => join();
+    socket.on('connect', onReconnect);
 
-    return () => { closePeer(sessionId); };
+    return () => { socket.off('connect', onReconnect); closePeer(sessionId); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [professorSocketId, cabinNumber]);
 

@@ -60,6 +60,9 @@ export async function register(req: AuthRequest, res: Response) {
     });
     return res.status(201).json({ learner: publicLearner(learner), learnerToken: issueLearnerToken(learner.id) });
   } catch (error: any) {
+    if (error?.code === 'P2002') {
+      return res.status(409).json({ error: 'This Roll No is already registered. Use "I already have a PIN" to unlock, or ask the professor to reset your PIN.' });
+    }
     console.error('learner register error:', error);
     return res.status(500).json({ error: 'Could not register. Please try again.' });
   }

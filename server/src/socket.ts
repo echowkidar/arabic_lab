@@ -44,10 +44,29 @@ const activeBroadcasts = new Map<string, {
 }>();
 
 // 1:1 call bookkeeping so a hang-up / disconnect always reaches the right peer.
-interface PendingCall { callerSocketId: string; callerCabin?: number; ringing: string[] | 'professors' }
+interface PendingCall { callerSocketId: string; callerCabin?: number; ringing: string[] | 'professors'; declined?: Set<string> }
 interface LiveCall { sockets: [string, string]; cabins: number[] }
 const pendingCalls = new Map<string, PendingCall>();
 const liveCalls = new Map<string, LiveCall>();
+
+// Active silent-monitor sessions per professor socket (so they can be torn down on disconnect).
+const activeMonitors = new Map<string, Map<string, { cabinNumber: number; sessionId: string }>>();
+
+let ioRef: SocketIOServer | null = null;
+
+const isStaffRole = (role?: string) => role === 'PROFESSOR' || role === 'ADMIN';
+
+/** Tell every socket of a user their session is over, then drop the connections. */
+export function revokeUserSessions(userId: string, reason: 'DISABLED' | 'PASSWORD_RESET' | 'CABIN_CHANGED') {
+  if (!ioRef) return;
+  const victims: Socket[] = [];
+  ioRef.sockets.sockets.forEach((s) => {
+    const a = (s.data as any)?.auth;
+    if (a?.id === userId || socketSessionMap.get(s.id)?.id === userId) victims.push(s);
+  });
+  victims.forEach((s) => s.emit('session:revoked', { reason }));
+  setTimeout(() => victims.forEach((s) => s.disconnect(true)), 150);
+}
 
 // Teacher-led playback state, so late joiners / reconnects start at the right place.
 interface MediaPlayState { mediaId: string; targets: 'ALL' | number[]; action: 'play' | 'pause'; time: number; at: number }
@@ -104,16 +123,19 @@ function dismissRinging(io: SocketIOServer, roomId: string, call: PendingCall, e
 }
 
 export function setupSocketServer(io: SocketIOServer) {
+  ioRef = io;
   console.log('⚡ WebRTC & Classroom Signaling Engine initialized');
 
   // ---- AUTH: verify JWT on every socket handshake ----
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token =
         (socket.handshake.auth && (socket.handshake.auth as any).token) ||
         (socket.handshake.query && (socket.handshake.query as any).token);
       if (!token) return next(new Error('AUTH_REQUIRED'));
       const decoded = jwt.verify(String(token), JWT_SECRET) as any;
+      const row = await prisma.user.findUnique({ where: { id: String(decoded?.id || '') }, select: { id: true, isActive: true } });
+      if (!row || row.isActive === false) return next(new Error('AUTH_DISABLED'));
       (socket.data as any).auth = {
         id: decoded.id,
         role: decoded.role,
@@ -228,6 +250,22 @@ export function setupSocketServer(io: SocketIOServer) {
       meta?: Record<string, string>;
     }) => {
       if (!data?.toSocketId) return;
+      if (!isStaffRole(auth.role)) {
+        const target = socketSessionMap.get(data.toSocketId);
+        let ok = Boolean(target && isStaffRole(target.role));
+        if (!ok) {
+          for (const c of liveCalls.values()) {
+            if (c.sockets.includes(socket.id) && c.sockets.includes(data.toSocketId)) { ok = true; break; }
+          }
+        }
+        if (!ok) {
+          for (const p of pendingCalls.values()) {
+            if (p.callerSocketId === socket.id && Array.isArray(p.ringing) && p.ringing.includes(data.toSocketId)) { ok = true; break; }
+            if (p.callerSocketId === data.toSocketId && Array.isArray(p.ringing) && p.ringing.includes(socket.id)) { ok = true; break; }
+          }
+        }
+        if (!ok) return;
+      }
       io.to(data.toSocketId).emit('rtc:signal', {
         fromSocketId: socket.id,
         sessionId: data.sessionId,
@@ -243,6 +281,11 @@ export function setupSocketServer(io: SocketIOServer) {
       if (auth.role !== 'PROFESSOR' && auth.role !== 'ADMIN') return;
       const cab = cabinStates[Number(data.cabinNumber)];
       if (cab?.online && cab.socketId) {
+        if (data.sessionId) {
+          const m = activeMonitors.get(socket.id) || new Map();
+          m.set(String(data.sessionId), { cabinNumber: Number(data.cabinNumber), sessionId: String(data.sessionId) });
+          activeMonitors.set(socket.id, m);
+        }
         io.to(cab.socketId).emit('monitor:start', {
           professorSocketId: socket.id,
           sessionId: data.sessionId,
@@ -252,6 +295,8 @@ export function setupSocketServer(io: SocketIOServer) {
     });
 
     socket.on('monitor:stop', (data: { cabinNumber: number; sessionId: string }) => {
+      if (!isStaffRole(auth.role)) return;
+      activeMonitors.get(socket.id)?.delete(String(data?.sessionId));
       const cab = cabinStates[Number(data.cabinNumber)];
       if (cab?.socketId) {
         io.to(cab.socketId).emit('monitor:stop', {
@@ -304,6 +349,7 @@ export function setupSocketServer(io: SocketIOServer) {
     });
 
     socket.on('broadcast:stop', () => {
+      if (!isStaffRole(auth.role) || !activeBroadcasts.has(socket.id)) return;
       activeBroadcasts.delete(socket.id);
       io.to('students').emit('broadcast:ended', { professorSocketId: socket.id });
     });
@@ -414,6 +460,21 @@ export function setupSocketServer(io: SocketIOServer) {
         if (data.accepted) socket.emit('call-ended-by-peer', { roomId: data.roomId });
         return;
       }
+      if (!data.accepted && pending.ringing === 'professors') {
+        // One professor declining only dismisses their own popup.
+        if (!pending.declined) pending.declined = new Set();
+        pending.declined.add(socket.id);
+        socket.emit('call-dismiss', { roomId: data.roomId });
+        const profs = io.sockets.adapter.rooms.get('professors');
+        const allDeclined = !profs || [...profs].every((id) => pending.declined!.has(id));
+        if (!allDeclined) return;
+        pendingCalls.delete(data.roomId);
+        io.to(pending.callerSocketId).emit('call-response-received', {
+          accepted: false, responderSocketId: socket.id, roomId: data.roomId,
+          responderName: data.responderName, responderCabin: data.responderCabin, reason: 'DECLINED',
+        });
+        return;
+      }
       pendingCalls.delete(data.roomId);
       dismissRinging(io, data.roomId, pending, socket.id);
 
@@ -461,6 +522,16 @@ export function setupSocketServer(io: SocketIOServer) {
         if (p.callerSocketId === socket.id) {
           pendingCalls.delete(roomId);
           dismissRinging(io, roomId, p);
+        } else if (p.ringing === 'professors') {
+          const profs = io.sockets.adapter.rooms.get('professors');
+          p.declined?.delete(socket.id);
+          if (!profs || [...profs].every((id) => p.declined?.has(id))) {
+            pendingCalls.delete(roomId);
+            io.to(p.callerSocketId).emit('call-response-received', {
+              accepted: false, responderSocketId: '', roomId, responderName: '',
+              reason: p.declined?.size ? 'DECLINED' : 'UNAVAILABLE',
+            });
+          }
         } else if (Array.isArray(p.ringing) && p.ringing.includes(socket.id)) {
           pendingCalls.delete(roomId);
           io.to(p.callerSocketId).emit('call-response-received', {
@@ -480,14 +551,33 @@ export function setupSocketServer(io: SocketIOServer) {
         activeBroadcasts.delete(socket.id);
         io.to('students').emit('broadcast:ended', { professorSocketId: socket.id });
       }
+      // Professor gone: stop every monitor session it opened.
+      const mons = activeMonitors.get(socket.id);
+      if (mons) {
+        mons.forEach((m) => {
+          const cab = cabinStates[m.cabinNumber];
+          if (cab?.socketId) io.to(cab.socketId).emit('monitor:stop', { professorSocketId: socket.id, sessionId: m.sessionId });
+        });
+        activeMonitors.delete(socket.id);
+      }
       const session = socketSessionMap.get(socket.id);
-      if (session?.cabinNumber && cabinStates[session.cabinNumber]) {
+      // Student viewer gone: let the broadcasting professor drop that peer.
+      if (session?.role === 'STUDENT' && session.cabinNumber) {
+        const n = Number(session.cabinNumber);
+        activeBroadcasts.forEach((b, profSocketId) => {
+          if (b.type === 'SELECTED' && b.selectedCabins.length > 0 && !b.selectedCabins.map(Number).includes(n)) return;
+          io.to(profSocketId).emit('broadcast:viewer-left', { cabinNumber: n });
+        });
+      }
+      if (session?.cabinNumber && cabinStates[session.cabinNumber] && cabinStates[session.cabinNumber].socketId === socket.id) {
+        const hadHand = cabinStates[session.cabinNumber].handRaised;
         cabinStates[session.cabinNumber] = {
           ...cabinStates[session.cabinNumber],
           online: false, socketId: null, audioLevel: 0, inCall: false,
           handRaised: false, isScreenShared: false, isWebcamActive: false, screenData: null,
         };
         io.to('professors').emit('cabin-updated', cabinStates[session.cabinNumber]);
+        if (hadHand) io.to('professors').emit('hand-lowered', { cabinNumber: Number(session.cabinNumber) });
         console.log(`🔌 Cabin ${session.cabinNumber} (${session.name}) offline`);
       }
       socketSessionMap.delete(socket.id);

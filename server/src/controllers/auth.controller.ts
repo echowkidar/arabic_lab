@@ -145,3 +145,31 @@ export async function changePassword(req: AuthRequest, res: Response) {
     return res.status(500).json({ error: error.message });
   }
 }
+
+export async function refresh(req: AuthRequest, res: Response) {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user || !user.isActive) return res.status(401).json({ error: 'ACCOUNT_DISABLED' });
+    const token = jwt.sign(
+      { id: user.id, username: user.username, role: user.role, cabinNumber: user.cabinNumber },
+      JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+    return res.json({
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        role: user.role,
+        cabinNumber: user.cabinNumber,
+        hasConsented: Boolean(user.consentGivenAt),
+        allowPeerCalls: user.allowPeerCalls,
+        allowLogout: user.allowLogout,
+      },
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}

@@ -133,4 +133,8 @@ export const staff = {
   'staff.bvConnecting': { en: 'Connecting to the professor\'s live broadcast…', ar: 'جارٍ الاتصال ببث الأستاذ المباشر…', ur: 'پروفیسر کے لائیو براڈکاسٹ سے کنکٹ ہو رہا ہے…' },
   'staff.bvWait': { en: 'Please wait a moment.', ar: 'يرجى الانتظار قليلاً.', ur: 'براہ کرم ذرا انتظار کریں۔' },
   'staff.bvProfCam': { en: 'Professor camera', ar: 'كاميرا الأستاذ', ur: 'پروفیسر کا کیمرہ' },
+  'staff.recRenameFailed': { en: 'Could not rename the recording.', ar: 'تعذّرت إعادة تسمية التسجيل.', ur: 'ریکارڈنگ کا نام تبدیل نہیں ہو سکا۔' },
+  'staff.recNameLabel': { en: 'Recording name', ar: 'اسم التسجيل', ur: 'ریکارڈنگ کا نام' },
+  'staff.recNamePlaceholder': { en: 'e.g. Cabin 01 – reading practice', ar: 'مثال: الكابينة 01 – تدريب القراءة', ur: 'مثلاً: کیبن 01 – پڑھنے کی مشق' },
+  'staff.recSearch': { en: 'Search recordings', ar: 'ابحث في التسجيلات', ur: 'ریکارڈنگز میں تلاش کریں' },
 } as const;

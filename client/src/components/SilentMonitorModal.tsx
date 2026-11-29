@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { withDuration } from '../services/mediaDuration';
 import { Cabin, User, Language } from '../types';
 import { X, Camera, CameraOff, Headphones, HeadphoneOff, CircleDot, Square, CircleCheck, ChevronLeft, ChevronRight, Video, Maximize2, Minimize2, FileUp } from 'lucide-react';
 import { t, tf } from '../i18n';
@@ -14,12 +15,13 @@ interface SilentMonitorModalProps {
   onPrevCabin?: () => void;
   onStartCall: (cabin: Cabin, type: 'VIDEO' | 'AUDIO') => void;
   onShareFiles?: (cabin: Cabin) => void;
+  onRecordingSaved?: () => void;
   currentUser: User;
   language: Language;
 }
 
 export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
-  cabin, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, currentUser, language,
+  cabin, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, onRecordingSaved, currentUser, language,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mainVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -41,6 +43,20 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const onRecordingSavedRef = useRef(onRecordingSaved);
+  onRecordingSavedRef.current = onRecordingSaved;
+
+  // On unmount: stop an in-progress recording (so it still gets saved) and clear the timer.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (recordTimerRef.current) { clearInterval(recordTimerRef.current); recordTimerRef.current = null; }
+      const mr = mediaRecorderRef.current;
+      if (mr && mr.state !== 'inactive') { try { mr.stop(); } catch { /* noop */ } }
+    };
+  }, []);
 
   const isAudioListeningRef = useRef(isAudioListening);
   isAudioListeningRef.current = isAudioListening;
@@ -148,7 +164,13 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
       const mr = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm' });
       recordedChunksRef.current = [];
       mr.ondataavailable = (e) => { if (e.data?.size > 0) recordedChunksRef.current.push(e.data); };
-      mr.onstop = async () => { await saveRecording(new Blob(recordedChunksRef.current, { type: 'video/webm' })); };
+      const startedAt = performance.now();
+      // Measure here: the recordingSeconds state captured by this closure would always be 0.
+      mr.onstop = async () => {
+        const ms = performance.now() - startedAt;
+        const blob = await withDuration(new Blob(recordedChunksRef.current, { type: 'video/webm' }), ms);
+        await saveRecording(blob, Math.max(1, Math.round(ms / 1000)));
+      };
       mr.start(1000);
       mediaRecorderRef.current = mr;
       setIsRecording(true); setRecordingSeconds(0);
@@ -159,21 +181,22 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
     if (mediaRecorderRef.current?.state !== 'inactive') mediaRecorderRef.current?.stop();
     if (recordTimerRef.current) clearInterval(recordTimerRef.current);
     recordTimerRef.current = null;
-    setIsRecording(false);
+    if (mountedRef.current) setIsRecording(false);
   };
-  const saveRecording = async (blob: Blob) => {
+  const saveRecording = async (blob: Blob, seconds: number) => {
     try {
-      setUploadStatus('uploading');
+      if (mountedRef.current) setUploadStatus('uploading');
       const fd = new FormData();
       const pad = String(cabin.cabinNumber).padStart(2, '0');
       fd.append('video', blob, `cabin_${pad}_rec_${Date.now()}.webm`);
       fd.append('title', `Cabin ${pad} (${cabin.student?.name || 'Student'}) - Monitor Recording`);
-      fd.append('durationSec', String(recordingSeconds));
+      fd.append('durationSec', String(seconds));
       fd.append('cabinNumber', String(cabin.cabinNumber));
       if (cabin.student?.id) fd.append('studentId', cabin.student.id);
       await uploadRecording(fd);
-      setUploadStatus('saved'); setTimeout(() => setUploadStatus('idle'), 4000);
-    } catch (e) { console.error('Upload failed:', e); setUploadStatus('idle'); }
+      onRecordingSavedRef.current?.();
+      if (mountedRef.current) { setUploadStatus('saved'); setTimeout(() => { if (mountedRef.current) setUploadStatus('idle'); }, 4000); }
+    } catch (e) { console.error('Upload failed:', e); if (mountedRef.current) setUploadStatus('idle'); }
   };
 
   const fmt = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;

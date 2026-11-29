@@ -381,8 +381,9 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(2, 5, 4, 0.72);
-    backdrop-filter: blur(4px);
+    /* No backdrop-filter: blurring live, animated content underneath made dialogs
+       flicker on lab PCs (weak GPUs) whenever the mouse moved. */
+    background: rgba(4, 6, 8, 0.82);
     display: flex;
     align-items: center;
     justify-content: center;

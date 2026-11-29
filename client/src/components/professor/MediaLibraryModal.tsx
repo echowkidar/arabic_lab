@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  X, Library, Upload, Mic, Square, Trash2, FileVideoCamera, FileMusic, Loader2, CheckCircle2, Users, Radio, Play, Pause,
-  RotateCcw, Save, Eye, Share2, ScreenShare, FileText, FileSpreadsheet, Presentation, Download,
+  X, Library, Upload, Mic, Square, Trash2, Loader2, CheckCircle2, Users, Radio, Play, Pause,
+  RotateCcw, Save, Eye, Share2, ScreenShare, Download, Pencil, Check,
 } from 'lucide-react';
 import { Cabin, Language, MediaItem, MediaShare } from '../../types';
 import { t, tf } from '../../i18n';
 import {
-  listMediaItems, uploadMediaItem, deleteMediaItem, shareMediaItems, listMediaShares, revokeMediaShare, downloadMediaItem, getPlaybackUrl,
+  listMediaItems, uploadMediaItem, deleteMediaItem, shareMediaItems, listMediaShares, revokeMediaShare, downloadMediaItem, getPlaybackUrl, renameMediaItem,
 } from '../../services/api';
 import { getMicStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../../services/mediaCapture';
 import { AudioAnalyzer } from '../../services/audioAnalyzer';
 import { startAudioRecording, ActiveRecording, formatDuration, formatDateTime, formatSize } from '../../services/recorder';
 import { socket } from '../../services/socket';
-import { SignedAudio } from '../common/SignedAudio';
+import { FileKindIcon, FILE_TYPE_LABEL, fileTypeOf } from '../common/FileKindIcon';
+import { ensureFiniteDuration, safeDuration } from '../../services/mediaDuration';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface MediaLibraryModalProps {
@@ -27,21 +28,8 @@ const DOC_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.pps,.ppsx,.xls,.xlsx,.csv,.txt,.
 const isAVFile = (f: File) => /^(audio|video)\//.test(f.type);
 const isAllowedFile = (f: File) => isAVFile(f) || DOC_EXT.test(f.name);
 
-function docExt(m: MediaItem): string {
-  const n = (m.originalName || m.title || '').toLowerCase();
-  const mt = (m.mimeType || '').toLowerCase();
-  if (mt === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
-  if (/\.(pptx?|ppsx?|pps|odp)$/.test(n)) return 'ppt';
-  if (/\.(xlsx?|csv|ods)$/.test(n)) return 'xls';
-  return 'doc';
-}
-const DOC_COLOR: Record<string, string> = { pdf: 'text-slate-300', ppt: 'text-slate-300', xls: 'text-slate-300', doc: 'text-slate-300' };
-const KindIcon: React.FC<{ m: MediaItem; cls?: string }> = ({ m, cls = 'w-5 h-5 shrink-0' }) =>
-  m.kind === 'DOCUMENT'
-    ? (docExt(m) === 'xls' ? <FileSpreadsheet aria-hidden className={`${cls} ${DOC_COLOR.xls}`} />
-      : docExt(m) === 'ppt' ? <Presentation aria-hidden className={`${cls} ${DOC_COLOR.ppt}`} />
-      : <FileText aria-hidden className={`${cls} ${DOC_COLOR[docExt(m)]}`} />)
-    : m.kind === 'VIDEO' ? <FileVideoCamera aria-hidden className={`${cls} text-sky-400`} /> : <FileMusic aria-hidden className={`${cls} text-emerald-400`} />;
+const nameOf = (m: MediaItem) => m.originalName || m.title;
+const typeLabel = (m: MediaItem) => FILE_TYPE_LABEL[fileTypeOf(m.kind, m.mimeType, nameOf(m))];
 
 type Tab = 'library' | 'record' | 'share' | 'shared';
 
@@ -62,7 +50,10 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
   const [tab, setTab] = useState<Tab>('library');
   const [items, setItems] = useState<MediaItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null); // document preview
+  const [playingId, setPlayingId] = useState<string | null>(null); // inline audio/video player
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
   const [uploading, setUploading] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [confirmDel, setConfirmDel] = useState<MediaItem | null>(null);
@@ -107,9 +98,22 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
       await deleteMediaItem(m.id);
       setSelected((s) => { const n = new Set(s); n.delete(m.id); return n; });
       if (previewId === m.id) setPreviewId(null);
+      if (playingId === m.id) setPlayingId(null);
       void loadItems();
     } catch (e: any) { setError(e.message); }
   };
+
+  const startRename = (m: MediaItem) => { setRenamingId(m.id); setRenameText(m.title); };
+  const saveRename = async (m: MediaItem) => {
+    const title = renameText.trim();
+    setRenamingId(null);
+    if (!title || title === m.title) return;
+    try {
+      const u = await renameMediaItem(m.id, title);
+      setItems((arr) => arr.map((i) => (i.id === m.id ? { ...i, title: u?.title ?? title } : i)));
+    } catch (e: any) { setError(e?.message || t(language, 'media.renameFailed')); }
+  };
+  const shareOne = (m: MediaItem) => { setSelected(new Set([m.id])); setTab('share'); };
 
   const tabBtn = (id: Tab, icon: React.ReactNode, label: string, badge?: number) => (
     <button onClick={() => setTab(id)} aria-pressed={tab === id}>
@@ -161,8 +165,8 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
                 onDrop={(e) => { e.preventDefault(); setDragOver(false); void uploadFiles(e.dataTransfer.files); }}
                 className={`flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed cursor-pointer transition-colors ${dragOver ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/15 hover:border-white/30 bg-white/[0.02]'}`}>
                 {uploading ? <Loader2 className="w-6 h-6 text-emerald-400 animate-spin" aria-hidden /> : <Upload className="w-6 h-6 text-slate-400" aria-hidden />}
-                <span className="text-sm font-semibold text-slate-100">{uploading ? `${t(language, 'uploading')} ${uploading}` : t(language, 'uploadFiles')}</span>
-                <span className="text-xs text-slate-400">{t(language, 'dropHere')} · {t(language, 'media.uploadFormats')}</span>
+                <span className="text-sm font-semibold text-slate-100">{uploading ? `${t(language, 'uploading')} ${uploading}` : t(language, 'media.uploadTitle')}</span>
+                <span className="text-xs text-slate-400">{t(language, 'media.uploadSub')}</span>
                 <input type="file" accept={`audio/*,video/*,${DOC_ACCEPT}`} multiple className="hidden" disabled={!!uploading}
                   onChange={(e) => { if (e.target.files) void uploadFiles(e.target.files); e.target.value = ''; }} />
               </label>
@@ -193,24 +197,50 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
                         <li key={m.id} className={`rounded-xl border p-3 transition-colors ${isSel ? 'bg-emerald-500/10 border-emerald-500/40' : 'glass-panel'}`}>
                           <div className="flex items-center gap-3">
                             <input type="checkbox" checked={isSel} onChange={() => toggleSel(m.id)} className="w-4 h-4 accent-emerald-500" aria-label={m.title} />
-                            <KindIcon m={m} />
+                            <FileKindIcon kind={m.kind} mimeType={m.mimeType} name={nameOf(m)} variant="tile" />
                             <div className="min-w-0 flex-1">
-                              <div className="text-sm text-slate-100 font-semibold truncate">{m.title}</div>
+                              {renamingId === m.id ? (
+                                <div className="flex items-center gap-2">
+                                  <input autoFocus value={renameText} onChange={(e) => setRenameText(e.target.value)} maxLength={120}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') void saveRename(m); else if (e.key === 'Escape') setRenamingId(null); }}
+                                    className="input" aria-label={t(language, 'media.rename')} />
+                                  <button onClick={() => void saveRename(m)} className="btn-primary btn-sm"><Check className="w-3.5 h-3.5" aria-hidden />{t(language, 'save')}</button>
+                                  <button onClick={() => setRenamingId(null)} className="btn-ghost btn-sm">{t(language, 'cancel')}</button>
+                                </div>
+                              ) : (
+                                <div className="text-sm text-slate-100 font-semibold truncate">{m.title}</div>
+                              )}
                               <div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400 font-mono">
                                 <span>{date} {time}</span>
                                 {!isDoc && m.durationSec > 0 && <span>{formatDuration(m.durationSec)}</span>}
-                                <span>{formatSize(m.sizeBytes)}</span>
+                                <span>{formatSize(m.sizeBytes)} · {typeLabel(m)}</span>
                                 {m.source === 'PROF_RECORDING' && <span className="text-slate-300">{t(language, 'media.yourRecording')}</span>}
                                 {!!m._count?.shares && <span className="text-emerald-300">{t(language, 'activeShares')}: {m._count.shares}</span>}
                               </div>
                             </div>
-                            {isDoc && <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-icon btn-sm" title={t(language, 'download')} aria-label={t(language, 'download')}><Download className="w-3.5 h-3.5" aria-hidden /></button>}
-                            <button onClick={() => setPreviewId(previewId === m.id ? null : m.id)} className="btn-icon btn-sm" title={t(language, 'media.preview')} aria-label={t(language, 'media.preview')}><Eye className="w-3.5 h-3.5" aria-hidden /></button>
-                            <button onClick={() => setConfirmDel(m)} className="btn-icon btn-sm" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" aria-hidden /></button>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {isDoc ? (
+                                <button onClick={() => setPreviewId(previewId === m.id ? null : m.id)} aria-pressed={previewId === m.id} className="btn-outline btn-sm">
+                                  <Eye className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, previewId === m.id ? 'media.close' : 'media.open')}
+                                </button>
+                              ) : (
+                                <button onClick={() => setPlayingId(playingId === m.id ? null : m.id)} aria-pressed={playingId === m.id} className="btn-outline btn-sm">
+                                  {playingId === m.id ? <Pause className="w-3.5 h-3.5 text-slate-400" aria-hidden /> : <Play className="w-3.5 h-3.5 text-slate-400" aria-hidden />}
+                                  {t(language, playingId === m.id ? 'pause' : 'play')}
+                                </button>
+                              )}
+                              <button onClick={() => shareOne(m)} className="btn-outline btn-sm"><Share2 className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'share')}</button>
+                              <button onClick={() => startRename(m)} className="btn-icon btn-sm" title={t(language, 'media.rename')} aria-label={t(language, 'media.rename')}><Pencil className="w-3.5 h-3.5" aria-hidden /></button>
+                              {isDoc && <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-icon btn-sm" title={t(language, 'download')} aria-label={t(language, 'download')}><Download className="w-3.5 h-3.5" aria-hidden /></button>}
+                              <button onClick={() => setConfirmDel(m)} className="btn-icon btn-sm" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" aria-hidden /></button>
+                            </div>
                           </div>
-                          {previewId === m.id && (
+                          {!isDoc && playingId === m.id && (
+                            <div className="mt-3"><InlinePlayer id={m.id} video={m.kind === 'VIDEO'} language={language} /></div>
+                          )}
+                          {isDoc && previewId === m.id && (
                             <div className="mt-3">
-                              {!isDoc ? <SignedAudio language={language} type="media" id={m.id} video={m.kind === 'VIDEO'} autoPlay /> : docExt(m) === 'pdf' ? <DocFrame id={m.id} language={language} /> : (
+                              {fileTypeOf(m.kind, m.mimeType, nameOf(m)) === 'pdf' ? <DocFrame id={m.id} language={language} /> : (
                                 <div className="flex items-center gap-3 text-xs text-slate-300 bg-black/30 rounded-lg p-3">
                                   <span className="flex-1">{t(language, 'noPreviewDoc')}</span>
                                   <button onClick={() => void downloadMediaItem(m.id).catch((e) => setError(e.message))} className="btn-primary btn-sm"><Download className="w-3.5 h-3.5" aria-hidden />{t(language, 'download')}</button>
@@ -247,6 +277,26 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
       )}
     </div>
   );
+};
+
+// Inline row player (native controls). Recorded WebM reports an Infinite duration, so we probe it.
+const InlinePlayer: React.FC<{ id: string; video: boolean; language: Language }> = ({ id, video, language }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let a = true;
+    getPlaybackUrl('media', id).then((u) => a && setUrl(u)).catch((e) => a && setErr(e?.message || t(language, 'cannotPlayFile')));
+    return () => { a = false; };
+  }, [id, language]);
+  const onMeta = (e: React.SyntheticEvent<HTMLMediaElement>) => {
+    const el = e.currentTarget;
+    void ensureFiniteDuration(el).then((d) => { safeDuration(d, el.duration); });
+  };
+  if (err) return <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{err}</div>;
+  if (!url) return <div className="flex items-center gap-2 text-xs text-slate-400 p-2" role="status"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />{t(language, 'psLoadingAudio')}</div>;
+  return video
+    ? <video src={url} controls autoPlay playsInline onLoadedMetadata={onMeta} className="w-full max-h-72 rounded-lg bg-black" />
+    : <audio src={url} controls autoPlay onLoadedMetadata={onMeta} className="w-full" />;
 };
 
 const DocFrame: React.FC<{ id: string; language: Language }> = ({ id, language }) => {
@@ -342,6 +392,11 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
     <div className="max-w-xl mx-auto space-y-5">
       {phase === 'idle' && (
         <div className="flex flex-col items-center gap-4 py-6">
+          <div className="w-full">
+            <label className="field-label" htmlFor="rec-title-idle">{t(language, 'media.titleLabel')}</label>
+            <input id="rec-title-idle" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'media.recTitlePlaceholder')} className="input" />
+            <p className="text-xs text-slate-500 mt-1">{t(language, 'media.recTitleHint')}</p>
+          </div>
           <button onClick={start} className="btn-danger btn-lg"><Mic className="w-4 h-4" aria-hidden />{t(language, 'startRecording')}</button>
           <label className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
             <input type="checkbox" checked={withDesktop} onChange={(e) => setWithDesktop(e.target.checked)} className="w-4 h-4 accent-emerald-500" />
@@ -359,15 +414,17 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
       )}
       {(phase === 'review' || phase === 'saving') && take && (
         <div className="space-y-3">
+          <div>
+            <label className="field-label" htmlFor="rec-title">{t(language, 'media.titleLabel')}</label>
+            <input id="rec-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'media.recTitlePlaceholder')} className="input" />
+          </div>
           <div className="text-xs text-slate-400">{t(language, 'duration')}: <strong className="text-white font-mono">{formatDuration(take.durationSec)}</strong></div>
           <audio src={take.url} controls className="w-full" />
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'title')}
-            className="input" aria-label={t(language, 'title')} />
           <div className="flex flex-wrap gap-2">
             <button onClick={save} disabled={phase === 'saving'} className="btn-primary">
               {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" aria-hidden />}{t(language, 'saveToLibrary')}
             </button>
-            <button onClick={() => { discard(); void start(); }} disabled={phase === 'saving'} className="btn-outline"><RotateCcw className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'reRecord')}</button>
+            <button onClick={() => { const keep = title; discard(); setTitle(keep); void start(); }} disabled={phase === 'saving'} className="btn-outline"><RotateCcw className="w-4 h-4 text-slate-400" aria-hidden />{t(language, 'reRecord')}</button>
             <button onClick={discard} disabled={phase === 'saving'} className="btn-ghost"><Trash2 className="w-4 h-4" aria-hidden />{t(language, 'discard')}</button>
           </div>
         </div>
@@ -414,7 +471,7 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
         <div className="flex flex-wrap gap-2">
           {items.map((m) => (
             <span key={m.id} className="text-xs px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-200 flex items-center gap-1.5">
-              <KindIcon m={m} cls="w-3.5 h-3.5" />{m.title}
+              <FileKindIcon kind={m.kind} mimeType={m.mimeType} name={nameOf(m)} size="sm" />{m.title}<span className="text-slate-500">{typeLabel(m)}</span>
             </span>
           ))}
         </div>
@@ -494,6 +551,7 @@ const TeacherLedPlayer: React.FC<{
 }> = ({ language, share, initial, onAction }) => {
   const elRef = useRef<HTMLMediaElement | null>(null);
   const muteRef = useRef(false);
+  const probeRef = useRef(false); // duration probe seeks the element: never relay that
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -515,20 +573,29 @@ const TeacherLedPlayer: React.FC<{
     if (!el || !url) return;
     let alive = true;
     const mute = (ms: number) => { muteRef.current = true; window.setTimeout(() => { muteRef.current = false; }, ms); };
-    const send = (a: LedAction) => { if (alive && !muteRef.current) { emitLed(share, a, a === 'stop' ? 0 : el.currentTime || 0); onActionRef.current(a); } };
+    const send = (a: LedAction) => { if (alive && !muteRef.current && !probeRef.current) { emitLed(share, a, a === 'stop' ? 0 : el.currentTime || 0); onActionRef.current(a); } };
     const onPlay = () => { setPlaying(true); send('play'); };
     const onPause = () => { setPlaying(false); if (!el.ended) send('pause'); };
     const onSeeked = () => send('seek');
     const onEnded = () => { setPlaying(false); send('stop'); };
-    const onMeta = () => {
+    const applyInitial = () => {
       // panel opened while students are already listening: join their position
       const st = initialRef.current;
       initialRef.current = undefined;
       if (!st) return;
       mute(800);
       const t0 = st.action === 'play' ? st.time + (performance.now() - st.at) / 1000 : st.time;
-      if (Number.isFinite(t0)) el.currentTime = Math.min(t0, el.duration || t0);
+      if (Number.isFinite(t0)) el.currentTime = Math.min(t0, safeDuration(el.duration) || t0);
       if (st.action === 'play') el.play().catch(() => {});
+    };
+    const onMeta = () => {
+      if (probeRef.current) return;
+      probeRef.current = true;
+      void ensureFiniteDuration(el).then(() => {
+        // the restore-seek fires 'seeked' shortly after resolving; keep ignoring it briefly
+        window.setTimeout(() => { probeRef.current = false; }, 600);
+        if (alive) applyInitial();
+      });
     };
     el.addEventListener('play', onPlay);
     el.addEventListener('pause', onPause);
@@ -646,11 +713,12 @@ const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
         return (
           <li key={s.id} className="glass-panel p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <KindIcon m={s.media} />
+              <FileKindIcon kind={s.media.kind} mimeType={s.media.mimeType} name={nameOf(s.media)} variant="tile" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-slate-100 font-semibold truncate">{s.media.title}</div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
                   <span className="font-mono">{date} {time}</span>
+                  <span>{typeLabel(s.media)}</span>
                   <span className="text-emerald-300">{s.targetType === 'ALL' ? t(language, 'allCabins') : s.cabins.map((n) => `C-${String(n).padStart(2, '0')}`).join(', ')}</span>
                   {s.media.kind !== 'DOCUMENT' && <span>{s.mode === 'synced' ? t(language, 'teacherLed') : t(language, 'selfPaced')}</span>}
                   {st && (

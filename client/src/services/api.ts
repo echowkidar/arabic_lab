@@ -10,6 +10,58 @@ export const SERVER_URL =
     : '');
 const API_BASE = `${SERVER_URL}/api`;
 
+// ---- Auth-failure bus: any helper that sees an expired/invalid/disabled session
+// notifies subscribers (App logs the user out and shows a notice). ----
+export type AuthFailureReason = 'ENDED' | 'DISABLED';
+const authListeners = new Set<(reason: AuthFailureReason) => void>();
+export function onAuthFailure(cb: (reason: AuthFailureReason) => void): () => void {
+  authListeners.add(cb);
+  return () => { authListeners.delete(cb); };
+}
+export function emitAuthFailure(reason: AuthFailureReason) {
+  authListeners.forEach((l) => { try { l(reason); } catch { /* noop */ } });
+}
+/** Returns the failure reason if a 401/403 body means the account session is gone. */
+function sessionFailureFrom(status: number, data: any, isLearnerCall = false): AuthFailureReason | null {
+  if (status !== 401 && status !== 403) return null;
+  const code = String(data?.error || '');
+  if (code === 'ACCOUNT_DISABLED' || code === 'AUTH_DISABLED') return 'DISABLED';
+  if (isLearnerCall) return null; // learner PIN/token problems never end the staff session
+  if (/invalid or expired token|jwt expired|token (is )?(expired|invalid)|session expired/i.test(code + ' ' + String(data?.message || ''))) return 'ENDED';
+  return null;
+}
+async function guardAuth(res: Response) {
+  if (res.ok || (res.status !== 401 && res.status !== 403)) return;
+  if (!localStorage.getItem('arabic_lab_token')) return;
+  const data = await res.clone().json().catch(() => ({}));
+  const reason = sessionFailureFrom(res.status, data);
+  if (reason) emitAuthFailure(reason);
+}
+/** fetch() that reports expired/disabled sessions to the auth-failure bus. */
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(input, init);
+  await guardAuth(res);
+  return res;
+}
+
+/** Decodes the `iat` (seconds) of a JWT without verifying it. */
+export function tokenIssuedAt(token: string | null): number | null {
+  try {
+    if (!token) return null;
+    const part = token.split('.')[1];
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    const iat = JSON.parse(json)?.iat;
+    return typeof iat === 'number' ? iat : null;
+  } catch { return null; }
+}
+
+/** Exchanges the current token for a fresh one (stored by the caller). */
+export async function refreshAuthToken() {
+  const res = await apiFetch(`${API_BASE}/auth/refresh`, { method: 'POST', headers: getAuthHeader() });
+  if (!res.ok) throw new Error('Failed to refresh session');
+  return res.json() as Promise<{ token: string; user: User }>;
+}
+
 function getAuthHeader(): HeadersInit {
   const token = localStorage.getItem('arabic_lab_token');
   return {
@@ -35,12 +87,18 @@ export async function getMe() {
   const res = await fetch(`${API_BASE}/auth/me`, {
     headers: getAuthHeader(),
   });
-  if (!res.ok) throw new Error('Failed to fetch profile');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err: any = new Error('Failed to fetch profile');
+    err.status = res.status;
+    err.code = data?.error;
+    throw err;
+  }
   return res.json() as Promise<{ user: User; hasConsented: boolean }>;
 }
 
 export async function giveConsent() {
-  const res = await fetch(`${API_BASE}/auth/consent`, {
+  const res = await apiFetch(`${API_BASE}/auth/consent`, {
     method: 'POST',
     headers: getAuthHeader(),
   });
@@ -49,7 +107,7 @@ export async function giveConsent() {
 }
 
 export async function fetchCabins(): Promise<Cabin[]> {
-  const res = await fetch(`${API_BASE}/cabins`, {
+  const res = await apiFetch(`${API_BASE}/cabins`, {
     headers: getAuthHeader(),
   });
   if (!res.ok) throw new Error('Failed to fetch cabins');
@@ -58,7 +116,7 @@ export async function fetchCabins(): Promise<Cabin[]> {
 }
 
 export async function fetchUsers(): Promise<User[]> {
-  const res = await fetch(`${API_BASE}/users`, {
+  const res = await apiFetch(`${API_BASE}/users`, {
     headers: getAuthHeader(),
   });
   if (!res.ok) throw new Error('Failed to fetch users');
@@ -67,26 +125,26 @@ export async function fetchUsers(): Promise<User[]> {
 }
 
 export async function resetPassword(userId: string, newPassword: string) {
-  const res = await fetch(`${API_BASE}/users/reset-password`, {
+  const res = await apiFetch(`${API_BASE}/users/reset-password`, {
     method: 'POST',
     headers: getAuthHeader(),
     body: JSON.stringify({ userId, newPassword }),
   });
-  if (!res.ok) throw new Error('Failed to reset password');
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed to reset password');
   return res.json();
 }
 
 export async function toggleUserActive(userId: string) {
-  const res = await fetch(`${API_BASE}/users/${userId}/toggle-active`, {
+  const res = await apiFetch(`${API_BASE}/users/${userId}/toggle-active`, {
     method: 'PATCH',
     headers: getAuthHeader(),
   });
-  if (!res.ok) throw new Error('Failed to toggle active status');
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed to toggle active status');
   return res.json();
 }
 
 export async function fetchRecordings(): Promise<Recording[]> {
-  const res = await fetch(`${API_BASE}/recordings`, {
+  const res = await apiFetch(`${API_BASE}/recordings`, {
     headers: getAuthHeader(),
   });
   if (!res.ok) throw new Error('Failed to fetch recordings');
@@ -96,7 +154,7 @@ export async function fetchRecordings(): Promise<Recording[]> {
 
 export async function uploadRecording(formData: FormData) {
   const token = localStorage.getItem('arabic_lab_token');
-  const res = await fetch(`${API_BASE}/recordings/upload`, {
+  const res = await apiFetch(`${API_BASE}/recordings/upload`, {
     method: 'POST',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -107,8 +165,19 @@ export async function uploadRecording(formData: FormData) {
   return res.json();
 }
 
+/** Rename a lab recording and/or store its measured length (only fills a missing length). */
+export async function updateRecording(id: string, patch: { title?: string; durationSec?: number }) {
+  const res = await apiFetch(`${API_BASE}/recordings/${id}`, {
+    method: 'PATCH',
+    headers: { ...getAuthHeader(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed to update recording');
+  return res.json();
+}
+
 export async function deleteRecording(id: string) {
-  const res = await fetch(`${API_BASE}/recordings/${id}`, {
+  const res = await apiFetch(`${API_BASE}/recordings/${id}`, {
     method: 'DELETE',
     headers: getAuthHeader(),
   });
@@ -117,7 +186,7 @@ export async function deleteRecording(id: string) {
 }
 
 export async function fetchAuditLogs(): Promise<MonitoringLog[]> {
-  const res = await fetch(`${API_BASE}/audit`, {
+  const res = await apiFetch(`${API_BASE}/audit`, {
     headers: getAuthHeader(),
   });
   if (!res.ok) throw new Error('Failed to fetch audit logs');
@@ -126,7 +195,7 @@ export async function fetchAuditLogs(): Promise<MonitoringLog[]> {
 }
 
 export async function logAudit(cabinNumber: number, action: 'SCREEN_VIEW' | 'AUDIO_LISTEN' | 'WEBCAM_VIEW') {
-  const res = await fetch(`${API_BASE}/audit/log`, {
+  const res = await apiFetch(`${API_BASE}/audit/log`, {
     method: 'POST',
     headers: getAuthHeader(),
     body: JSON.stringify({ cabinNumber, action }),
@@ -157,6 +226,8 @@ export async function request<T>(path: string, init: RequestInit & { learner?: b
     const err: any = new Error(data.message || data.error || `Request failed (${res.status})`);
     err.status = res.status;
     err.code = data.error;
+    const failure = localStorage.getItem('arabic_lab_token') ? sessionFailureFrom(res.status, data, Boolean(init.learner)) : null;
+    if (failure) emitAuthFailure(failure);
     if (res.status === 401 && init.learner && (data.error === 'PIN_EXPIRED' || data.error === 'PIN_REQUIRED')) lockLearner();
     throw err;
   }
@@ -219,7 +290,7 @@ export const revokeMediaShare = (id: string) => request<{ success: boolean }>(`/
 export const listMySharedMedia = () => request<{ items: SharedMaterial[] }>('/media-shares/mine').then((d) => d.items);
 
 // ---- Signed playback URLs (audio/video elements can't send auth headers) ----
-export async function getPlaybackUrl(type: 'student' | 'media', id: string): Promise<string> {
+export async function getPlaybackUrl(type: 'student' | 'media' | 'recording', id: string): Promise<string> {
   const d = await request<{ url: string }>(`/files/sign?type=${type}&id=${encodeURIComponent(id)}`, { learner: type === 'student' });
   return `${SERVER_URL}${d.url}`;
 }

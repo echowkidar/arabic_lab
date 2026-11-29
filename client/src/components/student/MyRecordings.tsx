@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FolderLock, Lock, LockOpen, Play, Layers, Trash2, Loader2, RefreshCw, ClipboardCheck, CalendarDays, Clock, Timer } from 'lucide-react';
+import { FolderLock, Lock, Play, X, Layers, Trash2, Loader2, RefreshCw, ClipboardCheck, Search } from 'lucide-react';
 import { Language, StudentRecording } from '../../types';
 import { t } from '../../i18n';
 import { listMyRecordings, deleteMyRecording } from '../../services/api';
@@ -36,6 +36,7 @@ export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<StudentRecording | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     if (!session) { setItems([]); return; }
@@ -59,6 +60,9 @@ export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey
     socket.on('recording:removed', refresh);
     return () => { socket.off('recording:updated', refresh); socket.off('recording:removed', refresh); };
   }, [session, load]);
+
+  const q = query.trim().toLowerCase();
+  const visible = q ? items.filter((r) => r.title.toLowerCase().includes(q)) : items;
 
   const act = async (id: string, fn: () => Promise<unknown>) => {
     setBusyId(id);
@@ -84,30 +88,46 @@ export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey
       </div>
 
       {!session ? (
-        <LearnerGate language={language} />
+        <div id="learner-gate"><LearnerGate language={language} compact /></div>
       ) : (
         <>
           {error && <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</div>}
           {items.length === 0 && !loading && <p className="text-sm text-slate-500 py-6 text-center">{t(language, 'noRecordings')}</p>}
-          <ul className="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">
-            {items.map((r) => {
-              const { date, time } = formatDateTime(r.recordedAt);
+          {items.length > 5 && (
+            <label className="relative block">
+              <Search className="w-4 h-4 text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" aria-hidden />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t(language, 'student.searchRecordings')} aria-label={t(language, 'student.searchRecordings')} className="input ps-9" />
+            </label>
+          )}
+          <ul className="space-y-1.5 max-h-[420px] overflow-y-auto pe-1">
+            {visible.map((r) => {
+              const { date } = formatDateTime(r.recordedAt);
+              const open = playingId === r.id;
               return (
-                <li key={r.id} className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-white truncate">{r.title}</div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-400 font-mono">
-                        <span className="flex items-center gap-1"><CalendarDays className="w-3 h-3" />{date}</span>
-                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{time}</span>
-                        <span className="flex items-center gap-1"><Timer className="w-3 h-3" />{formatDuration(r.durationSec)}</span>
-                      </div>
+                <li key={r.id} className={`rounded-lg border px-2.5 py-2 space-y-2 ${open ? 'bg-white/[0.05] border-emerald-500/30' : 'bg-white/[0.03] border-white/10'}`}>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => { touchLearner(); setPlayingId(open ? null : r.id); }} className="btn-icon shrink-0"
+                      title={open ? t(language, 'close') : t(language, 'play')} aria-label={open ? t(language, 'close') : t(language, 'play')} aria-expanded={open}>
+                      {open ? <X className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-white truncate">{r.title}</div>
+                      <div className="text-[11px] text-slate-400 font-mono truncate">{date} · {formatDuration(r.durationSec)}</div>
                     </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <StatusChip rec={r} language={language} />
-                      <span className={`text-[11px] flex items-center gap-1 ${r.locked ? 'text-amber-300' : 'text-slate-500'}`}>
-                        {r.locked ? <Lock className="w-3 h-3" aria-hidden /> : <LockOpen className="w-3 h-3" aria-hidden />}{r.locked ? t(language, 'locked') : t(language, 'unlocked')}
-                      </span>
+                      {r.locked && <span className="inline-flex items-center gap-1 text-[11px] text-amber-300" title={t(language, 'lockedReason')}><Lock className="w-3 h-3" aria-hidden /><span className="hidden sm:inline">{t(language, 'locked')}</span></span>}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button onClick={() => act(r.id, async () => { openPracticeStudio((await createPracticeFromRecording(r.id)).id); })} disabled={busyId === r.id}
+                        className="btn-icon" title={t(language, 'addAnotherTrack')} aria-label={t(language, 'addAnotherTrack')}>
+                        {busyId === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
+                      </button>
+                      <button onClick={() => setConfirmDelete(r)} disabled={r.locked || busyId === r.id}
+                        title={r.locked ? t(language, 'lockedReason') : t(language, 'delete')} aria-label={t(language, 'delete')}
+                        className="btn-danger-soft btn-icon">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
 
@@ -117,24 +137,11 @@ export const MyRecordings: React.FC<MyRecordingsProps> = ({ language, refreshKey
                     </div>
                   )}
 
-                  {playingId === r.id && <SignedAudio type="student" id={r.id} autoPlay />}
-
-                  <div className="flex flex-wrap gap-2">
-                    <button onClick={() => { touchLearner(); setPlayingId(playingId === r.id ? null : r.id); }} className="btn-outline btn-sm">
-                      <Play className="w-3.5 h-3.5" aria-hidden /><span>{playingId === r.id ? t(language, 'close') : t(language, 'play')}</span>
-                    </button>
-                    <button onClick={() => act(r.id, async () => { openPracticeStudio((await createPracticeFromRecording(r.id)).id); })} disabled={busyId === r.id} className="btn-outline btn-sm">
-                      {busyId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />}<span>{t(language, 'addAnotherTrack')}</span>
-                    </button>
-                    <button onClick={() => setConfirmDelete(r)} disabled={r.locked || busyId === r.id}
-                      title={r.locked ? t(language, 'lockedReason') : t(language, 'delete')}
-                      className="btn-danger-soft btn-sm">
-                      <Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span>
-                    </button>
-                  </div>
+                  {open && <SignedAudio type="student" id={r.id} autoPlay />}
                 </li>
               );
             })}
+            {visible.length === 0 && items.length > 0 && <li className="text-sm text-slate-500 py-4 text-center">{t(language, 'noRecordings')}</li>}
           </ul>
         </>
       )}

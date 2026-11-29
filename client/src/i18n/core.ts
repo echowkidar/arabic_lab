@@ -118,4 +118,8 @@ export const core = {
   'core.openApp': { en: 'Open the lab app', ar: 'فتح تطبيق المختبر', ur: 'لیب ایپ کھولیں' },
   'core.expandCall': { en: 'Show the full call window', ar: 'عرض نافذة المكالمة كاملة', ur: 'کال کی پوری ونڈو دکھائیں' },
   'core.collapseCall': { en: 'Make the call small', ar: 'تصغير نافذة المكالمة', ur: 'کال کو چھوٹا کریں' },
+  'core.sessionEnded': { en: 'Your session ended. Please sign in again.', ar: 'انتهت جلستك. يرجى تسجيل الدخول مجدداً.', ur: 'آپ کا سیشن ختم ہو گیا۔ براہ کرم دوبارہ لاگ ان کریں۔' },
+  'core.accountDisabled': { en: 'This account has been disabled.', ar: 'تم تعطيل هذا الحساب.', ur: 'یہ اکاؤنٹ غیر فعال کر دیا گیا ہے۔' },
+  'core.callDroppedReconnect': { en: 'The call ended because the connection dropped.', ar: 'انتهت المكالمة بسبب انقطاع الاتصال.', ur: 'کنکشن ٹوٹنے کی وجہ سے کال ختم ہو گئی۔' },
+  'core.recordingGraded': { en: 'A recording was graded', ar: 'تم تقييم أحد التسجيلات', ur: 'ایک ریکارڈنگ کی گریڈنگ ہو گئی ہے' },
 } as const;

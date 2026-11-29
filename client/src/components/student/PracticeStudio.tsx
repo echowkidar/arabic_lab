@@ -11,7 +11,6 @@ import {
 import { useLearnerSession, touchLearner } from '../../services/learnerSession';
 import { formatDateTime } from '../../services/recorder';
 import { socket } from '../../services/socket';
-import { LearnerGate } from './LearnerGate';
 import { MultitrackView, RecordedTake } from '../common/MultitrackView';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
@@ -35,6 +34,15 @@ export function openPracticeStudio(sessionId: string) {
 }
 
 const inputCls = 'input';
+
+// The Roll No + PIN form lives once, in My Recordings; this brings the student to it.
+export function focusLearnerGate() {
+  const el = document.getElementById('learner-gate');
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  window.setTimeout(() => el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }), 350);
+}
+
 const errCls = 'text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2';
 
 // ---------------------------------------------------------------------------
@@ -88,9 +96,9 @@ export const PracticeStudio: React.FC<{ language: Language }> = ({ language }) =
       <p className="text-xs text-slate-400">{t(language, 'psIntro')}</p>
 
       {!session ? (
-        <div className="space-y-2">
-          <p className="text-xs text-amber-300 flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />{t(language, 'psSignIn')}</p>
-          <LearnerGate language={language} compact />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-500/10 border border-amber-500/25 px-3 py-2">
+          <p className="text-xs text-amber-200 flex items-center gap-1.5"><Lock className="w-3.5 h-3.5 shrink-0" aria-hidden />{t(language, 'student.unlockInRecordings')}</p>
+          <button onClick={focusLearnerGate} className="btn-outline btn-sm"><span>{t(language, 'student.goToUnlock')}</span></button>
         </div>
       ) : (
         <>
@@ -196,7 +204,8 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
           {!learner ? (
             <div className="max-w-md mx-auto space-y-3 py-8">
               <p className="text-sm text-amber-300 flex items-center gap-2"><Lock className="w-4 h-4" />{t(language, 'psSessionLocked')}</p>
-              <LearnerGate language={language} />
+              <p className="text-xs text-slate-400">{t(language, 'student.unlockInRecordings')}</p>
+              <button onClick={() => { onClose(); window.setTimeout(focusLearnerGate, 100); }} className="btn-outline btn-sm"><span>{t(language, 'student.goToUnlock')}</span></button>
             </div>
           ) : openId ? (
             <SessionEditor key={openId} language={language} sessionId={openId} refs={refs} onChanged={reload} onGone={goList} onDelete={(s) => setConfirmDelete(s)} />

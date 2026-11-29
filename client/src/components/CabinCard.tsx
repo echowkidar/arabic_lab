@@ -18,57 +18,40 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
 
   const isSpeaking = cabin.online && cabin.audioLevel > 20;
 
-  // Render animated preview canvas
+  const hasLiveScreen = Boolean(cabin.online && cabin.screenData);
+
+  // Preview canvas. Offline: drawn once. Online without a real screen image: a light
+  // animation capped at ~12 fps (25 cards at 60 fps made open dialogs flicker on lab PCs).
   useEffect(() => {
-    let startTime = Date.now();
+    if (hasLiveScreen) return; // real screen shown with <img>
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    const name = cabin.student?.name || tf(language, 'core.studentN', { n: cabin.cabinNumber });
 
+    if (!cabin.online) {
+      renderOfflineWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, name, language);
+      return;
+    }
+
+    const startTime = Date.now();
     let active = true;
-
-    const render = () => {
+    let last = 0;
+    const render = (now: number) => {
       if (!active) return;
-      if (cabin.online && cabin.screenData) {
-        // Real screen image is rendered via <img> tag, pause canvas loop
-        animFrameRef.current = requestAnimationFrame(render);
-        return;
+      if (now - last >= 80 && document.visibilityState === 'visible') {
+        last = now;
+        renderMockWorkstation(ctx, canvas.width, canvas.height, cabin.cabinNumber, name, (Date.now() - startTime) / 1000, isSpeaking, language);
       }
-      const elapsed = (Date.now() - startTime) / 1000;
-
-      if (cabin.online) {
-        renderMockWorkstation(
-          ctx,
-          canvas.width,
-          canvas.height,
-          cabin.cabinNumber,
-          cabin.student?.name || tf(language, 'core.studentN', { n: cabin.cabinNumber }),
-          elapsed,
-          isSpeaking,
-          language
-        );
-      } else {
-        renderOfflineWorkstation(
-          ctx,
-          canvas.width,
-          canvas.height,
-          cabin.cabinNumber,
-          cabin.student?.name || tf(language, 'core.studentN', { n: cabin.cabinNumber }),
-          language
-        );
-      }
-
       animFrameRef.current = requestAnimationFrame(render);
     };
-
-    render();
-
+    animFrameRef.current = requestAnimationFrame(render);
     return () => {
       active = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [cabin.cabinNumber, cabin.student?.name, isSpeaking, cabin.online, language]);
+  }, [cabin.cabinNumber, cabin.student?.name, isSpeaking, cabin.online, hasLiveScreen, language]);
 
   const cabinPad = String(cabin.cabinNumber).padStart(2, '0');
 

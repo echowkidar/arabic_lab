@@ -17,4 +17,13 @@ export const media = {
   'media.playingForStudents': { en: 'Playing for students', ar: 'قيد التشغيل للطلاب', ur: 'طلبہ کے لیے چل رہا ہے' },
   'media.pausedForStudents': { en: 'Paused for students', ar: 'متوقف مؤقتًا للطلاب', ur: 'طلبہ کے لیے رکا ہوا ہے' },
   'media.stopForEveryone': { en: 'Stop for everyone', ar: 'إيقاف للجميع', ur: 'سب کے لیے روکیں' },
+  'media.uploadTitle': { en: 'Upload files', ar: 'رفع الملفات', ur: 'فائلیں اپلوڈ کریں' },
+  'media.uploadSub': { en: 'Audio, video, PDF, Word, PowerPoint, Excel or text — click or drag & drop', ar: 'صوت أو فيديو أو PDF أو Word أو PowerPoint أو Excel أو نص — اضغط أو اسحب وأفلت', ur: 'آڈیو، ویڈیو، PDF، Word، PowerPoint، Excel یا ٹیکسٹ — کلک کریں یا کھینچ کر چھوڑیں' },
+  'media.open': { en: 'Open', ar: 'فتح', ur: 'کھولیں' },
+  'media.close': { en: 'Close', ar: 'إغلاق', ur: 'بند کریں' },
+  'media.rename': { en: 'Rename', ar: 'إعادة تسمية', ur: 'نام تبدیل کریں' },
+  'media.renameFailed': { en: 'Could not rename the file', ar: 'تعذّرت إعادة تسمية الملف', ur: 'فائل کا نام تبدیل نہیں ہو سکا' },
+  'media.titleLabel': { en: 'Title', ar: 'العنوان', ur: 'عنوان' },
+  'media.recTitlePlaceholder': { en: 'e.g. Lesson 4 – greetings', ar: 'مثال: الدرس 4 – التحيات', ur: 'مثال: سبق 4 – سلام دعا' },
+  'media.recTitleHint': { en: 'Leave empty to use the default title.', ar: 'اتركه فارغًا لاستخدام العنوان الافتراضي.', ur: 'خالی چھوڑیں تو ڈیفالٹ عنوان استعمال ہوگا۔' },
 } as const;

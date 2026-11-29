@@ -1,3 +1,4 @@
+import { withDuration } from './mediaDuration';
 // Thin MediaRecorder wrapper for voice recordings (student practice and
 // professor material). Produces a single Blob plus the measured duration.
 
@@ -25,10 +26,13 @@ export function startAudioRecording(stream: MediaStream): ActiveRecording {
 
   return {
     stop: () => new Promise((resolve) => {
-      const durationSec = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
-      mr.onstop = () => resolve({ blob: new Blob(chunks, { type: mr.mimeType || 'audio/webm' }), durationSec });
-      if (mr.state !== 'inactive') mr.stop();
-      else resolve({ blob: new Blob(chunks, { type: mr.mimeType || 'audio/webm' }), durationSec });
+      const ms = performance.now() - startedAt;
+      const durationSec = Math.max(1, Math.round(ms / 1000));
+      const finish = () => {
+        void withDuration(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }), ms).then((blob) => resolve({ blob, durationSec }));
+      };
+      if (mr.state !== 'inactive') { mr.onstop = finish; mr.stop(); }
+      else finish();
     }),
     cancel: () => {
       mr.ondataavailable = null;
@@ -38,7 +42,8 @@ export function startAudioRecording(stream: MediaStream): ActiveRecording {
 }
 
 export function formatDuration(sec: number): string {
-  const s = Math.max(0, Math.round(sec || 0));
+  // Unknown / Infinity (browser-recorded WebM) shows as 00:00 instead of "Infinity:NaN:NaN"
+  const s = Number.isFinite(sec) ? Math.max(0, Math.round(sec || 0)) : 0;
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const r = s % 60;

@@ -19,6 +19,10 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 let mainWindow = null;
+let ipcHandlersRegistered = false;
+// Set by the page while a call, monitoring or broadcast is running: updates wait.
+let appBusy = false;
+ipcMain.on('SET_BUSY', (_e, busy) => { appBusy = Boolean(busy); });
 let tray = null;
 let isQuitting = false;
 
@@ -76,31 +80,50 @@ function createWindow() {
   // Clear HTTP cache on startup so new server releases/assets load immediately without stale cache
   mainWindow.webContents.session.clearCache().catch(() => {});
 
+  // Load the lab UI. At boot (autostart) the network is often not ready yet, so keep
+  // retrying with a small "connecting" page instead of leaving a blank/error window.
+  const LAN_FALLBACK = process.env.LAB_LAN_URL || 'http://10.0.93.68:8080';
+  const connectingPage = (attempt) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>Arabic Language Lab</title>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0e11;color:#ecf0f3;font-family:'Segoe UI',Tahoma,sans-serif}
+.c{text-align:center}.s{width:34px;height:34px;border:3px solid rgba(255,255,255,.15);border-top-color:#10b981;border-radius:50%;margin:0 auto 16px;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}p{color:#a1abb5;font-size:13px;margin:6px 0 0}</style></head>
+<body><div class="c"><div class="s"></div><div>Connecting to the lab server…</div><p>جارٍ الاتصال بخادم المختبر · لیب سرور سے رابطہ ہو رہا ہے</p><p>Attempt ${attempt}</p></div></body></html>`)}`;
+  let loadAttempt = 0;
+  let retryTimer = null;
+  let loadedUi = false;
+  const scheduleRetry = () => {
+    if (retryTimer || !mainWindow || mainWindow.isDestroyed()) return;
+    retryTimer = setTimeout(() => { retryTimer = null; loadWithRetry(); }, Math.min(30000, 3000 + loadAttempt * 2000));
+  };
   const loadWithRetry = async () => {
-    try {
-      await mainWindow.loadURL(defaultServerUrl, {
-        extraHeaders: 'pragma: no-cache\nCache-Control: no-cache\n'
-      });
-      console.log('✅ Successfully loaded server:', defaultServerUrl);
-    } catch (err) {
-      console.warn('Primary domain not reachable, trying LAN IP...', err);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    loadAttempt += 1;
+    for (const url of [defaultServerUrl, LAN_FALLBACK]) {
       try {
-        await mainWindow.loadURL('http://10.0.93.68:8080', {
-          extraHeaders: 'pragma: no-cache\nCache-Control: no-cache\n'
-        });
-      } catch {
-        console.log('Central server not reachable, falling back to local client bundle');
-        mainWindow.loadFile(path.join(__dirname, '../client/dist/index.html')).catch(console.error);
+        await mainWindow.loadURL(url, { extraHeaders: 'pragma: no-cache\nCache-Control: no-cache\n' });
+        loadedUi = true;
+        console.log('✅ Loaded lab UI from', url);
+        return;
+      } catch (err) {
+        console.warn('Lab server not reachable:', url, err && err.code);
       }
     }
+    loadedUi = false;
+    mainWindow.loadURL(connectingPage(loadAttempt)).catch(() => {});
+    scheduleRetry();
   };
+  // A later network drop that breaks a full page load (not in-page requests) also retries.
+  mainWindow.webContents.on('did-fail-load', (_e, errorCode, _desc, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || String(validatedURL).startsWith('data:')) return; // -3 = aborted
+    if (loadedUi) { loadedUi = false; scheduleRetry(); }
+  });
   loadWithRetry();
 
-  // Silent Background Auto-Update Check
-  setTimeout(() => {
+  // Silent Background Auto-Update Check (timers started once)
+  if (!ipcHandlersRegistered) setTimeout(() => {
     checkForAppUpdates(defaultServerUrl);
   }, 4000);
-  setInterval(() => {
+  if (!ipcHandlersRegistered) setInterval(() => {
     checkForAppUpdates(defaultServerUrl);
   }, 30 * 60 * 1000);
 
@@ -113,25 +136,33 @@ function createWindow() {
     });
   }
 
-  // Silent screen capture handler for Arabic Lab (Always 1080p Native HD)
+  // createWindow can run again: replace (not duplicate) the IPC handlers.
+  ['DESKTOP_CAPTURER_GET_SOURCES', 'GET_AUTO_START', 'SET_AUTO_START', 'GET_APP_VERSION'].forEach((c) => ipcMain.removeHandler(c));
+  ipcHandlersRegistered = true;
+
+  // Screen sources for the grid preview / screen capture
   ipcMain.handle('DESKTOP_CAPTURER_GET_SOURCES', async (_event, opts) => {
     try {
+      // Thumbnails are only used for the professor's grid preview; the real screen
+      // stream is captured separately, so keep them small (1080p JPEGs every 2 s per
+      // cabin flooded the LAN and made the professor's screen lag).
       const defaultOpts = {
         types: ['screen', 'window'],
-        thumbnailSize: { width: 1920, height: 1080 },
+        thumbnailSize: { width: 320, height: 180 },
         fetchWindowIcons: false,
       };
       const finalOpts = { ...defaultOpts, ...(opts || {}) };
-      // Guarantee at least 1920x1080 resolution
-      if (!finalOpts.thumbnailSize || finalOpts.thumbnailSize.width < 1920) {
-        finalOpts.thumbnailSize = { width: 1920, height: 1080 };
-      }
+      const ts = finalOpts.thumbnailSize || {};
+      finalOpts.thumbnailSize = {
+        width: Math.min(960, Math.max(1, Number(ts.width) || 320)),
+        height: Math.min(540, Math.max(1, Number(ts.height) || 180)),
+      };
       const sources = await desktopCapturer.getSources(finalOpts);
       return sources.map((s) => {
         let thumbUrl = null;
         if (s.thumbnail) {
           try {
-            thumbUrl = 'data:image/jpeg;base64,' + s.thumbnail.toJPEG(80).toString('base64');
+            thumbUrl = 'data:image/jpeg;base64,' + s.thumbnail.toJPEG(65).toString('base64');
           } catch (err) {
             thumbUrl = s.thumbnail.toDataURL();
           }
@@ -492,7 +523,10 @@ function downloadAndApplyUpdate(serverBaseUrl, downloadPath, redirects = 0) {
               fail();
               return;
             }
-            console.log(`✅ ArabicLab update downloaded (${(stats.size / (1024 * 1024)).toFixed(1)} MB). Launching silent background installer...`);
+            console.log(`✅ ArabicLab update downloaded (${(stats.size / (1024 * 1024)).toFixed(1)} MB).`);
+            installWhenIdle(tempExe);
+            return;
+            // eslint-disable-next-line no-unreachable
             const child = spawn(tempExe, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'], {
               detached: true,
               stdio: 'ignore',
@@ -517,6 +551,23 @@ function downloadAndApplyUpdate(serverBaseUrl, downloadPath, redirects = 0) {
     console.warn('Apply update error:', e);
     fail();
   }
+}
+
+// Run the downloaded installer only when nothing important is happening in the app.
+function installWhenIdle(tempExe) {
+  if (appBusy) {
+    console.log('⏳ Update ready - waiting until the current call/monitoring/broadcast ends.');
+    setTimeout(() => installWhenIdle(tempExe), 30 * 1000);
+    return;
+  }
+  console.log('🚀 Launching silent background installer...');
+  const child = spawn(tempExe, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+  isQuitting = true;
+  app.quit();
 }
 
 // Enforce Single Instance: Only 1 ArabicLab instance can run on the computer

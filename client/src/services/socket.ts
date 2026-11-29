@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { SERVER_URL } from './api';
+import { SERVER_URL, emitAuthFailure } from './api';
 
 const SOCKET_URL = SERVER_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
 
@@ -37,7 +37,20 @@ socket.on('connect', () => {
 
 socket.on('connect_error', (err) => {
   console.warn('Signaling socket connect error:', err?.message || err);
+  const msg = String(err?.message || '');
+  if (msg.includes('AUTH_DISABLED')) emitAuthFailure('DISABLED');
+  else if (msg.includes('AUTH_INVALID')) emitAuthFailure('ENDED');
 });
+
+// Server kicked this session (account disabled, password reset, cabin changed).
+socket.on('session:revoked', (d: { reason?: string }) => {
+  emitAuthFailure(d?.reason === 'DISABLED' ? 'DISABLED' : 'ENDED');
+});
+
+/** Use a freshly issued JWT for this and every future (re)connect. */
+export function updateSocketToken(token: string) {
+  (socket.auth as any) = { token };
+}
 
 export function connectSocket(user: { id: string; role: string; cabinNumber?: number | null; name: string }) {
   activeUserSession = user;
@@ -57,7 +70,5 @@ export function connectSocket(user: { id: string; role: string; cabinNumber?: nu
 
 export function disconnectSocket() {
   activeUserSession = null;
-  if (socket.connected) {
-    socket.disconnect();
-  }
+  socket.disconnect(); // also cancels pending reconnect attempts
 }

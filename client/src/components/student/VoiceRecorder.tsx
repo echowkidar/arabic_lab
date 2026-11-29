@@ -54,6 +54,14 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep the 5-minute idle lock from firing mid-recording / while reviewing a take.
+  useEffect(() => {
+    if (phase === 'idle') return;
+    touchLearner();
+    const id = window.setInterval(touchLearner, 20000);
+    return () => clearInterval(id);
+  }, [phase]);
+
   const start = async () => {
     setError(null);
     setSavedRec(null);

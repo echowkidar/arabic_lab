@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { getPlaybackUrl } from '../../services/api';
 import { Language } from '../../types';
 import { t } from '../../i18n';
+import { ensureFiniteDuration } from '../../services/mediaDuration';
 
 interface SignedAudioProps {
   type: 'student' | 'media';
@@ -35,7 +36,9 @@ export const SignedAudio: React.FC<SignedAudioProps> = ({ type, id, autoPlay, vi
 
   if (error) return <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>;
   if (!url) return <div className="flex items-center gap-2 text-xs text-slate-400 p-2" role="status"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />{t(lang, 'psLoadingAudio')}</div>;
+  // Browser-recorded WebM has no length in its header: measure it so the native seek bar works.
+  const onMeta = (e: React.SyntheticEvent<HTMLMediaElement>) => { void ensureFiniteDuration(e.currentTarget); };
   return video
-    ? <video ref={mediaRef as React.Ref<HTMLVideoElement>} src={url} controls autoPlay={autoPlay} className={className || 'w-full max-h-72 rounded-lg bg-black'} />
-    : <audio ref={mediaRef as React.Ref<HTMLAudioElement>} src={url} controls autoPlay={autoPlay} className={className || 'w-full'} />;
+    ? <video ref={mediaRef as React.Ref<HTMLVideoElement>} src={url} controls autoPlay={autoPlay} onLoadedMetadata={onMeta} className={className || 'w-full max-h-72 rounded-lg bg-black'} />
+    : <audio ref={mediaRef as React.Ref<HTMLAudioElement>} src={url} controls autoPlay={autoPlay} onLoadedMetadata={onMeta} className={className || 'w-full'} />;
 };

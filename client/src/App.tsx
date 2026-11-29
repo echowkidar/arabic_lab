@@ -14,9 +14,9 @@ import { AdminModal } from './components/AdminModal';
 import { HelpModal } from './components/HelpModal';
 import { StudentCabinView } from './components/StudentCabinView';
 import { LoginView } from './components/LoginView';
-import { fetchCabins, fetchRecordings, getMe, listSubmissions } from './services/api';
+import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
-import { socket, connectSocket, disconnectSocket } from './services/socket';
+import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
 import { Search, Video, Hand } from 'lucide-react';
 
 export function App() {
@@ -44,8 +44,13 @@ export function App() {
   const [recordingsOpen, setRecordingsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [watchingBroadcast, setWatchingBroadcast] = useState(false);
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
   const [incomingCall, setIncomingCall] = useState<any | null>(null);
+  const incomingCallRef = useRef<any | null>(null);
+  incomingCallRef.current = incomingCall;
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
   const activeCallRef = useRef<ActiveCall | null>(null);
   activeCallRef.current = activeCall;
   const langRef = useRef(language);
@@ -56,6 +61,15 @@ export function App() {
     setCallNotice(msg);
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = window.setTimeout(() => setCallNotice(null), 5000);
+  };
+
+  // Session-ended / disabled notice (also shown on the login screen).
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const authNoticeTimerRef = useRef<number | null>(null);
+  const showAuthNotice = (reason: AuthFailureReason) => {
+    setAuthNotice(t(langRef.current, reason === 'DISABLED' ? 'core.accountDisabled' : 'core.sessionEnded'));
+    if (authNoticeTimerRef.current) clearTimeout(authNoticeTimerRef.current);
+    authNoticeTimerRef.current = window.setTimeout(() => setAuthNotice(null), 15000);
   };
 
   // Outgoing call that nobody answers: stop ringing after 45s.
@@ -76,12 +90,44 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    if (token) {
+    if (!token) return;
+    let cancelled = false;
+    let retryTimer: number | undefined;
+    const attempt = () => {
       getMe()
-        .then((res) => { setUser(res.user); connectSocket(res.user); })
-        .catch(() => { localStorage.removeItem('arabic_lab_token'); setUser(null); setToken(null); });
-    }
+        .then((res) => { if (!cancelled) { setUser(res.user); connectSocket(res.user); } })
+        .catch((e: any) => {
+          if (cancelled) return;
+          if (e?.status === 401 || e?.status === 403) {
+            // The server rejected the token: only now is a re-login really needed.
+            localStorage.removeItem('arabic_lab_token'); setUser(null); setToken(null);
+            showAuthNotice(e?.code === 'ACCOUNT_DISABLED' ? 'DISABLED' : 'ENDED');
+          } else {
+            // Network not up yet (desktop app often starts first): keep trying.
+            retryTimer = window.setTimeout(attempt, 5000);
+          }
+        });
+    };
+    attempt();
+    return () => { cancelled = true; if (retryTimer) clearTimeout(retryTimer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  // Keep the JWT fresh: on start if older than 12 h, then every 6 h.
+  useEffect(() => {
+    if (!user) return;
+    const doRefresh = async () => {
+      try {
+        const r = await refreshAuthToken();
+        localStorage.setItem('arabic_lab_token', r.token);
+        updateSocketToken(r.token);
+      } catch { /* a real 401 is handled by the auth-failure bus; network errors retry next cycle */ }
+    };
+    const iat = tokenIssuedAt(localStorage.getItem('arabic_lab_token'));
+    if (iat && Date.now() / 1000 - iat > 12 * 3600) void doRefresh();
+    const id = window.setInterval(doRefresh, 6 * 3600 * 1000);
+    return () => clearInterval(id);
+  }, [user?.id]);
 
   const loadLabData = async () => {
     try {
@@ -190,6 +236,11 @@ export function App() {
         return;
       }
       // Everyone else -> small non-intrusive toast (desktop stays usable).
+      // A toast that is still showing gets properly declined instead of being overwritten.
+      const prevCall = incomingCallRef.current;
+      if (prevCall && prevCall.roomId !== callData.roomId) {
+        socket.emit('call-response', { accepted: false, callerSocketId: prevCall.fromSocketId, roomId: prevCall.roomId, responderName: user.name || 'User' });
+      }
       setIncomingCall(callData);
       playChime();
     });
@@ -237,6 +288,10 @@ export function App() {
     });
 
     socket.on('cabin-snapshot', (snapshot: Record<number, any>) => {
+      setRaisedHandsAlert((prev) => prev.filter((h) => {
+        const live = snapshot[h.cabinNumber];
+        return !live || (Boolean(live.online) && Boolean(live.handRaised));
+      }));
       setCabins((prev) => prev.map((c) => {
         const live = snapshot[c.cabinNumber];
         if (!live) return c;
@@ -253,6 +308,9 @@ export function App() {
     });
 
     socket.on('cabin-updated', (u: any) => {
+      if (u.online === false || u.handRaised === false) {
+        setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== Number(u.cabinNumber)));
+      }
       setCabins((prev) => prev.map((c) => {
         if (c.cabinNumber !== u.cabinNumber) return c;
         const isOnline = Boolean(u.online);
@@ -264,9 +322,42 @@ export function App() {
       }));
     });
 
+    // Audio levels arrive many times a second: buffer them and flush ~4x/s.
+    const levelBuf = new Map<number, number>();
+    let levelTimer: number | null = null;
+    const flushLevels = () => {
+      levelTimer = null;
+      if (levelBuf.size === 0) return;
+      const batch = new Map(levelBuf);
+      levelBuf.clear();
+      setCabins((prev) => prev.map((c) => {
+        const lvl = batch.get(c.cabinNumber);
+        if (lvl === undefined) return c;
+        const status = c.inCall ? 'IN_CALL' : 'ONLINE';
+        if (c.audioLevel === lvl && c.online && c.status === status) return c;
+        return { ...c, audioLevel: lvl, online: true, status };
+      }));
+    };
     socket.on('cabin-audio-level', (data: { cabinNumber: number; level: number }) => {
-      setCabins((prev) => prev.map((c) => (c.cabinNumber === data.cabinNumber ? { ...c, audioLevel: data.level, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)));
+      levelBuf.set(Number(data.cabinNumber), data.level);
+      if (levelTimer === null) levelTimer = window.setTimeout(flushLevels, 250);
     });
+
+    // Socket dropped and came back: any call we thought was active is a ghost now.
+    let wasDown = false;
+    const onDisc = (reason: string) => { if (reason !== 'io client disconnect') wasDown = true; };
+    const onReconn = () => {
+      if (!wasDown) return;
+      wasDown = false;
+      setIncomingCall(null);
+      if (activeCallRef.current) {
+        endCurrentCall();
+        setActiveCall(null);
+        showCallNotice(t(langRef.current, 'core.callDroppedReconnect'));
+      }
+    };
+    socket.on('disconnect', onDisc);
+    socket.on('connect', onReconn);
 
     socket.on('cabin-screen-update', (data: { cabinNumber: number; screenData: string }) => {
       setCabins((prev) => prev.map((c) => (c.cabinNumber === data.cabinNumber ? { ...c, screenData: data.screenData, isScreenShared: true, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)));
@@ -276,12 +367,38 @@ export function App() {
       socket.off('incoming-call'); socket.off('call-response-received'); socket.off('call-ended-by-peer'); socket.off('call-dismiss');
       socket.off('hand-raised'); socket.off('hand-lowered'); socket.off('cabin-snapshot');
       socket.off('cabin-updated'); socket.off('cabin-audio-level'); socket.off('cabin-screen-update');
+      socket.off('disconnect', onDisc); socket.off('connect', onReconn);
+      if (levelTimer !== null) clearTimeout(levelTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const handleLoginSuccess = (u: User, t: string) => { setUser(u); setToken(t); connectSocket(u); };
-  const handleLogout = () => { endCurrentCall(); disconnectSocket(); localStorage.removeItem('arabic_lab_token'); setUser(null); setToken(null); setActiveCall(null); setActiveMonitorCabin(null); };
+  const handleLogout = () => {
+    endCurrentCall(); disconnectSocket(); localStorage.removeItem('arabic_lab_token');
+    setUser(null); setToken(null);
+    // Reset everything so the next user starts clean.
+    setActiveCall(null); setActiveMonitorCabin(null); setIncomingCall(null);
+    setRecordings([]); setCabins([]); setRaisedHandsAlert([]);
+    setPendingSubmissions(0); setSubmissionToast(null);
+    setBroadcastOpen(false); setMediaOpen(false); setMediaTargetCabins(undefined); setSubmissionsOpen(false);
+    setRecordingsOpen(false); setAdminOpen(false); setHelpOpen(false); setWatchingBroadcast(false);
+    setCallNotice(null);
+  };
+  // Session revoked / token expired / account disabled: sign out and say why.
+  const forceLogoutRef = useRef<(r: AuthFailureReason) => void>(() => {});
+  forceLogoutRef.current = (reason) => {
+    if (!userRef.current && !localStorage.getItem('arabic_lab_token')) return;
+    handleLogout();
+    showAuthNotice(reason);
+  };
+  useEffect(() => onAuthFailure((r) => forceLogoutRef.current(r)), []);
+
+  // Tell the desktop app when it must not restart for an update.
+  const busy = Boolean(activeCall || activeMonitorCabin || broadcastOpen || watchingBroadcast);
+  useEffect(() => {
+    try { (window as any).electronAPI?.setBusy?.(busy); } catch { /* browser or older desktop build */ }
+  }, [busy]);
 
   const handleStartCall = (target: Cabin | number | 'PROFESSOR', type: 'VIDEO' | 'AUDIO') => {
     endCurrentCall();
@@ -306,7 +423,16 @@ export function App() {
   };
 
   if (!user) {
-    return <LoginView onLoginSuccess={handleLoginSuccess} language={language} onSelectLanguage={setLanguage} />;
+    return (
+      <>
+        <LoginView onLoginSuccess={handleLoginSuccess} language={language} onSelectLanguage={setLanguage} />
+        {authNotice && (
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="alert">
+            {authNotice}
+          </div>
+        )}
+      </>
+    );
   }
 
   const filteredCabins = cabins.filter((c) => {
@@ -331,7 +457,7 @@ export function App() {
         onOpenMedia={user.role !== 'STUDENT' ? () => openMediaFor() : undefined}
         onOpenSubmissions={user.role !== 'STUDENT' ? () => { setSubmissionsOpen(true); setSubmissionToast(null); } : undefined}
         pendingSubmissions={pendingSubmissions}
-        onOpenRecordings={() => setRecordingsOpen(true)}
+        onOpenRecordings={() => { setRecordingsOpen(true); void loadLabData(); }}
         onOpenAdmin={user.role !== 'STUDENT' ? () => setAdminOpen(true) : undefined}
         onOpenHelp={() => setHelpOpen(true)}
         recordingsCount={recordings.length}
@@ -382,6 +508,12 @@ export function App() {
         </button>
       )}
 
+      {authNotice && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="alert">
+          {authNotice}
+        </div>
+      )}
+
       {callNotice && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="status">
           {callNotice}
@@ -389,7 +521,7 @@ export function App() {
       )}
 
       {user.role === 'STUDENT' ? (
-        <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} language={language} />
+        <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} onBroadcastWatching={setWatchingBroadcast} language={language} />
       ) : (
         <main className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -441,6 +573,7 @@ export function App() {
 
       {activeMonitorCabin && user && (
         <SilentMonitorModal
+          key={activeMonitorCabin.cabinNumber}
           cabin={cabins.find((c) => c.cabinNumber === activeMonitorCabin.cabinNumber) || activeMonitorCabin}
           currentUser={user}
           onClose={() => setActiveMonitorCabin(null)}
@@ -448,6 +581,7 @@ export function App() {
           onPrevCabin={() => { const n = activeMonitorCabin.cabinNumber === 1 ? 25 : activeMonitorCabin.cabinNumber - 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { ...activeMonitorCabin, cabinNumber: n }); }}
           onStartCall={(c, type) => handleStartCall(c, type)}
           onShareFiles={(c) => openMediaFor(c.cabinNumber)}
+          onRecordingSaved={() => { void loadLabData(); }}
           language={language}
         />
       )}
@@ -458,7 +592,7 @@ export function App() {
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
       {activeCall && user && <CallModal key={activeCall.roomId} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} />}
       {recordingsOpen && <RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} />}
-      {adminOpen && <AdminModal onClose={() => setAdminOpen(false)} language={language} />}
+      {adminOpen && <AdminModal onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} />}
       {helpOpen && <HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} />}
     </div>
   );

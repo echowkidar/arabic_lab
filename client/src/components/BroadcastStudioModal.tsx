@@ -3,7 +3,7 @@ import { Language, User } from '../types';
 import { X, RadioTower, ScreenShare, ScreenShareOff, Video, VideoOff, Mic, MicOff, Users, Square } from 'lucide-react';
 import { t, tf } from '../i18n';
 import { socket } from '../services/socket';
-import { createPeer, closePeersByPurpose, addMediaTrack, getSender, setOutgoingTrack, sendMeta } from '../services/rtcEngine';
+import { createPeer, closePeer, closePeersByPurpose, addMediaTrack, getSender, setOutgoingTrack, sendMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
 
 interface BroadcastStudioModalProps {
@@ -33,6 +33,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   // cabinNumber -> peer + its senders, so screen/audio swaps never touch the webcam sender
   const peersRef = useRef<Map<number, { sessionId: string; audio: RTCRtpSender | null; video: RTCRtpSender | null }>>(new Map());
   const isBroadcastingRef = useRef(false);
+  const lastStartRef = useRef<any>(null);
   const isScreenSharingRef = useRef(false);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -157,20 +158,44 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       });
       setViewerCount(peersRef.current.size);
     };
+    const onViewerLeft = (data: { cabinNumber: number }) => {
+      const n = Number(data?.cabinNumber);
+      const p = peersRef.current.get(n);
+      if (!p) return;
+      closePeer(p.sessionId);
+      peersRef.current.delete(n);
+      setViewerCount(peersRef.current.size);
+    };
+    // Socket reconnected while on air: the server forgot the broadcast, so announce it again.
+    const onReconnect = () => {
+      if (!isBroadcastingRef.current || !lastStartRef.current) return;
+      closePeersByPurpose('broadcast');
+      peersRef.current.clear();
+      setViewerCount(0);
+      socket.emit('broadcast:start', lastStartRef.current);
+    };
     socket.on('broadcast:viewer-ready', onReady);
-    return () => { socket.off('broadcast:viewer-ready', onReady); };
+    socket.on('broadcast:viewer-left', onViewerLeft);
+    socket.on('connect', onReconnect);
+    return () => {
+      socket.off('broadcast:viewer-ready', onReady);
+      socket.off('broadcast:viewer-left', onViewerLeft);
+      socket.off('connect', onReconnect);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const startBroadcast = () => {
     isBroadcastingRef.current = true;
     setIsBroadcasting(true);
-    socket.emit('broadcast:start', {
+    const payload = {
       type: target,
       selectedCabins,
       options: { hasScreen: isScreenSharing, hasWebcam: shareWebcam, hasAudio: shareMic },
       title: `${professorName} — Arabic Lab Live`,
-    });
+    };
+    lastStartRef.current = payload;
+    socket.emit('broadcast:start', payload);
   };
   const stopBroadcast = () => {
     isBroadcastingRef.current = false;

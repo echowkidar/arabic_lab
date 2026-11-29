@@ -1,3 +1,4 @@
+import { withDuration } from './mediaDuration';
 // Framework-free multitrack engine on Web Audio (Practice Studio).
 // One AudioContext; every track = AudioBuffer -> per-track GainNode -> master.
 // The timeline clock is derived from ctx.currentTime, so all tracks (and a
@@ -280,7 +281,10 @@ export function startTakeRecorder(stream: MediaStream): TakeRecorder {
   return {
     started,
     stop: () => new Promise<Blob>((resolve) => {
-      const done = () => resolve(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }));
+      const done = () => {
+        const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+        void started.then((t0) => withDuration(blob, performance.now() - t0)).then(resolve, () => resolve(blob));
+      };
       if (mr.state === 'inactive') { done(); return; }
       mr.onstop = done;
       mr.stop();

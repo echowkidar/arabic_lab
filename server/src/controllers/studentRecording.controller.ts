@@ -137,7 +137,7 @@ export async function listAll(req: AuthRequest, res: Response) {
 }
 
 async function notifyStudent(rec: any) {
-  if (rec.cabinNumber) emitTo(cabinRoom(rec.cabinNumber), 'recording:updated', { recording: view(rec) });
+  if (rec.cabinNumber) emitTo(cabinRoom(rec.cabinNumber), 'recording:updated', { recording: view(rec), learnerId: rec.learnerId });
 }
 
 export async function grade(req: AuthRequest, res: Response) {

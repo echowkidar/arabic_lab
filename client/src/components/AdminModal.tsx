@@ -97,10 +97,11 @@ const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
 
 interface AdminModalProps {
   onClose: () => void;
+  onChanged?: () => void;
   language: Language;
 }
 
-export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => {
+export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, language }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'learners' | 'audit' | 'deployment'>('users');
   const [users, setUsers] = useState<User[]>([]);
   const [auditLogs, setAuditLogs] = useState<MonitoringLog[]>([]);
@@ -110,6 +111,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
   const [resettingUser, setResettingUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [perms, setPerms] = useState<Record<number, Perm>>({});
 
   useEffect(() => {
@@ -162,12 +164,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
 
   const handleToggleActive = async (userId: string) => {
     try {
+      setErrorMsg(null);
       await toggleUserActive(userId);
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, isActive: !u.isActive } : u))
       );
-    } catch (e) {
+      onChanged?.();
+    } catch (e: any) {
       console.error(e);
+      setErrorMsg(e?.message || t(language, 'staff.resetFail'));
+      setTimeout(() => setErrorMsg(null), 6000);
     }
   };
 
@@ -231,6 +237,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, language }) => 
           <div className="mx-5 mt-4 px-3 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-sm text-emerald-200 flex items-center gap-2">
             <CircleCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
             <span>{feedback}</span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="mx-5 mt-4 px-3 py-2 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-200" role="alert">
+            {errorMsg}
           </div>
         )}
 

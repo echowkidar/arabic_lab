@@ -2,6 +2,7 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { revokeUserSessions } from '../socket.js';
 
 export async function listUsers(req: AuthRequest, res: Response) {
   try {
@@ -37,6 +38,7 @@ export async function resetPassword(req: AuthRequest, res: Response) {
       data: { passwordHash },
       select: { id: true, username: true, name: true },
     });
+    revokeUserSessions(updated.id, 'PASSWORD_RESET');
 
     return res.json({ success: true, message: `Password reset successfully for ${updated.name}` });
   } catch (error: any) {
@@ -50,11 +52,26 @@ export async function toggleActive(req: AuthRequest, res: Response) {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    if (user.isActive) {
+      if (userId === req.user?.id) {
+        return res.status(409).json({ error: 'You cannot disable your own account.' });
+      }
+      if (user.role === 'ADMIN' || user.role === 'PROFESSOR') {
+        const others = await prisma.user.count({
+          where: { id: { not: userId }, isActive: true, role: { in: ['ADMIN', 'PROFESSOR'] } },
+        });
+        if (others === 0) {
+          return res.status(409).json({ error: 'Cannot disable the last active admin/professor account.' });
+        }
+      }
+    }
+
     const updated = await prisma.user.update({
       where: { id: userId },
       data: { isActive: !user.isActive },
       select: { id: true, username: true, isActive: true },
     });
+    if (!updated.isActive) revokeUserSessions(updated.id, 'DISABLED');
 
     return res.json({ success: true, user: updated });
   } catch (error: any) {
@@ -65,13 +82,28 @@ export async function toggleActive(req: AuthRequest, res: Response) {
 export async function updateCabin(req: AuthRequest, res: Response) {
   try {
     const { userId, cabinNumber } = req.body;
+    let cabin: number | null = null;
+    if (cabinNumber !== null && cabinNumber !== undefined && cabinNumber !== '') {
+      cabin = Number(cabinNumber);
+      if (!Number.isInteger(cabin) || cabin < 1 || cabin > 25) {
+        return res.status(400).json({ error: 'Cabin number must be between 1 and 25.' });
+      }
+      const holder = await prisma.user.findFirst({
+        where: { cabinNumber: cabin, id: { not: String(userId) } },
+        select: { name: true },
+      });
+      if (holder) return res.status(409).json({ error: `Cabin ${cabin} is already assigned to ${holder.name}.` });
+    }
     const updated = await prisma.user.update({
       where: { id: userId },
-      data: { cabinNumber: cabinNumber ? Number(cabinNumber) : null },
+      data: { cabinNumber: cabin },
       select: { id: true, username: true, cabinNumber: true },
     });
+    revokeUserSessions(updated.id, 'CABIN_CHANGED');
     return res.json({ success: true, user: updated });
   } catch (error: any) {
+    if (error?.code === 'P2002') return res.status(409).json({ error: 'That cabin is already assigned to another user.' });
+    if (error?.code === 'P2025') return res.status(404).json({ error: 'User not found' });
     return res.status(500).json({ error: error.message });
   }
 }
