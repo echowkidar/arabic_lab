@@ -17,7 +17,6 @@ import { StudentCabinView } from './components/StudentCabinView';
 import { LoginView } from './components/LoginView';
 import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
-import { isElectron } from './services/mediaCapture';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Search, Video, Hand } from 'lucide-react';
@@ -464,17 +463,9 @@ export function App() {
     setIncomingCall(null);
   };
 
-  // Desktop app only: a slim centred credit line at the very top of the window.
-  const creditStrip = isElectron() ? (
-    <div className="sticky top-0 z-[60] -mx-4 md:-mx-6 mb-3 py-1 text-center text-[11px] font-medium tracking-wide text-slate-500 bg-[var(--bg-primary)]/90 border-b border-white/5">
-      {t(language, 'core.developedBy')}
-    </div>
-  ) : null;
-
   if (!user) {
     return (
       <>
-        {creditStrip && <div className="px-4">{creditStrip}</div>}
         <LoginView onLoginSuccess={handleLoginSuccess} language={language} onSelectLanguage={setLanguage} />
         {authNotice && (
           <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="alert">
@@ -512,8 +503,7 @@ export function App() {
   const cardSize: 'md' | 'lg' | 'xl' = fitMode && fitCount <= 2 ? 'xl' : fitMode || (gridCols && gridCols <= 3) ? 'lg' : 'md';
 
   return (
-    <div className={`min-h-screen ${creditStrip ? 'pt-0' : 'pt-4 md:pt-6'} px-4 md:px-6 pb-16 max-w-[1800px] mx-auto ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
-      {creditStrip}
+    <div className={`min-h-screen p-4 md:p-6 pb-16 max-w-[1800px] mx-auto ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
       <Navbar
         user={user} onLogout={handleLogout}
         onOpenBroadcast={user.role === 'PROFESSOR' ? () => setBroadcastOpen(true) : undefined}
