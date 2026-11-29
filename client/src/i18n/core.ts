@@ -145,5 +145,4 @@ export const core = {
   'core.grid21to25': { en: '21–25', ar: '21–25', ur: '21–25' },
   'core.gridReset': { en: 'Reset', ar: 'إعادة الضبط', ur: 'ری سیٹ' },
   'core.gridDone': { en: 'Done', ar: 'تم', ur: 'ٹھیک ہے' },
-  'core.developedBy': { en: 'Developed by Zafar Ali Khan', ar: 'تطوير: ظفر علي خان', ur: 'تیار کردہ: ظفر علی خان' },
 } as const;
