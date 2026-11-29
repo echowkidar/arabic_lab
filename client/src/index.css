@@ -70,6 +70,8 @@
   --danger-soft-text-hover: #fecaca;
 
   /* Empty media stage (no video yet): cabin previews, broadcast, live view, calls */
+  --switch-off: rgba(255, 255, 255, 0.16);
+  --switch-off-ring: rgba(255, 255, 255, 0.22);
   --stage-bg: #0e1317;
   --stage-dot: rgba(255, 255, 255, 0.045);
   --stage-glow: rgba(16, 185, 129, 0.09);
@@ -437,6 +439,36 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
 
   .arabic-accent-glow { position: relative; overflow: hidden; }
 
+  /* ---------- Switch (on/off) ---------- */
+  .switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: 38px;
+    height: 22px;
+    border-radius: 9999px;
+    background: var(--switch-off);
+    box-shadow: inset 0 0 0 1px var(--switch-off-ring);
+    cursor: pointer;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .switch:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .switch[aria-checked="true"] { background: var(--accent); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+  .switch:disabled { opacity: 0.5; cursor: not-allowed; }
+  .switch-knob {
+    position: absolute;
+    top: 3px;
+    inset-inline-start: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: inset-inline-start 0.15s ease;
+  }
+  .switch[aria-checked="true"] .switch-knob { inset-inline-start: 19px; }
+
   /* ---------- Media stage ----------
    * .media-stage  live video/screen (always black, like a monitor)
    * .media-empty  nothing playing yet: soft, theme-aware placeholder
@@ -530,6 +562,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   --danger-soft-text: #b91c1c;
   --danger-soft-text-hover: #991b1b;
 
+  --switch-off: #cbd5e1;
+  --switch-off-ring: #b4c0cf;
   --stage-bg: #eef2f6;
   --stage-dot: rgba(15, 23, 42, 0.07);
   --stage-glow: rgba(16, 185, 129, 0.13);

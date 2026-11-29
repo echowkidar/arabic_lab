@@ -9,11 +9,13 @@ interface CabinCardProps {
   onCall: (cabin: Cabin, type: 'VIDEO' | 'AUDIO') => void;
   onShareFiles?: (cabin: Cabin) => void;
   /** 'lg' when the professor shows few cards per row: bigger text and buttons. */
-  size?: 'md' | 'lg';
+  size?: 'md' | 'lg' | 'xl';
+  /** Stretch to the grid cell's height (fit-to-screen layout): the screen preview takes the free space. */
+  fill?: boolean;
   language: Language;
 }
 
-export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, language, size = 'md' }) => {
+export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, language, size = 'md', fill = false }) => {
   const isSpeaking = cabin.online && cabin.audioLevel > 20;
   const hasLiveScreen = Boolean(cabin.online && cabin.screenData);
 
@@ -28,12 +30,13 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
     OFFLINE: t(language, 'core.statusOffline'),
   }[statusKey];
   const displayName = (cabin.student?.name || '').replace(/\s*\(cabin\s*\d+\)\s*$/i, '');
-  const lg = size === 'lg';
+  const lg = size !== 'md';
+  const xl = size === 'xl';
   const level = cabin.online ? Math.max(0, Math.min(100, cabin.audioLevel || 0)) : 0;
 
   return (
     <article
-      className={`glass-card relative flex flex-col overflow-hidden ${
+      className={`glass-card relative flex flex-col overflow-hidden ${fill ? 'h-full' : ''} ${
         cabin.handRaised ? 'hand-raised' : cabin.inCall ? 'in-call' : cabin.online ? 'active-card' : ''
       }`}
       aria-label={tf(language, 'core.cabinN', { n: cabinPad })}
@@ -47,12 +50,12 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
 
       {/* Header: cabin number, student, status */}
       <div className={`flex items-center gap-3 ${lg ? 'px-4 pt-4 pb-3' : 'px-3 pt-3 pb-2.5'}`}>
-        <div className={`shrink-0 rounded-lg flex flex-col items-center justify-center leading-none ring-1 ${cabin.online ? 'bg-emerald-500/12 ring-emerald-400/30 text-emerald-300' : 'bg-white/[0.05] ring-white/10 text-slate-300'} ${lg ? 'w-12 h-12' : 'w-10 h-10'}`}>
+        <div className={`shrink-0 rounded-lg flex flex-col items-center justify-center leading-none ring-1 ${cabin.online ? 'bg-emerald-500/12 ring-emerald-400/30 text-emerald-300' : 'bg-white/[0.05] ring-white/10 text-slate-300'} ${xl ? 'w-14 h-14' : lg ? 'w-12 h-12' : 'w-10 h-10'}`}>
           <span className={`font-medium uppercase tracking-wide opacity-80 ${lg ? 'text-[10px]' : 'text-[9px]'}`}>{t(language, 'cabin')}</span>
-          <span className={`font-bold tabular-nums ${lg ? 'text-lg' : 'text-[15px]'}`}>{cabinPad}</span>
+          <span className={`font-bold tabular-nums ${xl ? 'text-2xl' : lg ? 'text-lg' : 'text-[15px]'}`}>{cabinPad}</span>
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className={`font-semibold text-slate-100 truncate leading-snug ${lg ? 'text-base' : 'text-[14px]'}`} title={displayName || t(language, 'core.unassigned')}>
+          <h3 className={`font-semibold text-slate-100 truncate leading-snug ${xl ? 'text-xl' : lg ? 'text-base' : 'text-[14px]'}`} title={displayName || t(language, 'core.unassigned')}>
             {displayName || t(language, 'core.unassigned')}
           </h3>
           <span className={`status-badge mt-1 ${statusClass}`}>
@@ -65,22 +68,22 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
       {/* Screen preview */}
       <button
         type="button"
-        className={`relative ${lg ? 'mx-4' : 'mx-3'} rounded-lg overflow-hidden ring-1 ring-white/10 aspect-video group cursor-pointer text-left ${hasLiveScreen ? 'media-stage' : 'media-empty'}`}
+        className={`relative ${lg ? 'mx-4' : 'mx-3'} rounded-lg overflow-hidden ring-1 ring-white/10 ${fill ? 'flex-1 min-h-0' : 'aspect-video'} group cursor-pointer text-left ${hasLiveScreen ? 'media-stage' : 'media-empty'}`}
         onClick={() => onMonitor(cabin)}
         title={t(language, 'core.openLiveViewTip')}
       >
         {cabin.online && cabin.screenData ? (
-          <img src={cabin.screenData} alt={tf(language, 'core.cabinScreenAlt', { n: cabinPad })} className="w-full h-full object-cover" />
+          <img src={cabin.screenData} alt={tf(language, 'core.cabinScreenAlt', { n: cabinPad })} className={`w-full h-full ${fill ? 'object-contain' : 'object-cover'}`} />
         ) : (
           // Nothing to show yet: a calm placeholder instead of a black box.
           <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-3 text-center">
-            <span className={`media-empty-icon ${lg ? '' : 'is-sm'} ${cabin.online ? '' : 'is-muted'}`}>
-              <Monitor className={lg ? 'w-6 h-6' : 'w-[18px] h-[18px]'} aria-hidden />
+            <span className={`media-empty-icon ${lg ? '' : 'is-sm'} ${xl ? '!w-16 !h-16 !rounded-2xl' : ''} ${cabin.online ? '' : 'is-muted'}`}>
+              <Monitor className={xl ? 'w-8 h-8' : lg ? 'w-6 h-6' : 'w-[18px] h-[18px]'} aria-hidden />
             </span>
-            <span className={`media-empty-title leading-tight ${lg ? 'text-[15px]' : 'text-[13px]'}`}>
+            <span className={`media-empty-title leading-tight ${xl ? 'text-xl' : lg ? 'text-[15px]' : 'text-[13px]'}`}>
               {cabin.online ? t(language, 'core.screenStarting') : t(language, 'core.notSignedIn')}
             </span>
-            <span className={`media-empty-sub leading-snug ${lg ? 'text-[13px]' : 'text-xs'}`}>
+            <span className={`media-empty-sub leading-snug ${xl ? 'text-base' : lg ? 'text-[13px]' : 'text-xs'}`}>
               {cabin.online ? t(language, 'core.screenStartingSub') : tf(language, 'core.waitingForStudent', { n: cabinPad })}
             </span>
           </div>
@@ -120,19 +123,19 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
       </div>
 
       {/* Actions */}
-      <div className={`grid grid-cols-2 mt-auto ${lg ? 'gap-2 p-4' : 'gap-1.5 p-3'}`}>
-        <button onClick={() => onMonitor(cabin)} className={`btn-outline ${lg ? '' : 'btn-sm'}`} title={t(language, 'core.monitorTip')}>
+      <div className={`grid mt-auto ${xl ? 'grid-cols-4 gap-2 p-4' : lg ? 'grid-cols-2 gap-2 p-4' : 'grid-cols-2 gap-1.5 p-3'}`}>
+        <button onClick={() => onMonitor(cabin)} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.monitorTip')}>
           <Eye className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.monitor')}</span>
         </button>
         {onShareFiles ? (
-          <button onClick={() => onShareFiles(cabin)} className={`btn-outline ${lg ? '' : 'btn-sm'}`} title={t(language, 'core.sendFileTip')}>
+          <button onClick={() => onShareFiles(cabin)} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.sendFileTip')}>
             <FileUp className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.sendFile')}</span>
           </button>
         ) : <span />}
-        <button onClick={() => onCall(cabin, 'VIDEO')} className={`btn-outline ${lg ? '' : 'btn-sm'}`} title={t(language, 'core.videoCallTip')}>
+        <button onClick={() => onCall(cabin, 'VIDEO')} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.videoCallTip')}>
           <Video className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.videoCall')}</span>
         </button>
-        <button onClick={() => onCall(cabin, 'AUDIO')} className={`btn-outline ${lg ? '' : 'btn-sm'}`} title={t(language, 'core.voiceCallTip')}>
+        <button onClick={() => onCall(cabin, 'AUDIO')} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.voiceCallTip')}>
           <Phone className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.voiceCall')}</span>
         </button>
       </div>

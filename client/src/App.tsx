@@ -93,6 +93,19 @@ export function App() {
   const [gridPrefs, setGridPrefsState] = useState<GridPrefs>(() => loadGridPrefs());
   const setGridPrefs = (p: GridPrefs) => { setGridPrefsState(p); saveGridPrefs(p); };
   const effectiveCols = useEffectiveCols(gridPrefs.cols);
+  // Fit-to-screen: with 6 or fewer cabins the cards grow to fill the whole screen.
+  const gridRef = useRef<HTMLElement | null>(null);
+  const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [gridTop, setGridTop] = useState(260);
+  useEffect(() => {
+    const measure = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      if (gridRef.current) setGridTop(gridRef.current.getBoundingClientRect().top + window.scrollY);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
 
   useEffect(() => {
     if (!token) return;
@@ -455,6 +468,17 @@ export function App() {
 
   const isRtl = language === 'ar' || language === 'ur';
 
+  // 1 → full screen, 2 → halves, 3 → thirds, 4 → 2×2, 5–6 → 3×2 (or the professor's own column choice).
+  const fitCount = filteredCabins.length;
+  const AUTO_FIT_COLS: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 2, 5: 3, 6: 3 };
+  const fitCols = fitCount > 0 && fitCount <= 6 ? Math.min(effectiveCols ?? AUTO_FIT_COLS[fitCount], fitCount) : null;
+  const fitRows = fitCols ? Math.ceil(fitCount / fitCols) : 0;
+  const GRID_GAP = 14;
+  const fitRowH = fitRows ? (viewport.h - gridTop - 20 - (fitRows - 1) * GRID_GAP) / fitRows : 0;
+  const fitMode = Boolean(fitCols) && viewport.w >= 900 && fitRowH >= 340;
+  const gridCols = fitMode ? fitCols : effectiveCols;
+  const cardSize: 'md' | 'lg' | 'xl' = fitMode && fitCount <= 2 ? 'xl' : fitMode || (gridCols && gridCols <= 3) ? 'lg' : 'md';
+
   return (
     <div className={`min-h-screen p-4 md:p-6 pb-16 max-w-[1800px] mx-auto ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
       <Navbar
@@ -570,10 +594,13 @@ export function App() {
             </div>
           )}
 
-          <section className={`cabin-grid ${effectiveCols ? 'is-fixed' : ''}`} aria-busy={cabins.length === 0}
-            style={effectiveCols ? ({ gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))` } as React.CSSProperties) : undefined}>
+          <section ref={gridRef} className={`cabin-grid ${gridCols ? 'is-fixed' : ''}`} aria-busy={cabins.length === 0}
+            style={gridCols ? ({
+              gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
+              ...(fitMode ? { gridTemplateRows: `repeat(${fitRows}, ${Math.floor(fitRowH)}px)`, gap: GRID_GAP } : {}),
+            } as React.CSSProperties) : undefined}>
             {/* Loading: skeleton cards instead of an empty page */}
-            {cabins.length === 0 && Array.from({ length: 10 }).map((_, i) => (
+            {cabins.length === 0 && Array.from({ length: Math.min(10, gridPrefs.cabins?.length ?? 10) }).map((_, i) => (
               <div key={`sk-${i}`} className="glass-card p-3 space-y-3 animate-pulse" aria-hidden>
                 <div className="flex items-center justify-between">
                   <div className="space-y-1.5"><div className="h-2.5 w-12 rounded bg-white/10" /><div className="h-3.5 w-24 rounded bg-white/10" /></div>
@@ -584,7 +611,7 @@ export function App() {
               </div>
             ))}
             {filteredCabins.map((cabin) => (
-              <CabinCard key={cabin.cabinNumber} size={effectiveCols && effectiveCols <= 3 ? 'lg' : 'md'} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
+              <CabinCard key={cabin.cabinNumber} size={cardSize} fill={fitMode} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
             ))}
           </section>
         </main>

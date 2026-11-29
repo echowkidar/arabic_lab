@@ -8,6 +8,7 @@ import { formatDuration } from '../../services/recorder';
 import { touchLearner } from '../../services/learnerSession';
 import { PracticeTrack, MAX_PRACTICE_TRACKS } from '../../services/practiceApi';
 import { ConfirmDialog } from './ConfirmDialog';
+import { useTheme } from '../../services/theme';
 
 const HEAD_W = 180;
 const ROW_H = 72;
@@ -76,6 +77,7 @@ function niceStep(pps: number): number {
 export const MultitrackView: React.FC<MultitrackViewProps> = ({
   language, reference, tracks, readOnly, resolveReferenceUrl, resolveTrackUrl, uploadTake, onTrackAdded, onRename, onVolume, onMute, onDelete,
 }) => {
+  const [theme] = useTheme();
   const engineRef = useRef<MultitrackEngine | null>(null);
   const eng = () => (engineRef.current ??= new MultitrackEngine());
   const known = useRef<Set<string>>(new Set());
@@ -500,7 +502,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                   {peaks && w > 0 && (
                     <div className={`absolute rounded border ${dim} ${accent === 'amber' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/40'}`}
                       style={{ left: row.offsetSec * pps, width: w, top: (ROW_H - WAVE_H) / 2, height: WAVE_H }}>
-                      <Waveform peaks={peaks} width={w} color={accent === 'amber' ? '#fbbf24' : '#34d399'} />
+                      <Waveform peaks={peaks} width={w} color={accent === 'amber' ? (theme === 'light' ? '#d97706' : '#fbbf24') : (theme === 'light' ? '#059669' : '#34d399')} />
                     </div>
                   )}
                   {row.pend && (
@@ -522,7 +524,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                 <div className="flex items-center gap-2 text-xs font-bold text-red-400"><span className="rec-dot" />{t(language, 'recording')}</div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-white tabular-nums">{formatDuration(recElapsed)}</span>
-                  <div className="flex-1 h-2 rounded bg-slate-800 overflow-hidden"><div ref={meterRef} className="h-full bg-emerald-400" style={{ width: '0%' }} /></div>
+                  <div className="flex-1 h-2 rounded bg-white/10 overflow-hidden"><div ref={meterRef} className="h-full bg-emerald-400" style={{ width: '0%' }} /></div>
                 </div>
               </div>
               <div className="relative" style={{ width: totalW }}>
