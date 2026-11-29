@@ -44,5 +44,6 @@ yarn-error.log*
 # Editor & OS files
 .vscode/
 .idea/
+.claude/
 .DS_Store
 Thumbs.db
