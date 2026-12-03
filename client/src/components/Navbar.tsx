@@ -57,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <p className="text-xs text-slate-400 truncate">
             {t(language, 'core.institution')}
           </p>
-          <p className="text-[10px] leading-tight text-slate-400 truncate">
+          <p className="text-[10px] leading-tight text-slate-400 opacity-60 truncate">
             {t(language, 'core.developedBy')}
           </p>
         </div>
