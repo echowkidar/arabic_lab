@@ -9,6 +9,7 @@ export const core = {
   'core.unassigned': { en: 'Unassigned', ar: 'غير معيّن', ur: 'غیر تفویض شدہ' },
   'core.appName': { en: 'Arabic Language Lab', ar: 'مختبر اللغة العربية', ur: 'عربی لینگویج لیب' },
   'core.institution': { en: 'Aligarh Muslim University · Department of Arabic', ar: 'جامعة عليكرة الإسلامية — قسم اللغة العربية', ur: 'علی گڑھ مسلم یونیورسٹی — شعبۂ عربی' },
+  'core.developedBy': { en: 'Developed by Zafar Ali Khan', ar: 'تطوير: ظفر علي خان', ur: 'ڈیولپر: ظفر علی خان' },
   'core.language': { en: 'Language', ar: 'اللغة', ur: 'زبان' },
   'core.desktopApp': { en: 'Desktop app', ar: 'تطبيق سطح المكتب', ur: 'ڈیسک ٹاپ ایپ' },
   'core.web': { en: 'Web', ar: 'المتصفح', ur: 'ویب' },

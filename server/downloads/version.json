@@ -1,12 +1,10 @@
 {
-  "version": "1.7.2",
+  "version": "1.7.3",
   "releaseDate": "2026-12-03",
   "name": "Arabic Language Lab Suite",
   "mandatory": false,
   "downloadUrl": "/api/download/setup",
   "changelog": [
-    "Incoming calls: Accept / Decline always on top, above every dialog, the student monitor popup and fullscreen views",
-    "Desktop app: a floating Accept / Decline popup appears even when the app is minimised, in the tray or behind other programs",
-    "Browser: Windows notification with Accept / Decline buttons while the browser is minimised"
+    "Header: developer credit line under the university name"
   ]
 }
