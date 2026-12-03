@@ -5,7 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.7.2';
 
 // Command line switches for WebRTC and Screen Capture
 const LAN_ORIGINS = process.env.LAB_LAN_ORIGINS ||

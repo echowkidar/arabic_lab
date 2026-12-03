@@ -1,16 +1,12 @@
 {
-  "version": "1.7.1",
-  "releaseDate": "2026-11-29",
+  "version": "1.7.2",
+  "releaseDate": "2026-12-03",
   "name": "Arabic Language Lab Suite",
   "mandatory": false,
   "downloadUrl": "/api/download/setup",
   "changelog": [
-    "Media Library: clear Play, Share, Rename buttons; name your recordings; icons for every file type",
-    "Students: files always selectable, clear teacher-led notice, compact My Recordings list, one unlock form",
-    "Recordings now show their real length; no more Infinity/00:00 progress bars",
-    "Smoother screens: no more flicker in dialogs on lab computers",
-    "Disabled accounts are signed out immediately; better reconnect for calls, hand-raise and broadcast",
-    "Desktop app keeps retrying when the network is late at start-up",
-    "Updates never interrupt a call, monitoring or broadcast"
+    "Incoming calls: Accept / Decline always on top, above every dialog, the student monitor popup and fullscreen views",
+    "Desktop app: a floating Accept / Decline popup appears even when the app is minimised, in the tray or behind other programs",
+    "Browser: Windows notification with Accept / Decline buttons while the browser is minimised"
   ]
 }
