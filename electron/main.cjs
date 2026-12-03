@@ -216,7 +216,12 @@ function createWindow() {
 // student working in another program is not interrupted.
 // ---------------------------------------------------------------------------
 const CALL_POPUP_NAME = 'arabiclab-call';
+// Incoming-call alert with Accept/Decline: must stay above everything, even
+// another program running fullscreen, until the call is answered or declined.
+const INCOMING_POPUP_NAME = 'arabiclab-incoming';
+const POPUP_NAMES = [CALL_POPUP_NAME, INCOMING_POPUP_NAME];
 let callPopupWin = null;
+let incomingPopupWin = null;
 
 function sendWindowState(win) {
   if (!win || win.isDestroyed()) return;
@@ -227,16 +232,24 @@ function sendWindowState(win) {
   });
 }
 
-function placeBottomRight(child, width, height) {
+function placeBottomRight(child, width, height, liftBy = 0) {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) || screen.getPrimaryDisplay();
   const wa = display.workArea;
   const margin = 16;
   child.setBounds({
     x: Math.round(wa.x + wa.width - width - margin),
-    y: Math.round(wa.y + wa.height - height - margin),
+    y: Math.round(Math.max(wa.y, wa.y + wa.height - height - margin - liftBy)),
     width,
     height,
   });
+}
+
+// Keep the incoming alert clear of the running-call popup when both are open.
+function placeIncoming(child) {
+  const [w, h] = child.getSize();
+  const lift = callPopupWin && !callPopupWin.isDestroyed() && callPopupWin.isVisible()
+    ? callPopupWin.getSize()[1] + 12 : 0;
+  placeBottomRight(child, w, h, lift);
 }
 
 function setupCallPopup(win) {
@@ -245,7 +258,7 @@ function setupCallPopup(win) {
   });
 
   win.webContents.setWindowOpenHandler(({ frameName, features }) => {
-    if (frameName !== CALL_POPUP_NAME) return { action: 'allow' };
+    if (!POPUP_NAMES.includes(frameName)) return { action: 'allow' };
     const size = {};
     String(features || '').split(',').forEach((kv) => {
       const [k, v] = kv.split('=').map((x) => (x || '').trim());
@@ -275,6 +288,21 @@ function setupCallPopup(win) {
   });
 
   win.webContents.on('did-create-window', (child, { frameName }) => {
+    if (frameName === INCOMING_POPUP_NAME) {
+      incomingPopupWin = child;
+      child.on('closed', () => {
+        if (incomingPopupWin === child) incomingPopupWin = null;
+        if (!win.isDestroyed()) win.flashFrame(false);
+      });
+      placeIncoming(child);
+      // 'screen-saver' is the highest level: above fullscreen programs and the taskbar.
+      child.setAlwaysOnTop(true, 'screen-saver');
+      child.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      child.showInactive();
+      child.moveTop();
+      if (!win.isFocused()) win.flashFrame(true);
+      return;
+    }
     if (frameName !== CALL_POPUP_NAME) return;
     callPopupWin = child;
     child.on('closed', () => { if (callPopupWin === child) callPopupWin = null; });
@@ -296,7 +324,12 @@ ipcMain.handle('SHOW_MAIN_WINDOW', () => {
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
+  // Windows refuses focus to a background app; a brief always-on-top lets it come forward.
+  mainWindow.setAlwaysOnTop(true);
   mainWindow.focus();
+  mainWindow.moveTop();
+  setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(false); }, 300);
+  mainWindow.flashFrame(false);
 });
 
 ipcMain.handle('RESIZE_CALL_POPUP', (_event, size) => {

@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   showMainWindow: () => ipcRenderer.invoke('SHOW_MAIN_WINDOW'),
   resizeCallPopup: (size) => ipcRenderer.invoke('RESIZE_CALL_POPUP', size),
+  // Separate always-on-top incoming-call popup ('arabiclab-incoming') is handled.
+  incomingPopup: true,
   // Tell the app shell a call/monitoring/broadcast is running so updates wait.
   setBusy: (busy) => ipcRenderer.send('SET_BUSY', Boolean(busy)),
   isElectron: true,

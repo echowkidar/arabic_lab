@@ -7,6 +7,7 @@ type ElectronCallApi = {
   onWindowState?: (cb: (s: MainWindowState) => void) => () => void;
   showMainWindow?: () => Promise<void>;
   resizeCallPopup?: (size: { width: number; height: number }) => Promise<void>;
+  incomingPopup?: boolean;
 };
 
 const api = (): ElectronCallApi | undefined => (window as unknown as { electronAPI?: ElectronCallApi }).electronAPI;
@@ -14,7 +15,10 @@ const api = (): ElectronCallApi | undefined => (window as unknown as { electronA
 /** True when the desktop app supports the floating call popup (EXE v1.7+). */
 export const popupSupported = () => Boolean(api()?.onWindowState && api()?.getWindowState);
 
-export const showMainWindow = () => { void api()?.showMainWindow?.(); };
+/** True when the desktop app has the separate always-on-top incoming-call popup window. */
+export const incomingPopupSupported = () => Boolean(api()?.incomingPopup);
+
+export const showMainWindow =() => { void api()?.showMainWindow?.(); };
 export const resizeCallPopup = (width: number, height: number) => { void api()?.resizeCallPopup?.({ width, height }); };
 
 const browserState = (): MainWindowState => ({
@@ -54,13 +58,13 @@ export function useMainWindowState(): MainWindowState {
  * process for the window name `arabiclab-call`) and returns a node to portal into.
  * The app's stylesheets are copied so the popup uses the same design system.
  */
-export function usePopupWindow(open: boolean, opts: { width: number; height: number; title: string; lang: string; dir: string }): HTMLElement | null {
+export function usePopupWindow(open: boolean, opts: { width: number; height: number; title: string; lang: string; dir: string; name?: string }): HTMLElement | null {
   const [container, setContainer] = useState<HTMLElement | null>(null);
-  const { width, height, title, lang, dir } = opts;
+  const { width, height, title, lang, dir, name = 'arabiclab-call' } = opts;
 
   useEffect(() => {
     if (!open) return;
-    const w = window.open('', 'arabiclab-call', `width=${width},height=${height}`);
+    const w = window.open('', name, `width=${width},height=${height}`);
     if (!w) return;
     const doc = w.document;
     doc.title = title;
@@ -87,7 +91,7 @@ export function usePopupWindow(open: boolean, opts: { width: number; height: num
     };
   // Size changes are applied with resizeCallPopup; don't reopen the window for them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, name]);
 
   useEffect(() => {
     if (!container) return;

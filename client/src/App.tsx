@@ -544,9 +544,11 @@ export function App() {
           fromName={incomingCall.fromName}
           fromCabin={incomingCall.fromCabin}
           callType={incomingCall.callType}
+          roomId={incomingCall.roomId}
           onAccept={() => acceptCall(incomingCall)}
           onReject={rejectIncoming}
           language={language}
+          hasActiveCall={Boolean(activeCall)}
         />
       )}
 

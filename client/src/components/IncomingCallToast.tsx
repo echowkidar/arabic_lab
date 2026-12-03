@@ -1,27 +1,43 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Phone, PhoneOff, PhoneIncoming, Video } from 'lucide-react';
 import { Language } from '../types';
 import { t, tf } from '../i18n';
+import {
+  incomingPopupSupported, popupSupported, showMainWindow, useMainWindowState, usePopupWindow,
+} from '../services/callPopup';
 
 interface IncomingCallToastProps {
   fromName: string;
   fromCabin?: number;
   callType: 'VIDEO' | 'AUDIO';
+  roomId?: string;
   onAccept: () => void;
   onReject: () => void;
   language: Language;
+  /** A call is already running (its own floating popup may be open). */
+  hasActiveCall?: boolean;
 }
 
-// A compact corner pill so the professor's desktop/monitoring stays usable
-// while a student is calling (does NOT block the screen like a modal).
-export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
-  fromName, fromCabin, callType, onAccept, onReject, language,
-}) => {
-  const ringRef = useRef<ReturnType<typeof setInterval> | null>(null);
+// Above every in-app layer (modals 999, confirm 1100, document viewer 1000, call 80).
+const TOP_Z = 2147483000;
+// Fullscreen elements that cannot hold the toast as a child.
+const LEAF_TAGS = new Set(['VIDEO', 'AUDIO', 'IFRAME', 'IMG', 'CANVAS', 'EMBED', 'OBJECT']);
 
+function useFullscreenElement(): Element | null {
+  const [el, setEl] = useState<Element | null>(() => document.fullscreenElement);
   useEffect(() => {
-    // Soft periodic ring using WebAudio (no asset dependency)
-    const Ctx = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
+    const h = () => setEl(document.fullscreenElement);
+    document.addEventListener('fullscreenchange', h);
+    return () => document.removeEventListener('fullscreenchange', h);
+  }, []);
+  return el;
+}
+
+/** Soft periodic ring using WebAudio (no asset dependency). Played once, whatever is on screen. */
+function useRing() {
+  useEffect(() => {
+    const Ctx = (window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext) as typeof AudioContext;
     const ring = () => {
       try {
         const ctx = new Ctx();
@@ -37,38 +53,134 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
       } catch { /* noop */ }
     };
     ring();
-    ringRef.current = setInterval(ring, 2500);
-    return () => { if (ringRef.current) clearInterval(ringRef.current); };
+    const id = setInterval(ring, 2500);
+    return () => clearInterval(id);
   }, []);
+}
 
-  return (
-    <div className="fixed bottom-5 right-5 z-[60] w-80 glass-panel-elevated p-4 animate-in slide-in-from-bottom-4">
+/**
+ * Incoming call alert that the professor can always answer:
+ * - inside the app it sits above every modal / student popup, and inside a fullscreen view;
+ * - when the app window is minimised, hidden to the tray, or behind another window or
+ *   program, the desktop app also shows an always-on-top floating popup with the buttons;
+ * - in a plain browser tab that is in the background, a system notification is shown.
+ */
+export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
+  fromName, fromCabin, callType, roomId, onAccept, onReject, language, hasActiveCall,
+}) => {
+  useRing();
+  const isRtl = language === 'ar' || language === 'ur';
+  const dir = isRtl ? 'rtl' : 'ltr';
+  const fsEl = useFullscreenElement();
+  const fsIsLeaf = Boolean(fsEl && LEAF_TAGS.has(fsEl.tagName));
+
+  const winState = useMainWindowState();
+  const appInFront = winState.visible && !winState.minimized && winState.focused;
+  const desktop = popupSupported();
+  // New desktop builds have a dedicated incoming-call popup window; older ones share the
+  // call popup window, which must not be taken over while a call is running.
+  const popupName = incomingPopupSupported() ? 'arabiclab-incoming' : 'arabiclab-call';
+  const canPopup = desktop && (incomingPopupSupported() || !hasActiveCall);
+  const showPopup = canPopup && (!appInFront || fsIsLeaf);
+  const popupRoot = usePopupWindow(showPopup, {
+    width: 340,
+    height: 124,
+    title: `${fromName} — ${t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice')}`,
+    lang: language,
+    dir,
+    name: popupName,
+  });
+
+  // A fullscreen <video>/<iframe> cannot show the toast; without the desktop popup, leave fullscreen.
+  useEffect(() => {
+    if (fsIsLeaf && !canPopup) document.exitFullscreen?.().catch(() => {});
+  }, [fsIsLeaf, canPopup]);
+
+  // Plain browser (no desktop app): background tab -> system notification.
+  useEffect(() => {
+    if (desktop || typeof Notification === 'undefined') return;
+    let note: Notification | null = null;
+    let cancelled = false;
+    const show = () => {
+      if (cancelled || (document.visibilityState === 'visible' && document.hasFocus())) return;
+      try {
+        note = new Notification(fromName, {
+          body: t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice'),
+          tag: roomId || 'arabiclab-incoming',
+          requireInteraction: true,
+        });
+        note.onclick = () => { window.focus(); note?.close(); };
+      } catch { /* notifications unavailable */ }
+    };
+    if (Notification.permission === 'granted') show();
+    else if (Notification.permission === 'default') Notification.requestPermission().then(show).catch(() => {});
+    return () => { cancelled = true; note?.close(); };
+  }, [desktop, fromName, callType, roomId, language]);
+
+  const accept = () => {
+    // The call window opens in the normal page, which a fullscreen view would hide.
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    onAccept();
+    // Answered from the floating popup / another program: bring the app forward for the call.
+    if (desktop && !appInFront) showMainWindow();
+    else window.focus();
+  };
+
+  const subtitle = (
+    <>
+      {t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice')}
+      {fromCabin ? ` • ${tf(language, 'core.cabinN', { n: String(fromCabin).padStart(2, '0') })}` : ''}
+    </>
+  );
+  const icon = callType === 'VIDEO' ? <Video className="w-4 h-4" aria-hidden /> : <PhoneIncoming className="w-4 h-4" aria-hidden />;
+  const buttons = (
+    <div className="flex items-center gap-2 mt-3">
+      <button onClick={accept} className="btn-primary btn-sm flex-1">
+        <Phone className="w-3.5 h-3.5" aria-hidden /> {t(language, 'core.accept')}
+      </button>
+      <button onClick={onReject} className="btn-danger btn-sm flex-1">
+        <PhoneOff className="w-3.5 h-3.5" aria-hidden /> {t(language, 'core.decline')}
+      </button>
+    </div>
+  );
+  const body = (
+    <>
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-300 flex items-center justify-center shrink-0">
-          {callType === 'VIDEO' ? <Video className="w-4 h-4" aria-hidden /> : <PhoneIncoming className="w-4 h-4" aria-hidden />}
+          {icon}
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-white truncate">{fromName}</div>
-          <div className="text-xs text-slate-400">
-            {t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice')}
-            {fromCabin ? ` • ${tf(language, 'core.cabinN', { n: String(fromCabin).padStart(2, '0') })}` : ''}
-          </div>
+          <div className="text-xs text-slate-400">{subtitle}</div>
         </div>
       </div>
-      <div className="flex items-center gap-2 mt-3">
-        <button
-          onClick={onAccept}
-          className="btn-primary btn-sm flex-1"
-        >
-          <Phone className="w-3.5 h-3.5" aria-hidden /> {t(language, 'core.accept')}
-        </button>
-        <button
-          onClick={onReject}
-          className="btn-danger btn-sm flex-1"
-        >
-          <PhoneOff className="w-3.5 h-3.5" aria-hidden /> {t(language, 'core.decline')}
-        </button>
-      </div>
-    </div>
+      {buttons}
+    </>
   );
+
+  // In-app toast: portal into the fullscreen element when there is one (only it is painted
+  // in fullscreen), otherwise into <body> so no stacking context can hide it.
+  const host = fsEl && !fsIsLeaf ? fsEl : document.body;
+  const toast = createPortal(
+    <div
+      dir={dir}
+      role="alertdialog"
+      aria-live="assertive"
+      aria-label={fromName}
+      className="fixed bottom-5 right-5 w-80 glass-panel-elevated p-4 animate-in slide-in-from-bottom-4 ring-2 ring-emerald-400/60 shadow-2xl"
+      style={{ zIndex: TOP_Z }}
+    >
+      {body}
+    </div>,
+    host,
+  );
+
+  const popup = popupRoot && createPortal(
+    <div dir={dir} className="h-screen w-screen p-3 overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)' }}>
+      {body}
+    </div>,
+    popupRoot,
+  );
+
+  return <>{toast}{popup}</>;
 };
