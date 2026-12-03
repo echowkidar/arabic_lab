@@ -19,6 +19,7 @@ import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, re
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { askNotificationPermissionOnGesture, registerCallWorker } from './services/callNotify';
 import { Search, Video, Hand } from 'lucide-react';
 
 export function App() {
@@ -242,6 +243,16 @@ export function App() {
 
   // Professor changed this cabin's permissions (classmate calls / sign out).
   const isStudentUser = user?.role === 'STUDENT';
+
+  // Browser (not desktop app): get the call notification worker ready, and ask the
+  // professor for notification permission on their first click so calls can be
+  // answered while the browser is minimised.
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn) return;
+    void registerCallWorker();
+    return isStudentUser ? undefined : askNotificationPermissionOnGesture();
+  }, [signedIn, isStudentUser]);
   useEffect(() => {
     if (!isStudentUser) return;
     const onPerms = (data: { allowPeerCalls?: boolean; allowLogout?: boolean }) => {

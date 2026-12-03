@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Phone, PhoneOff, PhoneIncoming, Video } from 'lucide-react';
 import { Language } from '../types';
@@ -6,6 +6,7 @@ import { t, tf } from '../i18n';
 import {
   incomingPopupSupported, popupSupported, showMainWindow, useMainWindowState, usePopupWindow,
 } from '../services/callPopup';
+import { notificationsAvailable, onCallNotificationAction, showCallNotification } from '../services/callNotify';
 
 interface IncomingCallToastProps {
   fromName: string;
@@ -96,26 +97,51 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
     if (fsIsLeaf && !canPopup) document.exitFullscreen?.().catch(() => {});
   }, [fsIsLeaf, canPopup]);
 
-  // Plain browser (no desktop app): background tab -> system notification.
+  // Plain browser (no desktop app): while the tab is minimised / in the background, a Windows
+  // notification with Accept / Decline buttons. Shown again if the professor leaves the tab
+  // while it is still ringing; closed once the page is back in front.
+  const actionsRef = useRef({ accept: () => {}, reject: () => {} });
   useEffect(() => {
-    if (desktop || typeof Notification === 'undefined') return;
-    let note: Notification | null = null;
-    let cancelled = false;
-    const show = () => {
-      if (cancelled || (document.visibilityState === 'visible' && document.hasFocus())) return;
-      try {
-        note = new Notification(fromName, {
-          body: t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice'),
-          tag: roomId || 'arabiclab-incoming',
-          requireInteraction: true,
-        });
-        note.onclick = () => { window.focus(); note?.close(); };
-      } catch { /* notifications unavailable */ }
+    if (desktop || !notificationsAvailable()) return;
+    const room = roomId || 'call';
+    let close: (() => void) | null = null;
+    let showing = false;
+    let alive = true;
+    const inFront = () => document.visibilityState === 'visible' && document.hasFocus();
+    const sync = async () => {
+      if (!alive) return;
+      if (inFront()) { close?.(); close = null; showing = false; return; }
+      if (showing) return;
+      showing = true;
+      const c = await showCallNotification({
+        title: fromCabin ? `${fromName} · ${tf(language, 'core.cabinN', { n: String(fromCabin).padStart(2, '0') })}` : fromName,
+        body: t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice'),
+        roomId: room,
+        acceptLabel: t(language, 'core.accept'),
+        declineLabel: t(language, 'core.decline'),
+      });
+      if (alive) close = c; else c();
     };
-    if (Notification.permission === 'granted') show();
-    else if (Notification.permission === 'default') Notification.requestPermission().then(show).catch(() => {});
-    return () => { cancelled = true; note?.close(); };
-  }, [desktop, fromName, callType, roomId, language]);
+    void sync();
+    const onChange = () => { void sync(); };
+    window.addEventListener('blur', onChange);
+    window.addEventListener('focus', onChange);
+    document.addEventListener('visibilitychange', onChange);
+    const offAction = onCallNotificationAction((action, r) => {
+      if (r !== room) return;
+      showing = false;
+      if (action === 'accept') actionsRef.current.accept();
+      else if (action === 'decline') actionsRef.current.reject();
+    });
+    return () => {
+      alive = false;
+      close?.();
+      offAction();
+      window.removeEventListener('blur', onChange);
+      window.removeEventListener('focus', onChange);
+      document.removeEventListener('visibilitychange', onChange);
+    };
+  }, [desktop, fromName, fromCabin, callType, roomId, language]);
 
   const accept = () => {
     // The call window opens in the normal page, which a fullscreen view would hide.
@@ -125,6 +151,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
     if (desktop && !appInFront) showMainWindow();
     else window.focus();
   };
+  actionsRef.current = { accept, reject: onReject };
 
   const subtitle = (
     <>
