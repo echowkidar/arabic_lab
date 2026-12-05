@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor } from 'lucide-react';
 import { popupSupported, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
@@ -29,11 +29,22 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const [screenIsMain, setScreenIsMain] = useState(true);
   const [sendingAutoScreen, setSendingAutoScreen] = useState(false);
   const autoScreenRef = useRef<MediaStream | null>(null);
+  // The student's screen is sent only when the professor asks for it (button),
+  // so a call is a normal call and does not duplicate the Monitor view.
+  const [wantScreen, setWantScreen] = useState(false);
+  const [screenUnavailable, setScreenUnavailable] = useState(false);
+  const screenReqRef = useRef('');          // professor: id of the last request
+  const handledScreenReqRef = useRef('');   // student: last request acted on
+  const screenSenderRef = useRef<RTCRtpSender | null>(null);
+  const screenStreamIdRef = useRef('');
   const mountedRef = useRef(true);
   const remoteScreenRef = useRef<HTMLVideoElement | null>(null);
 
   // Student receiving the professor's call: stay small so their work is not interrupted.
   const studentWithProf = currentUser.role === 'STUDENT' && call.peerRole === 'PROFESSOR';
+  // The professor called this student: only the professor can end the call.
+  const canHangUp = !(studentWithProf && !call.isCaller);
+  const profWithStudent = currentUser.role !== 'STUDENT' && call.peerRole === 'STUDENT';
   const [expanded, setExpanded] = useState(!studentWithProf);
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
@@ -147,7 +158,17 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       onMeta: (m) => {
         meta = m;
         setRemoteVideoOn(m.video !== 'off');
-        if (m.screenOn === 'off') setHasRemoteScreen(false);
+        if (m.screenOn === 'off' || m.screenOn === 'unavailable') setHasRemoteScreen(false);
+        if (m.screenOn === 'unavailable' && m.screenReq && m.screenReq === screenReqRef.current) {
+          setScreenUnavailable(true);
+          setWantScreen(false);
+        }
+        // Student side: the professor asked to see (or stop seeing) the screen.
+        if (studentWithProf && m.screenReq && m.screenReq !== handledScreenReqRef.current) {
+          handledScreenReqRef.current = m.screenReq;
+          if (m.wantScreen === 'on') void startAutoScreen(m.screenReq);
+          else stopAutoScreen();
+        }
         inbound.forEach(route);
       },
       onState: (st) => {
@@ -159,31 +180,68 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     const micTrack = composite.getAudioTracks()[0];
     videoSenderRef.current = camTrack ? getSender(sessionId, camTrack) : null;
     audioSenderRef.current = micTrack ? getSender(sessionId, micTrack) : null;
-
-    // Student in a call with the professor (desktop app): also send the screen
-    // by default so the professor can see what the student is doing.
-    if (currentUser.role === 'STUDENT' && c.peerRole === 'PROFESSOR' && isElectron()) {
-      void startAutoScreen();
-    }
   };
 
-  const startAutoScreen = async () => {
+  // Student side, on the professor's request: send the whole screen (desktop app,
+  // no picker). The first time adds a track; later times reuse that sender.
+  const startAutoScreen = async (req: string) => {
+    const unavailable = () => sendMeta(sessionId, { screenOn: 'unavailable', screenReq: req });
+    if (!isElectron()) { unavailable(); return; } // a browser would need the student to pick
+    if (autoScreenRef.current) {
+      sendMeta(sessionId, { screen: screenStreamIdRef.current, screenOn: 'on', screenReq: req });
+      return;
+    }
     try {
       const scr = await getAutoScreenStream(false); // video only; voice stays on the mic track
-      if (!mountedRef.current) { stopStream(scr); return; } // call already ended
-      autoScreenRef.current = scr;
       const track = scr.getVideoTracks()[0];
-      if (!track) return;
-      sendMeta(sessionId, { screen: scr.id, screenOn: 'on' }); // before the renegotiation offer
-      addMediaTrack(sessionId, track, scr);
+      // Call ended, or the professor already said "hide" while we were capturing.
+      if (!mountedRef.current || handledScreenReqRef.current !== req || !track) {
+        stopStream(scr);
+        if (!track) unavailable();
+        return;
+      }
+      autoScreenRef.current = scr;
+      if (screenSenderRef.current) {
+        await screenSenderRef.current.replaceTrack(track);
+        sendMeta(sessionId, { screen: screenStreamIdRef.current, screenOn: 'on', screenReq: req });
+      } else {
+        screenStreamIdRef.current = scr.id;
+        sendMeta(sessionId, { screen: scr.id, screenOn: 'on', screenReq: req }); // before the renegotiation offer
+        screenSenderRef.current = addMediaTrack(sessionId, track, scr);
+      }
       setSendingAutoScreen(true);
       track.addEventListener('ended', () => {
+        if (autoScreenRef.current !== scr) return;
+        autoScreenRef.current = null;
         sendMeta(sessionId, { screenOn: 'off' });
         setSendingAutoScreen(false);
       });
     } catch (e) {
       console.warn('Auto screen for call unavailable:', e);
+      unavailable();
     }
+  };
+
+  const stopAutoScreen = () => {
+    const scr = autoScreenRef.current;
+    if (!scr) return;
+    autoScreenRef.current = null;
+    screenSenderRef.current?.replaceTrack(null).catch(() => {});
+    stopStream(scr);
+    sendMeta(sessionId, { screenOn: 'off' });
+    setSendingAutoScreen(false);
+  };
+
+  // Professor side: ask the student to show / stop showing their screen.
+  const handleToggleStudentScreen = () => {
+    const next = !wantScreen;
+    const req = `${Date.now()}`;
+    screenReqRef.current = req;
+    setWantScreen(next);
+    setScreenUnavailable(false);
+    if (next) setScreenIsMain(true);
+    else setHasRemoteScreen(false);
+    sendMeta(sessionId, { wantScreen: next ? 'on' : 'off', screenReq: req });
   };
 
   // React to acceptance / peer socket id changes (caller side)
@@ -272,7 +330,9 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       const micTrack = micStreamRef.current?.getAudioTracks()[0];
       if (sysAudio) {
         const toMix = [micTrack, sysAudio].filter(Boolean) as MediaStreamTrack[];
-        mixedRef.current = mixAudioTracks(toMix);
+        // System audio also records the other person's voice from our speakers:
+        // silence it while they talk, or they hear themselves (double voice).
+        mixedRef.current = mixAudioTracks(toMix, { duckIndex: toMix.indexOf(sysAudio), duckBy: remoteMainStreamRef.current });
         const outAudio = mixedRef.current?.track || sysAudio;
         audioSenderRef.current = setOutgoingTrack(sessionId, audioSenderRef.current, outAudio, composite);
       }
@@ -338,7 +398,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       <div className="flex items-center gap-1.5 shrink-0">
         {muteBtn}
         {extra}
-        {endBtn}
+        {canHangUp && endBtn}
       </div>
     </div>
   );
@@ -438,6 +498,16 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             autoPlay playsInline muted
             className={hasRemoteScreen ? (screenIsMain ? mainCls : pipCls) : 'hidden'}
           />
+          {screenUnavailable && (
+            <div className="absolute top-4 inset-x-4 z-30 flex justify-center pointer-events-none">
+              <span className="text-xs text-amber-100 bg-black/75 border border-amber-500/40 rounded-lg px-3 py-1.5">{t(language, 'core.studentScreenUnavailable')}</span>
+            </div>
+          )}
+          {wantScreen && !hasRemoteScreen && !screenUnavailable && (
+            <div className="absolute top-4 inset-x-4 z-30 flex justify-center pointer-events-none">
+              <span className="text-xs text-slate-200 bg-black/75 rounded-lg px-3 py-1.5">{t(language, 'core.studentScreenLoading')}</span>
+            </div>
+          )}
           {hasRemoteScreen && (
             <button onClick={() => setScreenIsMain((v) => !v)}
               className="absolute top-4 right-4 z-30 btn-outline btn-sm bg-black/70">
@@ -485,9 +555,17 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             className="btn-outline">
             {isScreenSharing ? <ScreenShareOff className="w-4 h-4" aria-hidden /> : <ScreenShare className="w-4 h-4" aria-hidden />}<span>{t(language, isScreenSharing ? 'core.stopSharing' : 'core.shareScreen')}</span>
           </button>
-          <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
-            <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>
-          </button>
+          {profWithStudent && (
+            <button onClick={handleToggleStudentScreen} disabled={status !== 'connected' && !wantScreen}
+              title={t(language, wantScreen ? 'core.hideStudentScreen' : 'core.viewStudentScreen')} aria-pressed={wantScreen} className="btn-outline">
+              <Monitor className="w-4 h-4" aria-hidden /><span>{t(language, wantScreen ? 'core.hideStudentScreen' : 'core.viewStudentScreen')}</span>
+            </button>
+          )}
+          {canHangUp && (
+            <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
+              <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

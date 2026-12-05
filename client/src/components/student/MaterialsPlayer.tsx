@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Play, Pause, Square, SkipBack, SkipForward, Repeat1, ListVideo, Loader2, Radio, TriangleAlert, RefreshCw, Lock } from 'lucide-react';
+import { Library, Play, Pause, Square, SkipBack, SkipForward, Repeat1, ListVideo, Loader2, Radio, TriangleAlert, RefreshCw, Lock, Maximize2 } from 'lucide-react';
 import { Language, SharedMaterial } from '../../types';
 import { t } from '../../i18n';
 import { listMySharedMedia, getPlaybackUrl } from '../../services/api';
@@ -33,6 +33,20 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const [repeatOne, setRepeatOne] = useState(false);
   const [continuous, setContinuous] = useState(true);
   const mediaRef = useRef<HTMLVideoElement | null>(null);
+  // Our own controls sit under the video; in full screen the browser's controls
+  // take over (play/pause/seek only in self-paced mode, the professor leads otherwise).
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const h = () => setIsFullscreen(Boolean(mediaRef.current && document.fullscreenElement === mediaRef.current));
+    document.addEventListener('fullscreenchange', h);
+    return () => document.removeEventListener('fullscreenchange', h);
+  }, []);
+  const toggleFullscreen = () => {
+    const v = mediaRef.current;
+    if (!v) return;
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else v.requestFullscreen?.().catch(() => {});
+  };
   const autoPlayNext = useRef(false);
   // Teacher-led controls waiting for their file (by mediaId). receivedAt compensates the wait for play.
   const pendingRef = useRef<Map<string, { action: string; time?: number; receivedAt: number; soft?: boolean }>>(new Map());
@@ -337,13 +351,17 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
               </div>
             )}
             {url && (
+              <div className={isVideo ? 'relative group' : 'contents'}>
               <video
                 key={url}
                 ref={mediaRef}
                 src={url}
                 playsInline
                 preload="metadata"
-                className={isVideo ? 'w-full max-h-64 rounded-lg bg-black' : 'hidden'}
+                controls={isFullscreen && !teacherLed}
+                controlsList="nodownload noremoteplayback"
+                onDoubleClick={isVideo ? toggleFullscreen : undefined}
+                className={isVideo ? `w-full rounded-lg bg-black ${isFullscreen ? '' : 'max-h-64'}` : 'hidden'}
                 onLoadedMetadata={onLoaded}
                 onPlay={() => { setPlaying(true); setNeedsGesture(false); }}
                 onPause={() => setPlaying(false)}
@@ -351,6 +369,13 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
                 onEnded={onEnded}
                 onError={recover}
               />
+              {isVideo && (
+                <button onClick={toggleFullscreen} className="absolute top-2 end-2 btn-icon btn-sm bg-black/60 opacity-80 hover:opacity-100 focus:opacity-100"
+                  title={t(language, 'core.fullscreen')} aria-label={t(language, 'core.fullscreen')}>
+                  <Maximize2 className="w-3.5 h-3.5" aria-hidden />
+                </button>
+              )}
+              </div>
             )}
             {teacherLed && needsGesture && url && (
               <div className="flex items-center gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2" role="status">

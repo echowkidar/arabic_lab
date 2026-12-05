@@ -17,10 +17,12 @@ interface StudentCabinViewProps {
   user: User;
   onStartCall: (targetCabin: number | 'PROFESSOR', type: 'VIDEO' | 'AUDIO') => void;
   onBroadcastWatching?: (watching: boolean) => void;
+  /** A call is active: its voices play on our speakers. */
+  inCall?: boolean;
   language: Language;
 }
 
-export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, onBroadcastWatching, language }) => {
+export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, onBroadcastWatching, inCall = false, language }) => {
   const cabinNumber = user.cabinNumber || 1;
   const cabinPad = String(cabinNumber).padStart(2, '0');
 
@@ -41,6 +43,11 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   const webcamStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const mixedRef = useRef<MixedAudio | null>(null);
+  const sysIndexRef = useRef(-1); // desktop-audio input of the monitor mix
+  // Desktop audio records whatever our speakers play. During a call or the
+  // professor's broadcast that is the professor's own voice: sending it back in
+  // the monitor feed makes them hear themselves, so it is silenced then.
+  const muteSysAudioRef = useRef(false);
   const analyzerRef = useRef<AudioAnalyzer | null>(null);
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const watchersRef = useRef<Set<string>>(new Set()); // active monitor sessionIds
@@ -174,7 +181,11 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       if (sysAudio) {
         const toMix = [micTrack, sysAudio].filter(Boolean) as MediaStreamTrack[];
         if (toMix.length > 0) {
-          if (!mixedRef.current) mixedRef.current = mixAudioTracks(toMix);
+          if (!mixedRef.current) {
+            mixedRef.current = mixAudioTracks(toMix);
+            sysIndexRef.current = toMix.indexOf(sysAudio);
+            if (muteSysAudioRef.current) mixedRef.current?.setGain(sysIndexRef.current, 0);
+          }
           audioTrack = mixedRef.current?.track || micTrack;
         }
       }
@@ -254,6 +265,12 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   }, [language]);
 
   useEffect(() => { onBroadcastWatching?.(Boolean(broadcast)); }, [broadcast]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const mute = inCall || Boolean(broadcast);
+    muteSysAudioRef.current = mute;
+    if (sysIndexRef.current >= 0) mixedRef.current?.setGain(sysIndexRef.current, mute ? 0 : 1);
+  }, [inCall, broadcast]);
   useEffect(() => () => onBroadcastWatching?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Never leave a student's recordings unlocked for the next person.

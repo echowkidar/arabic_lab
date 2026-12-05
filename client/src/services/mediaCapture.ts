@@ -88,28 +88,96 @@ export function isElectron(): boolean {
 // whatever file/video is playing on their desktop.
 export interface MixedAudio {
   track: MediaStreamTrack;
+  /** Volume (0..1) of one input, by its index in the tracks passed in. */
+  setGain: (index: number, gain: number) => void;
   stop: () => void;
 }
 
-export function mixAudioTracks(tracks: MediaStreamTrack[]): MixedAudio | null {
-  const live = tracks.filter(Boolean);
-  if (live.length === 0) return null;
+export interface MixOptions {
+  /**
+   * Echo guard. System ("loopback") audio records EVERYTHING the speakers play,
+   * including the other person's voice in a call - sent back, they hear
+   * themselves. While `duckBy` (the remote voice) is active, the input at
+   * `duckIndex` is silenced, so their voice never returns to them.
+   */
+  duckIndex?: number;
+  duckBy?: MediaStream | null;
+}
+
+const DUCK_THRESHOLD = 0.012; // RMS of the remote voice that counts as speech
+const DUCK_HOLD_S = 0.6;      // keep silenced this long after they stop (echo tail)
+
+export function mixAudioTracks(tracks: MediaStreamTrack[], opts: MixOptions = {}): MixedAudio | null {
+  if (tracks.length === 0) return null;
   const Ctx = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
   const ctx = new Ctx();
   const dest = ctx.createMediaStreamDestination();
-  const sources: MediaStreamAudioSourceNode[] = [];
-  live.forEach((t) => {
+  const nodes: AudioNode[] = [];
+  const gains: Array<GainNode | null> = [];
+  tracks.forEach((t, i) => {
     try {
       const src = ctx.createMediaStreamSource(new MediaStream([t]));
-      src.connect(dest);
-      sources.push(src);
-    } catch { /* noop */ }
+      const gain = ctx.createGain();
+      src.connect(gain);
+      let out: AudioNode = gain;
+      if (i === opts.duckIndex) {
+        const duck = ctx.createGain(); // driven by the echo guard below
+        gain.connect(duck);
+        out = duck;
+        nodes.push(duck);
+        startDucking(ctx, duck, opts.duckBy, nodes);
+      }
+      out.connect(dest);
+      nodes.push(src, gain);
+      gains[i] = gain;
+    } catch { gains[i] = null; }
   });
   return {
     track: dest.stream.getAudioTracks()[0],
+    setGain: (index, g) => {
+      const node = gains[index];
+      if (node) node.gain.setTargetAtTime(g, ctx.currentTime, 0.05);
+    },
     stop: () => {
-      sources.forEach((s) => { try { s.disconnect(); } catch { /* noop */ } });
+      nodes.forEach((n) => { try { n.disconnect(); } catch { /* noop */ } });
       ctx.close().catch(() => {});
     },
   };
+}
+
+// Watches the remote voice and pulls `duck` to 0 while it is heard. Runs on the
+// audio clock (ScriptProcessor), so it keeps working while the app is minimised
+// during a screen share - timers would be throttled there.
+function startDucking(ctx: AudioContext, duck: GainNode, remote: MediaStream | null | undefined, nodes: AudioNode[]): void {
+  const remoteAudio = remote?.getAudioTracks().filter((t) => t.readyState === 'live') || [];
+  if (remoteAudio.length === 0) return;
+  try {
+    const src = ctx.createMediaStreamSource(new MediaStream(remoteAudio));
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    const proc = ctx.createScriptProcessor(1024, 1, 1);
+    const sink = ctx.createGain();
+    sink.gain.value = 0; // the processor must reach the destination to run; keep it silent
+    src.connect(analyser);
+    analyser.connect(proc);
+    proc.connect(sink);
+    sink.connect(ctx.destination);
+    nodes.push(src, analyser, proc, sink);
+
+    const buf = new Float32Array(analyser.fftSize);
+    let lastVoiceAt = -Infinity;
+    let ducked = false;
+    proc.onaudioprocess = () => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const now = ctx.currentTime;
+      if (Math.sqrt(sum / buf.length) > DUCK_THRESHOLD) lastVoiceAt = now;
+      const shouldDuck = now - lastVoiceAt < DUCK_HOLD_S;
+      if (shouldDuck === ducked) return;
+      ducked = shouldDuck;
+      // Fast down (before the echo comes back through the speakers), gentle up.
+      duck.gain.setTargetAtTime(shouldDuck ? 0 : 1, now, shouldDuck ? 0.005 : 0.12);
+    };
+  } catch { /* no echo guard on this PC: mixing still works */ }
 }

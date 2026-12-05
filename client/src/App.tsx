@@ -238,6 +238,9 @@ export function App() {
       callType: callData.callType,
       isCaller: false,
     });
+    // Never Monitor + call at once: the student's voice would play twice, and the
+    // monitor's desktop audio would send our own voice back to us (double voice).
+    setActiveMonitorCabin(null);
     setIncomingCall(null);
   };
 
@@ -587,7 +590,7 @@ export function App() {
       )}
 
       {user.role === 'STUDENT' ? (
-        <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} onBroadcastWatching={setWatchingBroadcast} language={language} />
+        <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} onBroadcastWatching={setWatchingBroadcast} inCall={Boolean(activeCall)} language={language} />
       ) : (
         <main className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

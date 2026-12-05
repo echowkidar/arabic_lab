@@ -514,6 +514,12 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   from { opacity: 0; }
   to { opacity: 1; }
 }
+/* Incoming call: the green phone shakes like a ringing handset, then rests. */
+@keyframes ring-wiggle {
+  0%, 50%, 100% { transform: rotate(0deg); }
+  5%, 15%, 25%, 35% { transform: rotate(-14deg); }
+  10%, 20%, 30%, 40% { transform: rotate(14deg); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

@@ -1,10 +1,14 @@
 {
-  "version": "1.7.3",
-  "releaseDate": "2026-12-03",
+  "version": "1.7.4",
+  "releaseDate": "2026-12-05",
   "name": "Arabic Language Lab Suite",
   "mandatory": false,
   "downloadUrl": "/api/download/setup",
   "changelog": [
-    "Header: developer credit line under the university name"
+    "Calls: a student cannot hang up a call the professor started",
+    "Calls: no more double voice (echo) from desktop audio or Monitor during a call",
+    "Calls: student's screen only on request (View student's screen button)",
+    "Lab Materials: full-screen button for videos",
+    "Incoming call: small phone-style Accept/Decline buttons"
   ]
 }

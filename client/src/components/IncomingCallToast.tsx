@@ -85,7 +85,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
   const showPopup = canPopup && (!appInFront || fsIsLeaf);
   const popupRoot = usePopupWindow(showPopup, {
     width: 340,
-    height: 124,
+    height: 72,
     title: `${fromName} — ${t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice')}`,
     lang: language,
     dir,
@@ -160,29 +160,27 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
     </>
   );
   const icon = callType === 'VIDEO' ? <Video className="w-4 h-4" aria-hidden /> : <PhoneIncoming className="w-4 h-4" aria-hidden />;
-  const buttons = (
-    <div className="flex items-center gap-2 mt-3">
-      <button onClick={accept} className="btn-primary btn-sm flex-1">
-        <Phone className="w-3.5 h-3.5" aria-hidden /> {t(language, 'core.accept')}
+  // Phone-style round buttons: red decline, then green accept (pulsing while it rings).
+  const roundBtn = 'relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-white shadow-lg transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-black/40';
+  const acceptLabel = t(language, 'core.accept');
+  const declineLabel = t(language, 'core.decline');
+  const body = (
+    <div className="flex items-center gap-2.5">
+      <div className="w-9 h-9 rounded-full bg-emerald-500/15 ring-1 ring-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+        {icon}
+      </div>
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="text-[13px] font-semibold text-white truncate">{fromName}</div>
+        <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>
+      </div>
+      <button onClick={onReject} className={`${roundBtn} bg-red-500 hover:bg-red-400`} title={declineLabel} aria-label={declineLabel}>
+        <PhoneOff className="w-4 h-4" aria-hidden />
       </button>
-      <button onClick={onReject} className="btn-danger btn-sm flex-1">
-        <PhoneOff className="w-3.5 h-3.5" aria-hidden /> {t(language, 'core.decline')}
+      <button onClick={accept} className={`${roundBtn} bg-emerald-500 hover:bg-emerald-400`} title={acceptLabel} aria-label={acceptLabel}>
+        <span className="absolute inset-0 rounded-full bg-emerald-400/60 animate-ping motion-reduce:hidden" aria-hidden />
+        <Phone className="relative w-4 h-4 animate-[ring-wiggle_1.2s_ease-in-out_infinite] motion-reduce:animate-none" aria-hidden />
       </button>
     </div>
-  );
-  const body = (
-    <>
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-300 flex items-center justify-center shrink-0">
-          {icon}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-white truncate">{fromName}</div>
-          <div className="text-xs text-slate-400">{subtitle}</div>
-        </div>
-      </div>
-      {buttons}
-    </>
   );
 
   // In-app toast: portal into the fullscreen element when there is one (only it is painted
@@ -194,7 +192,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
       role="alertdialog"
       aria-live="assertive"
       aria-label={fromName}
-      className="fixed bottom-5 right-5 w-80 glass-panel-elevated p-4 animate-in slide-in-from-bottom-4 ring-2 ring-emerald-400/60 shadow-2xl"
+      className="fixed bottom-5 right-5 w-[21rem] max-w-[calc(100vw-2.5rem)] glass-panel-elevated !rounded-2xl px-3 py-2.5 animate-in slide-in-from-bottom-4 ring-1 ring-emerald-400/50 shadow-2xl"
       style={{ zIndex: TOP_Z }}
     >
       {body}
@@ -203,7 +201,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
   );
 
   const popup = popupRoot && createPortal(
-    <div dir={dir} className="h-screen w-screen p-3 overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)' }}>
+    <div dir={dir} className="h-screen w-screen px-3 flex flex-col justify-center overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)' }}>
       {body}
     </div>,
     popupRoot,
