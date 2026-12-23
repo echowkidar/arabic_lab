@@ -19,6 +19,7 @@ import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, re
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { holdRefresh, startAutoRefresh } from './services/autoRefresh';
 import { askNotificationPermissionOnGesture, registerCallWorker } from './services/callNotify';
 import { Search, Video, Hand } from 'lucide-react';
 
@@ -454,6 +455,9 @@ export function App() {
   useEffect(() => {
     try { (window as any).electronAPI?.setBusy?.(busy); } catch { /* browser or older desktop build */ }
   }, [busy]);
+  // Desktop app: pick up a new version of these screens while nothing is going on.
+  useEffect(() => { holdRefresh('app', busy || Boolean(incomingCall)); }, [busy, incomingCall]);
+  useEffect(() => startAutoRefresh(), []);
 
   const handleStartCall = (target: Cabin | number | 'PROFESSOR', type: 'VIDEO' | 'AUDIO') => {
     endCurrentCall();
@@ -590,7 +594,7 @@ export function App() {
       )}
 
       {user.role === 'STUDENT' ? (
-        <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} onBroadcastWatching={setWatchingBroadcast} inCall={Boolean(activeCall)} language={language} />
+        <StudentCabinView user={user} onStartCall={(t, ty) => handleStartCall(t, ty)} onBroadcastWatching={setWatchingBroadcast} inCall={Boolean(activeCall)} professorInCall={activeCall?.peerRole === 'PROFESSOR' && (!activeCall.isCaller || Boolean(activeCall.accepted))} language={language} />
       ) : (
         <main className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

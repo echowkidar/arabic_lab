@@ -11,6 +11,7 @@ import { MaterialsPlayer } from './student/MaterialsPlayer';
 import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
+import { holdRefresh } from '../services/autoRefresh';
 import { useMicSwitch } from '../services/useMicSwitch';
 import { createPeer, closePeer, addMediaTrack, getSender, sendMeta } from '../services/rtcEngine';
 
@@ -20,10 +21,12 @@ interface StudentCabinViewProps {
   onBroadcastWatching?: (watching: boolean) => void;
   /** A call is active: its voices play on our speakers. */
   inCall?: boolean;
+  /** That call is with the professor. */
+  professorInCall?: boolean;
   language: Language;
 }
 
-export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, onBroadcastWatching, inCall = false, language }) => {
+export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStartCall, onBroadcastWatching, inCall = false, professorInCall = false, language }) => {
   const cabinNumber = user.cabinNumber || 1;
   const cabinPad = String(cabinNumber).padStart(2, '0');
 
@@ -88,6 +91,12 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     return () => { socket.off('connect', onConnect); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The professor would lose the raised hand if the app refreshed itself.
+  useEffect(() => {
+    holdRefresh('hand', handRaised);
+    return () => holdRefresh('hand', false);
+  }, [handRaised]);
 
   // 1) Auto-acquire mic + webcam on mount (no manual click needed)
   useEffect(() => {
@@ -226,6 +235,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       sendMeta(sessionId, { main: mainStream.id, cam: camStream?.id });
 
       watchersRef.current.add(sessionId);
+      holdRefresh('monitored', true);
     };
 
     const onMonitorStop = (data: { sessionId: string }) => {
@@ -236,6 +246,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       closePeer(data.sessionId);
       watchersRef.current.delete(data.sessionId);
       if (watchersRef.current.size === 0) {
+        holdRefresh('monitored', false);
         // The EXE can re-capture silently next time; in a browser keep the
         // stream the student chose so monitoring keeps working.
         if (isElectron()) {
@@ -253,6 +264,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       socket.off('monitor:start', onMonitorStart); socket.off('monitor:stop', onMonitorStop);
       watchersRef.current.forEach((id) => closePeer(id));
       watchersRef.current.clear();
+      holdRefresh('monitored', false);
       mixedRef.current?.stop();
       mixedRef.current = null;
       stopped.clear();
@@ -495,6 +507,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           cabinNumber={cabinNumber}
           title={broadcast.title}
           onClose={() => setBroadcast(null)}
+          professorInCall={professorInCall}
           language={language}
         />
       )}

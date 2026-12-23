@@ -11,12 +11,14 @@ interface BroadcastViewerModalProps {
   title: string;
   onClose: () => void;
   language: Language;
+  /** In a call with the professor: their voice already comes through the call. */
+  professorInCall?: boolean;
 }
 
 // Student-side live broadcast viewer. Subscribes to the professor's WebRTC
 // stream (screen + voice + desktop audio, with webcam as a PiP track).
 export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
-  professorSocketId, cabinNumber, title, onClose, language,
+  professorSocketId, cabinNumber, title, onClose, language, professorInCall = false,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -28,8 +30,10 @@ export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const sessionId = `bcast:${professorSocketId}:${cabinNumber}`;
-  const isMutedRef = useRef(isMuted);
-  isMutedRef.current = isMuted;
+  // Playing both the broadcast and the call would double the professor's voice.
+  const silent = isMuted || professorInCall;
+  const isMutedRef = useRef(silent);
+  isMutedRef.current = silent;
 
   useEffect(() => {
     let meta: RtcMeta = {};
@@ -82,7 +86,7 @@ export const BroadcastViewerModal: React.FC<BroadcastViewerModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [professorSocketId, cabinNumber]);
 
-  useEffect(() => { if (mainVideoRef.current) mainVideoRef.current.muted = isMuted; }, [isMuted]);
+  useEffect(() => { if (mainVideoRef.current) mainVideoRef.current.muted = silent; }, [silent]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) containerRef.current?.requestFullscreen?.().catch(() => setIsFullscreen(true));

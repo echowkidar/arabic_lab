@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { AudioAnalyzer } from '../../services/audioAnalyzer';
 import { startAudioRecording, ActiveRecording, formatDuration } from '../../services/recorder';
+import { holdRefresh } from '../../services/autoRefresh';
 import { uploadStudentRecording } from '../../services/api';
 import { useLearnerSession, touchLearner, getLearnerSession } from '../../services/learnerSession';
 import { createPracticeFromRecording } from '../../services/practiceApi';
@@ -59,6 +60,12 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     if (take) URL.revokeObjectURL(take.url);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A take that is not saved yet must survive: no automatic app refresh.
+  useEffect(() => {
+    holdRefresh('recorder', phase !== 'idle');
+    return () => holdRefresh('recorder', false);
+  }, [phase]);
 
   // Keep the 5-minute idle lock from firing mid-recording / while reviewing a take.
   useEffect(() => {
