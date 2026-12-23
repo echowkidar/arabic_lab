@@ -5,14 +5,18 @@ import { t, tf } from '../i18n';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, closePeersByPurpose, addMediaTrack, getSender, setOutgoingTrack, sendMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
+import { useMicSwitch } from '../services/useMicSwitch';
+import { MicSettings } from './common/MicSettings';
 
 interface BroadcastStudioModalProps {
   onClose: () => void;
   language: Language;
   currentUser?: User;
+  /** A call or monitor is open: a student's voice is playing on our speakers. */
+  studentAudioPlaying?: boolean;
 }
 
-export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, currentUser }) => {
+export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, currentUser, studentAudioPlaying = false }) => {
   const professorName = currentUser?.name || t(language, 'psProfessor');
 
   const [isBroadcasting, setIsBroadcasting] = useState(false);
@@ -28,6 +32,14 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   const webcamStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const mixedRef = useRef<MixedAudio | null>(null);
+  // Desktop audio records whatever our speakers play. While a student's voice plays
+  // there, it is silenced, or the student hears their own voice in the broadcast.
+  const sysIndexRef = useRef(-1);
+  const muteSysAudioRef = useRef(studentAudioPlaying);
+  useEffect(() => {
+    muteSysAudioRef.current = studentAudioPlaying;
+    if (sysIndexRef.current >= 0) mixedRef.current?.setGain(sysIndexRef.current, studentAudioPlaying ? 0 : 1);
+  }, [studentAudioPlaying]);
   const outRef = useRef<MediaStream>(new MediaStream());         // main outgoing (screen video + voice/desktop audio)
   const camOutRef = useRef<MediaStream>(new MediaStream());      // webcam PiP (separate stream)
   // cabinNumber -> peer + its senders, so screen/audio swaps never touch the webcam sender
@@ -110,6 +122,17 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     });
   };
 
+  // Another microphone was picked: students keep listening without a break.
+  useMicSwitch((mic) => {
+    const old = micStreamRef.current;
+    const track = mic.getAudioTracks()[0];
+    track.enabled = shareMic;
+    micStreamRef.current = mic;
+    if (mixedRef.current) mixedRef.current.replaceInput(old?.getAudioTracks()[0] || null, track);
+    else { setOutTrack('audio', track); applyToPeers(); }
+    stopStream(old);
+  });
+
   const startScreen = async () => {
     setError(null);
     try {
@@ -123,7 +146,10 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       const mic = micStreamRef.current?.getAudioTracks()[0];
       if (sys) {
         mixedRef.current?.stop();
-        mixedRef.current = mixAudioTracks([mic, sys].filter(Boolean) as MediaStreamTrack[]);
+        const toMix = [mic, sys].filter(Boolean) as MediaStreamTrack[];
+        mixedRef.current = mixAudioTracks(toMix);
+        sysIndexRef.current = toMix.indexOf(sys);
+        if (muteSysAudioRef.current) mixedRef.current?.setGain(sysIndexRef.current, 0);
         setOutTrack('audio', mixedRef.current?.track || mic || null);
       }
       isScreenSharingRef.current = true;
@@ -254,6 +280,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
             <button onClick={toggleMic} className="btn-outline btn-sm" aria-pressed={shareMic}>
               {shareMic ? <Mic className="w-3.5 h-3.5" aria-hidden="true" /> : <MicOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{shareMic ? t(language, 'staff.bsMicOn') : t(language, 'staff.bsMicOff')}</span>
             </button>
+            <MicSettings language={language} className="btn-outline btn-sm" panelClassName="start-0 top-full mt-2" />
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="segmented">

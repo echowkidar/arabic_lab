@@ -3,13 +3,41 @@
 // process (electron/main.cjs) which also attaches *system/loopback audio*, so
 // desktop/video playback sound is captured - not just the microphone.
 
-export async function getMicStream(deviceId?: string): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({
-    audio: deviceId
-      ? { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+import { autoMic, findMic, getMicChoice } from './micDevices';
+
+// Opens the microphone chosen in the mic settings, or the automatic one (headset
+// before webcam, to avoid echo). If it is unplugged or fails, falls back to the
+// Windows default so a call never loses its voice.
+export async function getMicStream(): Promise<MediaStream> {
+  const open = (deviceId?: string) => navigator.mediaDevices.getUserMedia({
+    audio: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+    },
     video: false,
   });
+  const pick = async () => {
+    const all = await navigator.mediaDevices.enumerateDevices().catch(() => [] as MediaDeviceInfo[]);
+    const mic = findMic(getMicChoice(), all.filter((d) => d.kind === 'audioinput')) || autoMic(all);
+    return { id: mic?.deviceId, namesHidden: !all.some((d) => d.label) };
+  };
+  const { id, namesHidden } = await pick();
+  if (!id) {
+    const stream = await open();
+    if (!namesHidden) return stream;
+    // First use in a browser: device names are readable only after access is allowed.
+    const better = (await pick()).id;
+    if (!better || better === stream.getAudioTracks()[0]?.getSettings().deviceId) return stream;
+    const next = await open(better).catch(() => null);
+    if (next) stopStream(stream);
+    return next || stream;
+  }
+  try {
+    return await open(id);
+  } catch (e: any) {
+    if (e?.name === 'NotAllowedError') throw e; // access refused: the default would be too
+    return open();
+  }
 }
 
 export async function getWebcamStream(deviceId?: string): Promise<MediaStream> {
@@ -90,6 +118,8 @@ export interface MixedAudio {
   track: MediaStreamTrack;
   /** Volume (0..1) of one input, by its index in the tracks passed in. */
   setGain: (index: number, gain: number) => void;
+  /** Swap one input track (null = there was none yet) without interrupting the mix. */
+  replaceInput: (oldTrack: MediaStreamTrack | null, newTrack: MediaStreamTrack) => void;
   stop: () => void;
 }
 
@@ -114,6 +144,7 @@ export function mixAudioTracks(tracks: MediaStreamTrack[], opts: MixOptions = {}
   const dest = ctx.createMediaStreamDestination();
   const nodes: AudioNode[] = [];
   const gains: Array<GainNode | null> = [];
+  const inputs = new Map<MediaStreamTrack, { src: AudioNode; gain: GainNode }>();
   tracks.forEach((t, i) => {
     try {
       const src = ctx.createMediaStreamSource(new MediaStream([t]));
@@ -130,6 +161,7 @@ export function mixAudioTracks(tracks: MediaStreamTrack[], opts: MixOptions = {}
       out.connect(dest);
       nodes.push(src, gain);
       gains[i] = gain;
+      inputs.set(t, { src, gain });
     } catch { gains[i] = null; }
   });
   return {
@@ -137,6 +169,19 @@ export function mixAudioTracks(tracks: MediaStreamTrack[], opts: MixOptions = {}
     setGain: (index, g) => {
       const node = gains[index];
       if (node) node.gain.setTargetAtTime(g, ctx.currentTime, 0.05);
+    },
+    replaceInput: (oldTrack, newTrack) => {
+      try {
+        const old = oldTrack ? inputs.get(oldTrack) : undefined;
+        const src = ctx.createMediaStreamSource(new MediaStream([newTrack]));
+        const gain = old?.gain ?? ctx.createGain();
+        src.connect(gain);
+        if (old) old.src.disconnect();
+        else { gain.connect(dest); nodes.push(gain); }
+        nodes.push(src);
+        if (oldTrack) inputs.delete(oldTrack);
+        inputs.set(newTrack, { src, gain });
+      } catch (e) { console.warn('Could not switch microphone in the mix:', e); }
     },
     stop: () => {
       nodes.forEach((n) => { try { n.disconnect(); } catch { /* noop */ } });

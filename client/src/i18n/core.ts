@@ -152,4 +152,15 @@ export const core = {
   'core.grid21to25': { en: '21–25', ar: '21–25', ur: '21–25' },
   'core.gridReset': { en: 'Reset', ar: 'إعادة الضبط', ur: 'ری سیٹ' },
   'core.gridDone': { en: 'Done', ar: 'تم', ur: 'ٹھیک ہے' },
+
+  // Microphone settings
+  'core.mic': { en: 'Microphone', ar: 'الميكروفون', ur: 'مائیکروفون' },
+  'core.micSettings': { en: 'Microphone settings', ar: 'إعدادات الميكروفون', ur: 'مائیکروفون کی سیٹنگز' },
+  'core.micHint': { en: 'Choose which microphone to use. Saved on this computer.', ar: 'اختر الميكروفون الذي تريد استخدامه. يُحفظ على هذا الحاسوب.', ur: 'منتخب کریں کہ کون سا مائیکروفون استعمال ہو۔ یہ اس کمپیوٹر پر محفوظ رہتا ہے۔' },
+  'core.micAuto': { en: 'Automatic (headset first)', ar: 'تلقائي (السماعة أولًا)', ur: 'خودکار (پہلے ہیڈسیٹ)' },
+  'core.micN': { en: 'Microphone {n}', ar: 'الميكروفون {n}', ur: 'مائیکروفون {n}' },
+  'core.micTest': { en: 'Speak to test: the bar should move.', ar: 'تكلّم للاختبار: يجب أن يتحرك الشريط.', ur: 'جانچنے کے لیے بولیں: پٹی ہلنی چاہیے۔' },
+  'core.micMissing': { en: 'The chosen microphone is not connected. Using the automatic one.', ar: 'الميكروفون المختار غير متصل. يُستخدم الاختيار التلقائي.', ur: 'منتخب کردہ مائیکروفون منسلک نہیں ہے۔ خودکار مائیکروفون استعمال ہو رہا ہے۔' },
+  'core.micInUse': { en: 'In use:', ar: 'المستخدم الآن:', ur: 'اس وقت استعمال میں:' },
+  'core.micEcho': { en: 'A webcam microphone can cause echo. Choose the headset if you have one.', ar: 'قد يسبب ميكروفون الكاميرا صدى للصوت. اختر السماعة إن وُجدت.', ur: 'ویب کیم کے مائیکروفون سے آواز گونج سکتی ہے۔ اگر ہیڈسیٹ ہے تو اسے منتخب کریں۔' },
 } as const;

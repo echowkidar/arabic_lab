@@ -5,6 +5,7 @@ import { helpUi, pick } from '../help/content';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
 import { ThemeToggle } from './common/ThemeToggle';
+import { MicSettings } from './common/MicSettings';
 import { t, tf } from '../i18n';
 
 interface NavbarProps {
@@ -104,6 +105,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <CircleHelp className="w-4 h-4" aria-hidden /><span className="hidden xl:inline">{pick(helpUi.open, language)}</span>
           </button>
         )}
+
+        <MicSettings language={language} labelClassName={user.role === 'STUDENT' ? '' : 'hidden xl:inline'} />
 
         <ThemeToggle language={language} />
 

@@ -673,7 +673,7 @@ export function App() {
         </ErrorBoundary>
       )}
 
-      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
+      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
       {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
       {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}

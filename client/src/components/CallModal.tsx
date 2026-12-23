@@ -6,6 +6,8 @@ import { popupSupported, showMainWindow, useMainWindowState, usePopupWindow } fr
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
+import { useMicSwitch } from '../services/useMicSwitch';
+import { MicSettings } from './common/MicSettings';
 import { t, tf } from '../i18n';
 
 interface CallModalProps {
@@ -287,6 +289,21 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     micStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
   };
 
+  // Another microphone was picked during the call: swap it without reconnecting.
+  useMicSwitch((mic) => {
+    const old = micStreamRef.current;
+    const oldTrack = old?.getAudioTracks()[0] || null;
+    const track = mic.getAudioTracks()[0];
+    track.enabled = !isMuted;
+    micStreamRef.current = mic;
+    const composite = localCompositeRef.current;
+    if (oldTrack) composite.removeTrack(oldTrack);
+    composite.addTrack(track);
+    if (mixedRef.current) mixedRef.current.replaceInput(oldTrack, track);
+    else if (peerCreatedRef.current) audioSenderRef.current = setOutgoingTrack(sessionId, audioSenderRef.current, track, composite);
+    stopStream(old);
+  });
+
   const handleToggleVideo = () => {
     const next = !isVideoOff;
     setIsVideoOff(next);
@@ -547,6 +564,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           <button onClick={handleToggleMute} title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-pressed={isMuted} className="btn-outline">
             {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
           </button>
+          <MicSettings language={language} className="btn-outline" panelClassName="start-0 bottom-full mb-2" />
           <button onClick={handleToggleVideo} disabled={isScreenSharing} title={t(language, isVideoOff ? 'core.turnCameraOn' : 'core.turnCameraOff')} aria-pressed={isVideoOff} className="btn-outline">
             {isVideoOff ? <VideoOff className="w-4 h-4 text-red-400" aria-hidden /> : <Video className="w-4 h-4" aria-hidden />}<span>{t(language, isVideoOff ? 'core.cameraOffLabel' : 'core.cameraOnLabel')}</span>
           </button>

@@ -11,7 +11,8 @@ import { MaterialsPlayer } from './student/MaterialsPlayer';
 import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
-import { createPeer, closePeer, addMediaTrack, sendMeta } from '../services/rtcEngine';
+import { useMicSwitch } from '../services/useMicSwitch';
+import { createPeer, closePeer, addMediaTrack, getSender, sendMeta } from '../services/rtcEngine';
 
 interface StudentCabinViewProps {
   user: User;
@@ -95,7 +96,8 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       try {
         const mic = await getMicStream().catch(() => null);
         if (cancelled) { stopStream(mic); return; }
-        if (mic) {
+        if (mic && micStreamRef.current) stopStream(mic); // another mic was picked meanwhile
+        else if (mic) {
           micStreamRef.current = mic;
           const analyzer = new AudioAnalyzer();
           analyzer.start(mic, handleLevel);
@@ -124,6 +126,23 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       mixedRef.current?.stop();
     };
   }, []);
+
+  // Another microphone was picked: switch the level bars and any running monitor.
+  useMicSwitch((mic) => {
+    const old = micStreamRef.current;
+    const oldTrack = old?.getAudioTracks()[0] || null;
+    const track = mic.getAudioTracks()[0];
+    micStreamRef.current = mic;
+    analyzerRef.current?.stop();
+    const analyzer = new AudioAnalyzer();
+    analyzer.start(mic, handleLevel);
+    analyzerRef.current = analyzer;
+    if (mixedRef.current) mixedRef.current.replaceInput(oldTrack, track);
+    else if (oldTrack) watchersRef.current.forEach((id) => { getSender(id, oldTrack)?.replaceTrack(track).catch(() => {}); });
+    stopStream(old);
+    setHardwareOk(true);
+    setHardwareError(null);
+  });
 
   // 2) Lightweight grid thumbnail (~every 2s) via Electron desktopCapturer
   useEffect(() => {
