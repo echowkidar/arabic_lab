@@ -14,6 +14,8 @@ import { startAudioRecording, ActiveRecording, formatDuration, formatDateTime, f
 import { socket } from '../../services/socket';
 import { FileKindIcon, FILE_TYPE_LABEL, fileTypeOf } from '../common/FileKindIcon';
 import { ensureFiniteDuration, safeDuration } from '../../services/mediaDuration';
+import { TeacherLedPlayer } from './TeacherLedPlayer';
+import { emitLed, LedAction, LedState } from '../../services/teacherLed';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface MediaLibraryModalProps {
@@ -21,6 +23,8 @@ interface MediaLibraryModalProps {
   language: Language;
   onClose: () => void;
   initialCabins?: number[];
+  /** In a call: its own player takes over, so the file is not heard twice. */
+  inCall?: boolean;
 }
 
 const DOC_EXT = /\.(pdf|docx?|pptx?|ppsx?|pps|xlsx?|csv|txt|rtf|odt|odp|ods)$/i;
@@ -46,7 +50,7 @@ function fileDuration(file: File): Promise<number> {
   });
 }
 
-export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, language, onClose, initialCabins }) => {
+export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, language, onClose, initialCabins, inCall = false }) => {
   const [tab, setTab] = useState<Tab>('library');
   const [items, setItems] = useState<MediaItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -267,7 +271,7 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({ cabins, la
               onPickFiles={() => setTab('library')} />
           )}
 
-          {tab === 'shared' && <SharedTab language={language} />}
+          {tab === 'shared' && <SharedTab language={language} inCall={inCall} />}
         </div>
       </div>
 
@@ -544,114 +548,7 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
 };
 
 // ---------------- Shared-now tab ----------------
-type LedAction = 'play' | 'pause' | 'seek' | 'stop';
-interface LedState { mediaId: string; action: 'play' | 'pause'; time: number; at: number }
-const ledTargets = (s: MediaShare): 'ALL' | number[] => (s.targetType === 'ALL' ? 'ALL' : (s.cabins || []));
-const emitLed = (s: MediaShare, action: LedAction, time: number) =>
-  socket.emit('media:control', { targets: ledTargets(s), mediaId: s.mediaId, action, time });
-
-// Teacher-led preview: the media element is the single source of truth. Every real play / pause /
-// seek / end on it (native controls or our buttons) is relayed to the students exactly once.
-const TeacherLedPlayer: React.FC<{
-  language: Language; share: MediaShare; initial?: LedState; onAction: (a: LedAction) => void;
-}> = ({ language, share, initial, onAction }) => {
-  const elRef = useRef<HTMLMediaElement | null>(null);
-  const muteRef = useRef(false);
-  const probeRef = useRef(false); // duration probe seeks the element: never relay that
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const initialRef = useRef(initial);
-  const onActionRef = useRef(onAction);
-  onActionRef.current = onAction;
-  const isVideo = share.media.kind === 'VIDEO';
-
-  useEffect(() => {
-    let alive = true;
-    getPlaybackUrl('media', share.mediaId)
-      .then((u) => { if (alive) setUrl(u); })
-      .catch((e) => { if (alive) setError(e?.message || t(language, 'cannotPlayFile')); });
-    return () => { alive = false; };
-  }, [share.mediaId, language]);
-
-  useEffect(() => {
-    const el = elRef.current;
-    if (!el || !url) return;
-    let alive = true;
-    const mute = (ms: number) => { muteRef.current = true; window.setTimeout(() => { muteRef.current = false; }, ms); };
-    const send = (a: LedAction) => { if (alive && !muteRef.current && !probeRef.current) { emitLed(share, a, a === 'stop' ? 0 : el.currentTime || 0); onActionRef.current(a); } };
-    const onPlay = () => { setPlaying(true); send('play'); };
-    const onPause = () => { setPlaying(false); if (!el.ended) send('pause'); };
-    const onSeeked = () => send('seek');
-    const onEnded = () => { setPlaying(false); send('stop'); };
-    const applyInitial = () => {
-      // panel opened while students are already listening: join their position
-      const st = initialRef.current;
-      initialRef.current = undefined;
-      if (!st) return;
-      mute(800);
-      const t0 = st.action === 'play' ? st.time + (performance.now() - st.at) / 1000 : st.time;
-      if (Number.isFinite(t0)) el.currentTime = Math.min(t0, safeDuration(el.duration) || t0);
-      if (st.action === 'play') el.play().catch(() => {});
-    };
-    const onMeta = () => {
-      if (probeRef.current) return;
-      probeRef.current = true;
-      void ensureFiniteDuration(el).then(() => {
-        // the restore-seek fires 'seeked' shortly after resolving; keep ignoring it briefly
-        window.setTimeout(() => { probeRef.current = false; }, 600);
-        if (alive) applyInitial();
-      });
-    };
-    el.addEventListener('play', onPlay);
-    el.addEventListener('pause', onPause);
-    el.addEventListener('seeked', onSeeked);
-    el.addEventListener('ended', onEnded);
-    el.addEventListener('loadedmetadata', onMeta);
-    if (el.readyState >= 1) onMeta();
-    return () => {
-      alive = false;
-      el.removeEventListener('play', onPlay);
-      el.removeEventListener('pause', onPause);
-      el.removeEventListener('seeked', onSeeked);
-      el.removeEventListener('ended', onEnded);
-      el.removeEventListener('loadedmetadata', onMeta);
-    };
-  }, [url, share]);
-
-  const play = () => { elRef.current?.play().catch(() => {}); };
-  const pause = () => { elRef.current?.pause(); };
-  const stop = () => {
-    const el = elRef.current;
-    if (el) {
-      muteRef.current = true;
-      el.pause();
-      el.currentTime = 0;
-      window.setTimeout(() => { muteRef.current = false; }, 400);
-    }
-    emitLed(share, 'stop', 0);
-    onAction('stop');
-    setPlaying(false);
-  };
-
-  if (error) return <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>;
-  return (
-    <div className="space-y-2">
-      {!url
-        ? <div className="flex items-center gap-2 text-xs text-slate-400 p-2" role="status"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />{t(language, 'psLoadingAudio')}</div>
-        : isVideo
-          ? <video ref={elRef as React.Ref<HTMLVideoElement>} src={url} controls playsInline className="w-full max-h-72 rounded-lg bg-black" />
-          : <audio ref={elRef as React.Ref<HTMLAudioElement>} src={url} controls className="w-full" />}
-      <div className="flex flex-wrap gap-2">
-        <button onClick={play} disabled={!url || playing} className="btn-primary btn-sm"><Play className="w-3.5 h-3.5" aria-hidden />{t(language, 'play')}</button>
-        <button onClick={pause} disabled={!url || !playing} className="btn-outline btn-sm"><Pause className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'pause')}</button>
-        <button onClick={stop} disabled={!url} className="btn-outline btn-sm"><Square className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'stop')}</button>
-      </div>
-    </div>
-  );
-};
-
-const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
+const SharedTab: React.FC<{ language: Language; inCall: boolean }> = ({ language, inCall }) => {
   const [shares, setShares] = useState<MediaShare[]>([]);
   const [loading, setLoading] = useState(true);
   const [controlId, setControlId] = useState<string | null>(null);
@@ -681,6 +578,8 @@ const SharedTab: React.FC<{ language: Language }> = ({ language }) => {
     socket.on('connect', refreshStates);
     return () => { window.clearInterval(id); socket.off('connect', refreshStates); };
   }, [refreshStates]);
+
+  useEffect(() => { if (inCall) setControlId(null); }, [inCall]);
 
   const openPanel = (s: MediaShare) => {
     if (controlId === s.id) { setControlId(null); return; }

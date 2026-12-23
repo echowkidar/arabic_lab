@@ -404,6 +404,11 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   .pip-webcam-overlay video { width: 100%; height: 100%; object-fit: cover; }
 
   /* ---------- Modal ---------- */
+  /* Teacher-led player: our Play/Pause button is the only one. The browser's bar
+     keeps the timeline and volume (and its own button in full screen). */
+  .led-player:not(:fullscreen)::-webkit-media-controls-play-button,
+  .led-player:not(:fullscreen)::-webkit-media-controls-overlay-play-button { display: none; }
+
   .modal-backdrop {
     position: fixed;
     inset: 0;

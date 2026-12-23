@@ -3,6 +3,7 @@ import { Check, Settings2 } from 'lucide-react';
 import type { Language } from '../../types';
 import { t, tf } from '../../i18n';
 import { AudioAnalyzer } from '../../services/audioAnalyzer';
+import { useEchoGuardSetting } from '../../services/echoGuard';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { findMic, getMicChoice, isWebcamMic, listMics, onMicChange, setMicChoice } from '../../services/micDevices';
 
@@ -28,6 +29,7 @@ export const MicSettings: React.FC<MicSettingsProps> = ({
   const [level, setLevel] = useState(0);
   const [inUse, setInUse] = useState<{ label: string; webcam: boolean } | null>(null);
   const [plugged, setPlugged] = useState(0); // bumped when a device is plugged in / out
+  const [echoGuard, setEchoGuard] = useEchoGuardSetting();
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => onMicChange(() => setChoice(getMicChoice())), []);
@@ -121,6 +123,14 @@ export const MicSettings: React.FC<MicSettingsProps> = ({
               {inUse?.webcam && mics.length > 1 && <p className="text-xs text-amber-200 mt-1.5" role="status">{t(language, 'core.micEcho')}</p>}
             </div>
           )}
+
+          <label className="flex items-start gap-2.5 pt-3 border-t border-white/10 cursor-pointer">
+            <input type="checkbox" checked={echoGuard} onChange={(e) => setEchoGuard(e.target.checked)} className="mt-0.5 accent-emerald-500" />
+            <span>
+              <span className="block text-[13px] text-slate-200">{t(language, 'core.echoGuard')}</span>
+              <span className="block text-[11px] text-slate-400 mt-0.5">{t(language, 'core.echoGuardHint')}</span>
+            </span>
+          </label>
         </div>
       )}
     </div>

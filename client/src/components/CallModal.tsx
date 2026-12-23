@@ -6,8 +6,10 @@ import { popupSupported, showMainWindow, useMainWindowState, usePopupWindow } fr
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
+import { useEchoGuard } from '../services/echoGuard';
 import { useMicSwitch } from '../services/useMicSwitch';
 import { MicSettings } from './common/MicSettings';
+import { CallMediaPanel } from './professor/CallMediaPanel';
 import { t, tf } from '../i18n';
 
 interface CallModalProps {
@@ -63,6 +65,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
 
   // Remote audio always plays from this element, whatever layout is on screen.
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  useEchoGuard(remoteAudioRef);
   const remoteMainStreamRef = useRef<MediaStream | null>(null);
   const remoteScreenStreamRef = useRef<MediaStream | null>(null);
   const localDisplayStreamRef = useRef<MediaStream | null>(null);
@@ -73,6 +76,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const camStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const mixedRef = useRef<MixedAudio | null>(null);
+  // The student already hears the lab file from their own player: while it plays here
+  // too, a screen share must not send it again with the desktop audio.
+  const sysIndexRef = useRef(-1);
+  const labFilePlayingRef = useRef(false);
+  const onLabFilePlaying = (playing: boolean) => {
+    labFilePlayingRef.current = playing;
+    if (sysIndexRef.current >= 0) mixedRef.current?.setGain(sysIndexRef.current, playing ? 0 : 1);
+  };
   const localCompositeRef = useRef<MediaStream>(new MediaStream());
 
   const sessionId = `call:${call.roomId}`;
@@ -270,13 +281,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Video elements are re-created when the layout changes: hand them their streams again.
+  // Audio and video elements are re-created when the layout changes: hand them their streams again.
   useEffect(() => {
     const attach = (el: HTMLMediaElement | null, stream: MediaStream | null) => {
       if (!el || !stream) return;
       if (el.srcObject !== stream) el.srcObject = stream;
       el.play().catch(() => {});
     };
+    attach(remoteAudioRef.current, remoteMainStreamRef.current);
     attach(remoteVideoRef.current, remoteMainStreamRef.current);
     attach(remoteScreenRef.current, remoteScreenStreamRef.current);
     attach(localVideoRef.current, localDisplayStreamRef.current);
@@ -350,6 +362,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         // System audio also records the other person's voice from our speakers:
         // silence it while they talk, or they hear themselves (double voice).
         mixedRef.current = mixAudioTracks(toMix, { duckIndex: toMix.indexOf(sysAudio), duckBy: remoteMainStreamRef.current });
+        sysIndexRef.current = toMix.indexOf(sysAudio);
+        if (labFilePlayingRef.current) mixedRef.current?.setGain(sysIndexRef.current, 0);
         const outAudio = mixedRef.current?.track || sysAudio;
         audioSenderRef.current = setOutgoingTrack(sessionId, audioSenderRef.current, outAudio, composite);
       }
@@ -579,6 +593,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               <Monitor className="w-4 h-4" aria-hidden /><span>{t(language, wantScreen ? 'core.hideStudentScreen' : 'core.viewStudentScreen')}</span>
             </button>
           )}
+          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} />}
           {canHangUp && (
             <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
               <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>

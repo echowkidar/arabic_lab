@@ -678,7 +678,7 @@ export function App() {
       )}
 
       {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
-      {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
+      {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} inCall={Boolean(activeCall)} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
       {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
       {activeCall && user && <ErrorBoundary variant="dialog" onReset={() => setActiveCall(null)}><CallModal key={`call-${activeCall.roomId}`} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} /></ErrorBoundary>}

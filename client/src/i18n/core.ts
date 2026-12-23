@@ -162,5 +162,7 @@ export const core = {
   'core.micTest': { en: 'Speak to test: the bar should move.', ar: 'تكلّم للاختبار: يجب أن يتحرك الشريط.', ur: 'جانچنے کے لیے بولیں: پٹی ہلنی چاہیے۔' },
   'core.micMissing': { en: 'The chosen microphone is not connected. Using the automatic one.', ar: 'الميكروفون المختار غير متصل. يُستخدم الاختيار التلقائي.', ur: 'منتخب کردہ مائیکروفون منسلک نہیں ہے۔ خودکار مائیکروفون استعمال ہو رہا ہے۔' },
   'core.micInUse': { en: 'In use:', ar: 'المستخدم الآن:', ur: 'اس وقت استعمال میں:' },
+  'core.echoGuard': { en: 'Echo guard in calls', ar: 'مانع الصدى في المكالمات', ur: 'کال میں ایکو گارڈ' },
+  'core.echoGuardHint': { en: 'Turn on if you hear your own voice again. The other person gets quieter while you speak.', ar: 'فعّله إذا كنت تسمع صوتك مرة أخرى. ينخفض صوت الطرف الآخر أثناء كلامك.', ur: 'اگر اپنی آواز دوبارہ سنائی دے تو آن کریں۔ آپ کے بولتے وقت دوسرے کی آواز دھیمی ہو جائے گی۔' },
   'core.micEcho': { en: 'A webcam microphone can cause echo. Choose the headset if you have one.', ar: 'قد يسبب ميكروفون الكاميرا صدى للصوت. اختر السماعة إن وُجدت.', ur: 'ویب کیم کے مائیکروفون سے آواز گونج سکتی ہے۔ اگر ہیڈسیٹ ہے تو اسے منتخب کریں۔' },
 } as const;

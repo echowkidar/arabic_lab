@@ -8,11 +8,11 @@ import { autoMic, findMic, getMicChoice } from './micDevices';
 // Opens the microphone chosen in the mic settings, or the automatic one (headset
 // before webcam, to avoid echo). If it is unplugged or fails, falls back to the
 // Windows default so a call never loses its voice.
-export async function getMicStream(): Promise<MediaStream> {
+export async function getMicStream({ autoGain = true } = {}): Promise<MediaStream> {
   const open = (deviceId?: string) => navigator.mediaDevices.getUserMedia({
     audio: {
       ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-      echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      echoCancellation: true, noiseSuppression: true, autoGainControl: autoGain,
     },
     video: false,
   });

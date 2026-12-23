@@ -140,6 +140,11 @@ export const professorHelp: HelpSection[] = [
         ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔',
       },
       {
+        en: 'If you shared an audio or video file in teacher-led mode, press "Lab Materials" in the call window. You hear it together with the student, can pause it and give instructions.',
+        ar: 'إذا شاركت ملفًا صوتيًا أو مرئيًا بوضع قيادة الأستاذ، فاضغط «مواد المختبر» في نافذة المكالمة. تسمعه مع الطالب ويمكنك إيقافه مؤقتًا وإعطاء التعليمات.',
+        ur: 'اگر آپ نے کوئی آڈیو یا ویڈیو فائل پروفیسر کنٹرول میں شیئر کی ہے تو کال ونڈو میں "لیب مواد" دبائیں۔ آپ اسے طالب علم کے ساتھ سنیں گے، روک سکیں گے اور ہدایات دے سکیں گے۔',
+      },
+      {
         en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',
         ar: 'اضغط «إنهاء المكالمة» للانتهاء. إذا لم يُجب أحد خلال 45 ثانية تتوقف المكالمة تلقائيًا.',
         ur: 'ختم کرنے کے لیے "کال ختم کریں" دبائیں۔ اگر 45 سیکنڈ میں جواب نہ ملے تو کال خود رک جاتی ہے۔',
