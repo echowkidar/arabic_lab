@@ -80,7 +80,7 @@ export function clearMediaState(mediaId: string) {
 /** Current position of a teacher-led item, advanced by the time it has been playing. */
 function snapshotState(s: MediaPlayState) {
   const time = s.action === 'play' ? s.time + (Date.now() - s.at) / 1000 : s.time;
-  return { mediaId: s.mediaId, action: s.action, time, targets: s.targets };
+  return { mediaId: s.mediaId, action: s.action, time, targets: s.targets, at: s.at };
 }
 
 /** Both cabins must be allowed by the professor before students may call each other. */
@@ -362,11 +362,12 @@ export function setupSocketServer(io: SocketIOServer) {
       if (!data?.mediaId) return;
       const time = typeof data.time === 'number' && Number.isFinite(data.time) ? Math.max(0, data.time) : 0;
       if (data.action === 'play') {
-        // A cabin has one player: starting this file pauses any other teacher-led file playing there.
-        const overlaps = (a: 'ALL' | number[], b: 'ALL' | number[]) =>
-          a === 'ALL' || b === 'ALL' || a.map(Number).some((n) => b.map(Number).includes(n));
+        // A cabin has one player: this file replaces another one playing in the same cabins. A file
+        // that other cabins also hear keeps its state (one cabin may get its own file in a call).
+        const covers = (a: 'ALL' | number[], b: 'ALL' | number[]) =>
+          a === 'ALL' || (b !== 'ALL' && b.every((n) => a.map(Number).includes(Number(n))));
         mediaStates.forEach((st, id) => {
-          if (id === data.mediaId || st.action !== 'play' || !overlaps(st.targets, data.targets)) return;
+          if (id === data.mediaId || st.action !== 'play' || !covers(data.targets, st.targets)) return;
           const snap = snapshotState(st);
           mediaStates.set(id, { ...st, action: 'pause', time: snap.time, at: Date.now() });
         });
@@ -387,10 +388,12 @@ export function setupSocketServer(io: SocketIOServer) {
       if (typeof ack !== 'function') return;
       const cab = cabinOwnedBy(socket);
       const isStaff = auth.role === 'PROFESSOR' || auth.role === 'ADMIN';
-      const list = [...mediaStates.values()]
-        .filter((st) => isStaff || (cab != null && (st.targets === 'ALL' || st.targets.map(Number).includes(cab))))
-        .map(snapshotState);
-      ack(list);
+      let list = [...mediaStates.values()]
+        .filter((st) => isStaff || (cab != null && (st.targets === 'ALL' || st.targets.map(Number).includes(cab))));
+      // A cabin hears one file: the one started last.
+      const latest = list.filter((st) => st.action === 'play').sort((a, b) => b.at - a.at)[0];
+      if (!isStaff) list = list.filter((st) => st.action !== 'play' || st === latest);
+      ack(list.map(snapshotState));
     });
 
     // ---- 1:1 Calls ----

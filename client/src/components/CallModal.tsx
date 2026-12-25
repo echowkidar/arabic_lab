@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause } from 'lucide-react';
 import { popupSupported, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
@@ -10,16 +10,23 @@ import { useEchoGuard } from '../services/echoGuard';
 import { useMicSwitch } from '../services/useMicSwitch';
 import { MicSettings } from './common/MicSettings';
 import { CallMediaPanel } from './professor/CallMediaPanel';
+import { releaseLed } from '../services/teacherLed';
+import { getRecState, onRecState, pauseRecording, resumeRecording, RecState } from '../services/recordingControl';
 import { t, tf } from '../i18n';
 
 interface CallModalProps {
   call: ActiveCall;
   currentUser: User;
   onEndCall: () => void;
+  /** Another call is in front: this one stays connected, silent both ways. */
+  held?: boolean;
+  /** Calls waiting behind this one. */
+  heldCalls?: ActiveCall[];
+  onSwitchCall?: (roomId: string) => void;
   language: Language;
 }
 
-export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, language }) => {
+export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, held = false, heldCalls = [], onSwitchCall, language }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(call.callType === 'AUDIO');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -49,6 +56,13 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   // The professor called this student: only the professor can end the call.
   const canHangUp = !(studentWithProf && !call.isCaller);
   const profWithStudent = currentUser.role !== 'STUDENT' && call.peerRole === 'STUDENT';
+  // Student: the professor is on another call for a moment.
+  const [onHold, setOnHold] = useState(false);
+  // Professor: is the student recording right now?
+  const [studentRec, setStudentRec] = useState<RecState>('off');
+  const handledRecReqRef = useRef('');
+  const pausedByProfRef = useRef(false);
+  const heldRef = useRef(held);
   const [expanded, setExpanded] = useState(!studentWithProf);
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
@@ -84,6 +98,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     labFilePlayingRef.current = playing;
     if (sysIndexRef.current >= 0) mixedRef.current?.setGain(sysIndexRef.current, playing ? 0 : 1);
   };
+  // Self-paced files the professor played during this call: the student's again afterwards.
+  const borrowedFilesRef = useRef(new Set<string>());
   const localCompositeRef = useRef<MediaStream>(new MediaStream());
 
   const sessionId = `call:${call.roomId}`;
@@ -113,6 +129,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         camStreamRef.current?.getVideoTracks().forEach((t) => composite.addTrack(t));
         localDisplayStreamRef.current = composite;
         if (localVideoRef.current) localVideoRef.current.srcObject = composite;
+        if (heldRef.current) composite.getTracks().forEach((t) => { t.enabled = false; });
       } catch (e) {
         console.warn('Local media error:', e);
       }
@@ -182,6 +199,15 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           if (m.wantScreen === 'on') void startAutoScreen(m.screenReq);
           else stopAutoScreen();
         }
+        setOnHold(m.hold === 'on');
+        if (profWithStudent && m.rec) setStudentRec(m.rec as RecState);
+        // Student side: the professor pauses / continues our recording to give instructions.
+        if (studentWithProf && m.recReq && m.recReq !== handledRecReqRef.current) {
+          handledRecReqRef.current = m.recReq;
+          pausedByProfRef.current = m.recCmd === 'pause';
+          if (m.recCmd === 'pause') pauseRecording();
+          else resumeRecording();
+        }
         inbound.forEach(route);
       },
       onState: (st) => {
@@ -193,6 +219,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     const micTrack = composite.getAudioTracks()[0];
     videoSenderRef.current = camTrack ? getSender(sessionId, camTrack) : null;
     audioSenderRef.current = micTrack ? getSender(sessionId, micTrack) : null;
+    if (studentWithProf) sendMeta(sessionId, { rec: getRecState() });
+    if (heldRef.current) sendMeta(sessionId, { hold: 'on', video: 'off' });
   };
 
   // Student side, on the professor's request: send the whole screen (desktop app,
@@ -260,6 +288,33 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   // React to acceptance / peer socket id changes (caller side)
   useEffect(() => { maybeCreatePeer(); /* eslint-disable-next-line */ }, [call.accepted, call.peerSocketId]);
 
+  // Student: let the professor see when we record.
+  useEffect(() => {
+    if (!studentWithProf) return;
+    const off = onRecState((rec) => sendMeta(sessionId, { rec }));
+    return () => {
+      off();
+      // Call over: a recording the professor paused goes on.
+      if (pausedByProfRef.current) resumeRecording();
+    };
+  }, [studentWithProf, sessionId]);
+
+  const handleToggleStudentRec = () => {
+    sendMeta(sessionId, { recReq: `${Date.now()}`, recCmd: studentRec === 'paused' ? 'resume' : 'pause' });
+  };
+
+  // Hold: keep the connection, but nothing is heard or seen on either side.
+  useEffect(() => {
+    if (heldRef.current === held) return;
+    heldRef.current = held;
+    micStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !held && !isMuted; });
+    camStreamRef.current?.getVideoTracks().forEach((t) => { t.enabled = !held && !isVideoOff; });
+    if (held) stopScreenShare(); // its sound would carry the other call
+    const cam = camStreamRef.current?.getVideoTracks()[0];
+    sendMeta(sessionId, { hold: held ? 'on' : 'off', video: cam?.enabled && cam.readyState === 'live' ? 'on' : 'off' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held]);
+
   // Duration
   useEffect(() => {
     const t = setInterval(() => setDuration((d) => d + 1), 1000);
@@ -277,6 +332,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       stopStream(camStreamRef.current);
       stopStream(screenStreamRef.current);
       stopStream(autoScreenRef.current);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the set as it is when the call ends
+      borrowedFilesRef.current.forEach(releaseLed);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -293,7 +350,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     attach(remoteScreenRef.current, remoteScreenStreamRef.current);
     attach(localVideoRef.current, localDisplayStreamRef.current);
     attach(popupVideoRef.current, remoteMainStreamRef.current);
-  }, [expanded, popupRoot, hasRemoteVideo, hasRemoteScreen, isScreenSharing, remoteVideoOn]);
+  }, [expanded, popupRoot, hasRemoteVideo, hasRemoteScreen, isScreenSharing, remoteVideoOn, held]);
 
   const handleToggleMute = () => {
     const next = !isMuted;
@@ -306,7 +363,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     const old = micStreamRef.current;
     const oldTrack = old?.getAudioTracks()[0] || null;
     const track = mic.getAudioTracks()[0];
-    track.enabled = !isMuted;
+    track.enabled = !isMuted && !held;
     micStreamRef.current = mic;
     const composite = localCompositeRef.current;
     if (oldTrack) composite.removeTrack(oldTrack);
@@ -398,7 +455,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-  const statusText = status === 'connected'
+  const statusText = onHold ? t(language, 'core.onHold') : status === 'connected'
     ? t(language, isVideoCall ? 'core.videoCall' : 'core.voiceCall')
     : status === 'disconnected' ? t(language, 'core.callReconnecting') : t(language, 'core.callConnecting');
 
@@ -420,7 +477,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     <div className="flex items-center gap-2.5 px-3 py-2.5 min-w-0">
       <div className="relative w-9 h-9 rounded-full bg-emerald-500/15 ring-1 ring-emerald-400/30 flex items-center justify-center shrink-0">
         {isVideoCall ? <Video className="w-4 h-4 text-emerald-300" aria-hidden /> : <Phone className="w-4 h-4 text-emerald-300" aria-hidden />}
-        <span className={`absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-surface-elevated)] ${status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+        <span className={`absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-surface-elevated)] ${status === 'connected' && !onHold ? 'bg-emerald-400' : 'bg-amber-400'}`} />
       </div>
       <div className="min-w-0 flex-1 leading-tight">
         <div className="text-[13px] font-semibold text-white truncate">{t(language, 'core.roleProfessor')}</div>
@@ -434,7 +491,9 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     </div>
   );
 
-  const remoteAudio = <audio ref={remoteAudioRef} autoPlay className="hidden" />;
+  const remoteAudio = <audio ref={remoteAudioRef} autoPlay muted={held} className="hidden" />;
+
+  if (held) return remoteAudio;
 
   // Floating popup outside the app (desktop app hidden, minimised or behind other windows).
   const popup = popupRoot && createPortal(
@@ -463,7 +522,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       <>
         {remoteAudio}
         {popup}
-        <div className="fixed bottom-4 end-4 z-[80] w-[22rem] glass-panel-elevated overflow-hidden" role="status" aria-live="polite">
+        <div className="fixed bottom-4 end-4 z-[1090] w-[22rem] glass-panel-elevated overflow-hidden" role="status" aria-live="polite">
           {isVideoCall && (
             <div className="relative aspect-video bg-black">
               <video ref={remoteVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${showRemoteVideo ? '' : 'hidden'}`} />
@@ -485,7 +544,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   }
 
   return (
-    <div className="modal-backdrop z-50">
+    <div className="modal-backdrop z-[1050]">
       {remoteAudio}
       {popup}
       <div className="glass-panel-elevated w-full max-w-4xl flex flex-col overflow-hidden relative">
@@ -501,7 +560,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             </div>
             <p className="text-sm text-slate-400 flex items-center gap-2 mt-0.5">
               <span className={`w-2 h-2 rounded-full ${status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-              {status === 'connected' ? t(language, call.callType === 'VIDEO' ? 'core.videoCall' : 'core.voiceCall') : status === 'disconnected' ? t(language, 'core.callReconnecting') : t(language, 'core.callConnecting')} • {fmt(duration)}
+              {statusText} • {fmt(duration)}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -515,6 +574,28 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             )}
           </div>
         </div>
+
+        {heldCalls.map((h) => (
+          <div key={h.roomId} className="px-5 py-2.5 border-b border-amber-500/25 bg-amber-500/10 flex items-center gap-3">
+            <Pause className="w-4 h-4 text-amber-300 shrink-0" aria-hidden />
+            <span className="text-sm text-amber-100 min-w-0 flex-1 truncate">
+              {t(language, 'core.onHold')}: <strong>{h.peerName}</strong>
+              {h.peerCabin ? ` · ${tf(language, 'core.cabinN', { n: String(h.peerCabin).padStart(2, '0') })}` : ''}
+            </span>
+            <button onClick={() => onSwitchCall?.(h.roomId)} className="btn-outline btn-sm">
+              <PhoneForwarded className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'core.switchCall')}</span>
+            </button>
+          </div>
+        ))}
+        {profWithStudent && studentRec !== 'off' && (
+          <div className="px-5 py-2.5 border-b border-white/10 flex items-center gap-3" role="status">
+            {studentRec === 'on' ? <span className="rec-dot shrink-0" /> : <Pause className="w-4 h-4 text-amber-300 shrink-0" aria-hidden />}
+            <span className="text-sm text-slate-200 min-w-0 flex-1">{t(language, studentRec === 'on' ? 'core.studentRecording' : 'core.studentRecPaused')}</span>
+            <button onClick={handleToggleStudentRec} className="btn-outline btn-sm">
+              {studentRec === 'on' ? <Pause className="w-3.5 h-3.5" aria-hidden /> : <Mic className="w-3.5 h-3.5" aria-hidden />}<span>{t(language, studentRec === 'on' ? 'recPause' : 'recContinue')}</span>
+            </button>
+          </div>
+        )}
 
         <div className="relative bg-black min-h-[460px] flex items-center justify-center overflow-hidden">
           {/* Peer camera + voice (stays mounted so audio keeps playing) */}
@@ -593,7 +674,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               <Monitor className="w-4 h-4" aria-hidden /><span>{t(language, wantScreen ? 'core.hideStudentScreen' : 'core.viewStudentScreen')}</span>
             </button>
           )}
-          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} />}
+          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onBorrow={(id) => borrowedFilesRef.current.add(id)} />}
           {canHangUp && (
             <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
               <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>

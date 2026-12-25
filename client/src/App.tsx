@@ -49,7 +49,10 @@ export function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [watchingBroadcast, setWatchingBroadcast] = useState(false);
-  const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
+  // The last call is the one in front; the professor's earlier ones wait on hold.
+  const [calls, setCalls] = useState<ActiveCall[]>([]);
+  const activeCall = calls[calls.length - 1] || null;
+  const dropCall = (roomId: string) => setCalls((prev) => (prev.some((c) => c.roomId === roomId) ? prev.filter((c) => c.roomId !== roomId) : prev));
   const [incomingCall, setIncomingCall] = useState<any | null>(null);
   const incomingCallRef = useRef<any | null>(null);
   incomingCallRef.current = incomingCall;
@@ -57,6 +60,8 @@ export function App() {
   userRef.current = user;
   const activeCallRef = useRef<ActiveCall | null>(null);
   activeCallRef.current = activeCall;
+  const callsRef = useRef<ActiveCall[]>([]);
+  callsRef.current = calls;
   const langRef = useRef(language);
   langRef.current = language;
   const [callNotice, setCallNotice] = useState<string | null>(null);
@@ -83,7 +88,7 @@ export function App() {
     const timer = window.setTimeout(() => {
       if (activeCallRef.current?.roomId !== roomId || activeCallRef.current.accepted) return;
       socket.emit('call-ended', { roomId });
-      setActiveCall(null);
+      dropCall(roomId);
       showCallNotice(t(langRef.current, 'core.noAnswer'));
     }, 45000);
     return () => clearTimeout(timer);
@@ -210,19 +215,31 @@ export function App() {
     } catch { /* noop */ }
   };
 
-  // Tell the current peer we're leaving (used before switching to another call).
-  const endCurrentCall = () => {
-    const cur = activeCallRef.current;
-    if (!cur) return;
+  // Tell the peer we're leaving.
+  const sayEnded = (c: ActiveCall) => {
     socket.emit('call-ended', {
-      targetSocketId: cur.peerSocketId,
-      cabinNumber: cur.peerCabin || user?.cabinNumber || undefined,
-      roomId: cur.roomId,
+      targetSocketId: c.peerSocketId,
+      cabinNumber: c.peerCabin || user?.cabinNumber || undefined,
+      roomId: c.roomId,
     });
+  };
+  const endAllCalls = () => { callsRef.current.forEach(sayEnded); setCalls([]); };
+
+  const answered = (c: ActiveCall) => !c.isCaller || Boolean(c.accepted);
+  /** Put a call in front. The professor's running call waits on hold; a student has one call,
+   *  and a call that is still ringing is given up. */
+  const bringToFront = (next: ActiveCall) => {
+    const cur = activeCallRef.current;
+    const leaving = cur && cur.roomId !== next.roomId && (user?.role === 'STUDENT' || !answered(cur)) ? cur : null;
+    if (leaving) sayEnded(leaving);
+    setCalls((prev) => [...prev.filter((c) => c.roomId !== next.roomId && c.roomId !== leaving?.roomId), next]);
+  };
+  const switchToCall = (roomId: string) => {
+    const c = callsRef.current.find((x) => x.roomId === roomId);
+    if (c) bringToFront(c);
   };
 
   const acceptCall = (callData: any) => {
-    if (activeCallRef.current && activeCallRef.current.roomId !== callData.roomId) endCurrentCall();
     socket.emit('call-response', {
       accepted: true,
       callerSocketId: callData.fromSocketId,
@@ -230,7 +247,7 @@ export function App() {
       responderName: user?.name || 'User',
       responderCabin: user?.cabinNumber || undefined,
     });
-    setActiveCall({
+    bringToFront({
       roomId: callData.roomId,
       peerSocketId: callData.fromSocketId,
       peerName: callData.fromName,
@@ -288,7 +305,7 @@ export function App() {
 
     const onCallResponse = (data: { accepted: boolean; responderSocketId: string; roomId: string; responderName: string; reason?: string }) => {
       if (data.accepted) {
-        setActiveCall((prev) => (prev && prev.roomId === data.roomId ? { ...prev, peerSocketId: data.responderSocketId, accepted: true } : prev));
+        setCalls((prev) => prev.map((c) => (c.roomId === data.roomId ? { ...c, peerSocketId: data.responderSocketId, accepted: true } : c)));
       } else {
         if (activeCallRef.current?.roomId === data.roomId) {
           showCallNotice(data.reason === 'NOT_ALLOWED'
@@ -297,17 +314,15 @@ export function App() {
             ? t(langRef.current, 'core.callUnavailable')
             : t(langRef.current, 'core.callDeclined'));
         }
-        setActiveCall((prev) => (prev && prev.roomId === data.roomId ? null : prev));
+        dropCall(data.roomId);
       }
     };
     socket.on('call-response-received', onCallResponse);
 
     const onCallEnded = (data: { roomId?: string }) => {
-      setActiveCall((prev) => {
-        if (!prev) return null;
-        if (data?.roomId && prev.roomId !== data.roomId) return prev; // not our call
-        return null;
-      });
+      // The call that waited on hold comes back to the front by itself.
+      if (data?.roomId) dropCall(data.roomId);
+      else setCalls((prev) => prev.slice(0, -1));
       setIncomingCall((prev: any) => (prev && data?.roomId && prev.roomId !== data.roomId ? prev : null));
     };
     socket.on('call-ended-by-peer', onCallEnded);
@@ -405,8 +420,7 @@ export function App() {
       wasDown = false;
       setIncomingCall(null);
       if (activeCallRef.current) {
-        endCurrentCall();
-        setActiveCall(null);
+        endAllCalls();
         showCallNotice(t(langRef.current, 'core.callDroppedReconnect'));
       }
     };
@@ -431,10 +445,10 @@ export function App() {
 
   const handleLoginSuccess = (u: User, t: string) => { setUser(u); setToken(t); connectSocket(u); };
   const handleLogout = () => {
-    endCurrentCall(); disconnectSocket(); localStorage.removeItem('arabic_lab_token');
+    endAllCalls(); disconnectSocket(); localStorage.removeItem('arabic_lab_token');
     setUser(null); setToken(null);
     // Reset everything so the next user starts clean.
-    setActiveCall(null); setActiveMonitorCabin(null); setIncomingCall(null);
+    setActiveMonitorCabin(null); setIncomingCall(null);
     setRecordings([]); setCabins([]); setRaisedHandsAlert([]);
     setPendingSubmissions(0); setSubmissionToast(null);
     setBroadcastOpen(false); setMediaOpen(false); setMediaTargetCabins(undefined); setSubmissionsOpen(false);
@@ -460,17 +474,18 @@ export function App() {
   useEffect(() => startAutoRefresh(), []);
 
   const handleStartCall = (target: Cabin | number | 'PROFESSOR', type: 'VIDEO' | 'AUDIO') => {
-    endCurrentCall();
     if (target === 'PROFESSOR') {
       const roomId = `prof-call-${user?.cabinNumber || 1}-${Date.now()}`;
-      setActiveCall({ roomId, peerSocketId: '', peerName: t(langRef.current, 'core.roleProfessor'), peerRole: 'PROFESSOR', callType: type, isCaller: true });
+      bringToFront({ roomId, peerSocketId: '', peerName: t(langRef.current, 'core.roleProfessor'), peerRole: 'PROFESSOR', callType: type, isCaller: true });
       socket.emit('call-user-request', { fromRole: 'STUDENT', fromName: user?.name || tf(langRef.current, 'core.cabinN', { n: user?.cabinNumber || 1 }), fromCabin: user?.cabinNumber || 1, callType: type, roomId });
       return;
     }
     const cabinNum = typeof target === 'number' ? target : target.cabinNumber;
     const targetCabin = cabins.find((c) => c.cabinNumber === cabinNum);
+    const waiting = user?.role !== 'STUDENT' && callsRef.current.find((c) => c.peerCabin === cabinNum);
+    if (waiting) { switchToCall(waiting.roomId); return; }
     const roomId = `room-c${cabinNum}-${Date.now()}`;
-    setActiveCall({ roomId, peerSocketId: targetCabin?.socketId || '', peerName: targetCabin?.student?.name || tf(langRef.current, 'core.cabinN', { n: cabinNum }), peerCabin: cabinNum, peerRole: 'STUDENT', callType: type, isCaller: true });
+    bringToFront({ roomId, peerSocketId: targetCabin?.socketId || '', peerName: targetCabin?.student?.name || tf(langRef.current, 'core.cabinN', { n: cabinNum }), peerCabin: cabinNum, peerRole: 'STUDENT', callType: type, isCaller: true });
     socket.emit('call-user-request', { fromRole: user?.role || 'PROFESSOR', fromName: user?.name || 'Professor', targetCabin: cabinNum, targetSocketId: targetCabin?.socketId, callType: type, roomId });
     if (activeMonitorCabin) setActiveMonitorCabin(null);
   };
@@ -567,6 +582,7 @@ export function App() {
           onReject={rejectIncoming}
           language={language}
           hasActiveCall={Boolean(activeCall)}
+          holdsCurrent={user.role !== 'STUDENT' && Boolean(activeCall && answered(activeCall))}
         />
       )}
 
@@ -681,7 +697,13 @@ export function App() {
       {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} inCall={Boolean(activeCall)} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
       {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
-      {activeCall && user && <ErrorBoundary variant="dialog" onReset={() => setActiveCall(null)}><CallModal key={`call-${activeCall.roomId}`} call={activeCall} currentUser={user} onEndCall={() => setActiveCall(null)} language={language} /></ErrorBoundary>}
+      {/* Fixed order: moving a call's elements in the page would stop its sound. */}
+      {[...calls].sort((a, b) => a.roomId.localeCompare(b.roomId)).map((c) => (
+        <ErrorBoundary key={`call-${c.roomId}`} variant="dialog" onReset={() => { sayEnded(c); dropCall(c.roomId); }}>
+          <CallModal call={c} currentUser={user} onEndCall={() => dropCall(c.roomId)} language={language}
+            held={c !== activeCall} heldCalls={c === activeCall ? calls.slice(0, -1) : undefined} onSwitchCall={switchToCall} />
+        </ErrorBoundary>
+      ))}
       {recordingsOpen && <ErrorBoundary variant="dialog" onReset={() => setRecordingsOpen(false)}><RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} /></ErrorBoundary>}
       {adminOpen && <ErrorBoundary variant="dialog" onReset={() => setAdminOpen(false)}><AdminModal onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} /></ErrorBoundary>}
       {helpOpen && <ErrorBoundary variant="dialog" onReset={() => setHelpOpen(false)}><HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} /></ErrorBoundary>}

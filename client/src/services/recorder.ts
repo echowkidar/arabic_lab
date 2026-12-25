@@ -11,6 +11,10 @@ function pickMimeType(): string {
 }
 
 export interface ActiveRecording {
+  pause: () => void;
+  resume: () => void;
+  /** Recorded time so far, without the pauses. */
+  elapsedMs: () => number;
   stop: () => Promise<{ blob: Blob; durationSec: number }>;
   cancel: () => void;
 }
@@ -21,12 +25,27 @@ export function startAudioRecording(stream: MediaStream): ActiveRecording {
   const mr = mimeType ? new MediaRecorder(audioOnly, { mimeType, audioBitsPerSecond: 64000 }) : new MediaRecorder(audioOnly);
   const chunks: Blob[] = [];
   const startedAt = performance.now();
+  let pausedMs = 0;
+  let pausedAt = 0;
+  const elapsedMs = () => (pausedAt || performance.now()) - startedAt - pausedMs;
   mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
   mr.start(1000);
 
   return {
+    elapsedMs,
+    pause: () => {
+      if (mr.state !== 'recording') return;
+      mr.pause();
+      pausedAt = performance.now();
+    },
+    resume: () => {
+      if (mr.state !== 'paused') return;
+      mr.resume();
+      pausedMs += performance.now() - pausedAt;
+      pausedAt = 0;
+    },
     stop: () => new Promise((resolve) => {
-      const ms = performance.now() - startedAt;
+      const ms = elapsedMs();
       const durationSec = Math.max(1, Math.round(ms / 1000));
       const finish = () => {
         void withDuration(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }), ms).then((blob) => resolve({ blob, durationSec }));

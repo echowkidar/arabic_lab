@@ -11,7 +11,9 @@ import { emitLed, LedAction, LedState } from '../../services/teacherLed';
 export const TeacherLedPlayer: React.FC<{
   language: Language; share: MediaShare; initial?: LedState; onAction?: (a: LedAction) => void;
   onPlayingChange?: (playing: boolean) => void; videoClass?: string;
-}> = ({ language, share, initial, onAction, onPlayingChange, videoClass = 'max-h-72' }) => {
+  /** Start playing for the students as soon as the file is ready. */
+  autoPlay?: boolean;
+}> = ({ language, share, initial, onAction, onPlayingChange, videoClass = 'max-h-72', autoPlay = false }) => {
   const elRef = useRef<HTMLMediaElement | null>(null);
   const muteRef = useRef(false);
   const probeRef = useRef(false); // duration probe seeks the element: never relay that
@@ -19,6 +21,7 @@ export const TeacherLedPlayer: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const initialRef = useRef(initial);
+  const autoPlayRef = useRef(autoPlay);
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
   const onPlayingRef = useRef(onPlayingChange);
@@ -49,6 +52,15 @@ export const TeacherLedPlayer: React.FC<{
       // panel opened while students are already listening: join their position
       const st = initialRef.current;
       initialRef.current = undefined;
+      const start = autoPlayRef.current && st?.action !== 'play';
+      autoPlayRef.current = false;
+      if (start) {
+        // Begin (or go on where it was paused) and tell the students once, when it really plays.
+        mute(800);
+        if (st) el.currentTime = st.time;
+        el.play().then(() => { if (alive) { emitLed(share, 'play', el.currentTime); onActionRef.current?.('play'); } }).catch(() => {});
+        return;
+      }
       if (!st) return;
       mute(800);
       const t0 = st.action === 'play' ? st.time + (performance.now() - st.at) / 1000 : st.time;

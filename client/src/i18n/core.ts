@@ -77,6 +77,11 @@ export const core = {
   'core.shareScreen': { en: 'Share screen', ar: 'مشاركة الشاشة', ur: 'اسکرین شیئر کریں' },
   'core.stopSharing': { en: 'Stop sharing', ar: 'إيقاف المشاركة', ur: 'شیئرنگ روکیں' },
   'core.shareScreenTip': { en: 'Share your screen and its sound', ar: 'شارك شاشتك وصوتها', ur: 'اپنی اسکرین اور اس کی آواز شیئر کریں' },
+  'core.onHold': { en: 'On hold', ar: 'في الانتظار', ur: 'ہولڈ پر' },
+  'core.switchCall': { en: 'Switch to this call', ar: 'الانتقال إلى هذه المكالمة', ur: 'اس کال پر جائیں' },
+  'core.holdsCurrent': { en: 'Your current call goes on hold', ar: 'ستوضع مكالمتك الحالية في الانتظار', ur: 'آپ کی موجودہ کال ہولڈ پر چلی جائے گی' },
+  'core.studentRecording': { en: 'The student is recording. The recording goes on during the call.', ar: 'الطالب يسجّل الآن. يستمر التسجيل أثناء المكالمة.', ur: 'طالب علم ریکارڈنگ کر رہا ہے۔ کال کے دوران ریکارڈنگ جاری رہے گی۔' },
+  'core.studentRecPaused': { en: 'Recording paused. Your instructions are not recorded.', ar: 'التسجيل متوقف مؤقتًا. لا تُسجَّل تعليماتك.', ur: 'ریکارڈنگ رکی ہوئی ہے۔ آپ کی ہدایات ریکارڈ نہیں ہو رہیں۔' },
   'core.endCall': { en: 'End call', ar: 'إنهاء المكالمة', ur: 'کال ختم کریں' },
 
   // App

@@ -263,6 +263,10 @@ export class MultitrackEngine {
 // ---- Take recorder (MediaRecorder); `started` resolves with performance.now() at the real start ----
 export interface TakeRecorder {
   started: Promise<number>;
+  pause: () => void;
+  resume: () => void;
+  /** Total time spent paused so far. */
+  pausedMs: () => number;
   stop: () => Promise<Blob>;
   cancel: () => void;
 }
@@ -276,14 +280,29 @@ export function startTakeRecorder(stream: MediaStream): TakeRecorder {
   const mr = mimeType ? new MediaRecorder(audioOnly, { mimeType, audioBitsPerSecond: 96000 }) : new MediaRecorder(audioOnly);
   const chunks: Blob[] = [];
   mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+  let pausedMs = 0;
+  let pausedAt = 0;
   const started = new Promise<number>((resolve) => { mr.onstart = () => resolve(performance.now()); });
   mr.start(1000);
   return {
     started,
+    pause: () => {
+      if (mr.state !== 'recording') return;
+      mr.pause();
+      pausedAt = performance.now();
+    },
+    resume: () => {
+      if (mr.state !== 'paused') return;
+      mr.resume();
+      pausedMs += performance.now() - pausedAt;
+      pausedAt = 0;
+    },
+    pausedMs: () => pausedMs + (pausedAt ? performance.now() - pausedAt : 0),
     stop: () => new Promise<Blob>((resolve) => {
+      const endedAt = pausedAt || performance.now();
       const done = () => {
         const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
-        void started.then((t0) => withDuration(blob, performance.now() - t0)).then(resolve, () => resolve(blob));
+        void started.then((t0) => withDuration(blob, endedAt - t0 - pausedMs)).then(resolve, () => resolve(blob));
       };
       if (mr.state === 'inactive') { done(); return; }
       mr.onstop = done;

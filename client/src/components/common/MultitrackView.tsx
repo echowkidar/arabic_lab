@@ -6,6 +6,7 @@ import { MultitrackEngine, startTakeRecorder, TakeRecorder } from '../../service
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { formatDuration } from '../../services/recorder';
 import { touchLearner } from '../../services/learnerSession';
+import { onRecState, pauseRecording, recordingStarted, resumeRecording } from '../../services/recordingControl';
 import { PracticeTrack, MAX_PRACTICE_TRACKS } from '../../services/practiceApi';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useTheme } from '../../services/theme';
@@ -13,6 +14,8 @@ import { useTheme } from '../../services/theme';
 const HEAD_W = 180;
 const ROW_H = 72;
 const WAVE_H = 56;
+// The engine starts its sound this long after play().
+const ENGINE_LEAD_MS = 30;
 // Rough constant for mic input + speaker output latency: the take is placed this much earlier.
 const IO_LATENCY_SEC = 0.05;
 
@@ -37,7 +40,7 @@ interface MultitrackViewProps {
 interface RowState { name: string; volume: number; muted: boolean }
 type LoadStatus = 'loading' | 'ready' | 'error';
 interface PendingTake { id: string; name: string; offsetSec: number; durationSec: number; blob: Blob; state: 'uploading' | 'error'; error?: string }
-interface RecSession { rec: TakeRecorder; stream: MediaStream; meter: { read: () => number; dispose: () => void }; from: number; startedAt: number; tStart: number; tPlay: number }
+interface RecSession { rec: TakeRecorder; stream: MediaStream; meter: { read: () => number; dispose: () => void }; from: number; startedAt: number; tStart: number; tPlay: number; ended: () => void }
 
 // Peaks are drawn once per (data, width) into a canvas - no per-frame work.
 const Waveform: React.FC<{ peaks: Float32Array; width: number; color: string }> = React.memo(({ peaks, width, color }) => {
@@ -90,6 +93,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recPaused, setRecPaused] = useState(false);
+  useEffect(() => onRecState((s) => setRecPaused(s === 'paused')), []);
   const [recElapsed, setRecElapsed] = useState(0);
   const [recFrom, setRecFrom] = useState(0);
   const [pps, setPps] = useState(40);
@@ -115,7 +120,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     e.onEnded = () => { setPlaying(false); paint(); };
     return () => {
       const r = recRef.current;
-      if (r) { r.rec.cancel(); stopStream(r.stream); r.meter.dispose(); recRef.current = null; }
+      if (r) { r.ended(); r.rec.cancel(); stopStream(r.stream); r.meter.dispose(); recRef.current = null; }
       e.onEnded = null;
       e.dispose();
       engineRef.current = null;
@@ -300,7 +305,17 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       const tPlay = performance.now() + 30; // engine schedules playback ~30ms ahead
       e.setLoop(false);
       e.play(from, true);
-      recRef.current = { rec, stream, meter, from, startedAt: performance.now(), tStart, tPlay };
+      // Paused (the professor is talking): the backing tracks wait too, so the take stays in time.
+      let resumeTimer = 0;
+      const ended = recordingStarted({
+        pause: () => { clearTimeout(resumeTimer); rec.pause(); e.pause(); setPlaying(false); },
+        resume: () => {
+          e.play(e.getCurrentTime(), true);
+          setPlaying(true);
+          resumeTimer = window.setTimeout(rec.resume, ENGINE_LEAD_MS);
+        },
+      });
+      recRef.current = { rec, stream, meter, from, startedAt: performance.now(), tStart, tPlay, ended };
       setRecFrom(from);
       setRecElapsed(0);
       setRecording(true);
@@ -316,7 +331,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     if (!recording) return;
     const id = window.setInterval(() => {
       const r = recRef.current;
-      if (r) setRecElapsed((performance.now() - r.startedAt) / 1000);
+      if (r) setRecElapsed((performance.now() - r.startedAt - r.rec.pausedMs()) / 1000);
     }, 250);
     return () => clearInterval(id);
   }, [recording]);
@@ -325,6 +340,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     const r = recRef.current;
     if (!r) return;
     recRef.current = null;
+    r.ended();
     const e = eng();
     const blob = await r.rec.stop();
     e.pause();
@@ -333,7 +349,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     stopStream(r.stream);
     setRecording(false);
     if (meterRef.current) meterRef.current.style.width = '0%';
-    const rawDur = (performance.now() - r.tStart) / 1000;
+    const rawDur = (performance.now() - r.tStart - r.rec.pausedMs()) / 1000;
     // The recorder started `gap` seconds before the playhead began moving, and mic/speaker
     // latency delays what the student hears; shift the take earlier by both (never below 0).
     const gap = Math.max(0, (r.tPlay - r.tStart) / 1000);
@@ -418,7 +434,12 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
             <input type="range" min={4} max={300} value={Math.round(pps)} onChange={(e) => { userZoomed.current = true; setPps(Number(e.target.value)); }} className="w-24 accent-emerald-500" />
           </label>
           {!readOnly && (recording ? (
-            <button onClick={() => void stopRecord()} className="btn-danger"><Square className="w-4 h-4" aria-hidden /><span>{t(language, 'psStopRecord')}</span></button>
+            <>
+              <button onClick={recPaused ? resumeRecording : pauseRecording} className="btn-outline">
+                {recPaused ? <Mic className="w-4 h-4" aria-hidden /> : <Pause className="w-4 h-4" aria-hidden />}<span>{t(language, recPaused ? 'recContinue' : 'recPause')}</span>
+              </button>
+              <button onClick={() => void stopRecord()} className="btn-danger"><Square className="w-4 h-4" aria-hidden /><span>{t(language, 'finishRecording')}</span></button>
+            </>
           ) : (
             <button onClick={() => void startRecord()} disabled={atLimit} title={atLimit ? t(language, 'psMaxTracks') : undefined}
               className="btn-danger"><Mic className="w-4 h-4" aria-hidden /><span>{t(language, 'psRecordTrack')}</span></button>
@@ -521,7 +542,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           {recording && (
             <div className="flex border-b border-white/5 bg-red-500/5" style={{ height: ROW_H }}>
               <div className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
-                <div className="flex items-center gap-2 text-xs font-bold text-red-400"><span className="rec-dot" />{t(language, 'recording')}</div>
+                <div className={`flex items-center gap-2 text-xs font-bold ${recPaused ? 'text-amber-300' : 'text-red-400'}`}>{recPaused ? <Pause className="w-3.5 h-3.5" aria-hidden /> : <span className="rec-dot" />}{t(language, recPaused ? 'recPaused' : 'recording')}</div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-white tabular-nums">{formatDuration(recElapsed)}</span>
                   <div className="flex-1 h-2 rounded bg-white/10 overflow-hidden"><div ref={meterRef} className="h-full bg-emerald-400" style={{ width: '0%' }} /></div>

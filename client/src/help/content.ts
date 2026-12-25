@@ -140,9 +140,19 @@ export const professorHelp: HelpSection[] = [
         ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔',
       },
       {
-        en: 'If you shared an audio or video file in teacher-led mode, press "Lab Materials" in the call window. You hear it together with the student, can pause it and give instructions.',
-        ar: 'إذا شاركت ملفًا صوتيًا أو مرئيًا بوضع قيادة الأستاذ، فاضغط «مواد المختبر» في نافذة المكالمة. تسمعه مع الطالب ويمكنك إيقافه مؤقتًا وإعطاء التعليمات.',
-        ur: 'اگر آپ نے کوئی آڈیو یا ویڈیو فائل پروفیسر کنٹرول میں شیئر کی ہے تو کال ونڈو میں "لیب مواد" دبائیں۔ آپ اسے طالب علم کے ساتھ سنیں گے، روک سکیں گے اور ہدایات دے سکیں گے۔',
+        en: 'Press "Lab Materials" in the call window to see every audio and video file you sent to this student. Press one to play it: you hear it together with the student, can pause it and give instructions.',
+        ar: 'اضغط «مواد المختبر» في نافذة المكالمة لرؤية كل الملفات الصوتية والمرئية التي أرسلتها لهذا الطالب. اضغط على ملف لتشغيله: تسمعه مع الطالب ويمكنك إيقافه مؤقتًا وإعطاء التعليمات.',
+        ur: 'کال ونڈو میں "لیب مواد" دبائیں تو اس طالب علم کو بھیجی ہوئی تمام آڈیو اور ویڈیو فائلیں نظر آئیں گی۔ کسی فائل کو دبا کر چلائیں: آپ اسے طالب علم کے ساتھ سنیں گے، روک سکیں گے اور ہدایات دے سکیں گے۔',
+      },
+      {
+        en: 'If another student calls while you are talking, press "Accept": the first call goes on hold. When the second call ends, the first one comes back by itself. You can also press "Switch to this call".',
+        ar: 'إذا اتصل طالب آخر أثناء حديثك فاضغط «قبول»: توضع المكالمة الأولى في الانتظار. عند انتهاء الثانية تعود الأولى تلقائيًا، ويمكنك أيضًا الضغط على «الانتقال إلى هذه المكالمة».',
+        ur: 'اگر بات کے دوران کوئی دوسرا طالب علم کال کرے تو "قبول کریں" دبائیں: پہلی کال ہولڈ پر چلی جائے گی۔ دوسری کال ختم ہوتے ہی پہلی خود واپس آ جائے گی۔ آپ "اس کال پر جائیں" بھی دبا سکتے ہیں۔',
+      },
+      {
+        en: 'You can call a student who is recording: the recording goes on. Press "Pause recording" in the call window if your instructions should not be recorded, then "Continue recording".',
+        ar: 'يمكنك الاتصال بطالب يسجّل: يستمر التسجيل. اضغط «إيقاف التسجيل مؤقتًا» في نافذة المكالمة إذا لم ترد تسجيل تعليماتك، ثم «متابعة التسجيل».',
+        ur: 'آپ ریکارڈنگ کرتے ہوئے طالب علم کو بھی کال کر سکتے ہیں: ریکارڈنگ جاری رہتی ہے۔ اگر آپ کی ہدایات ریکارڈ نہ ہوں تو کال ونڈو میں "ریکارڈنگ وقفہ" دبائیں، پھر "ریکارڈنگ جاری رکھیں"۔',
       },
       {
         en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',

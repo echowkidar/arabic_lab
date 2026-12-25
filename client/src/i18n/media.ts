@@ -15,6 +15,8 @@ export const media = {
   'media.shareHeader': { en: '{title} → {cabins}', ar: '{title} ← {cabins}', ur: '{title} ← {cabins}' },
   'media.tapToListen': { en: 'Your professor started playback — click to listen', ar: 'بدأ الأستاذ التشغيل — اضغط للاستماع', ur: 'پروفیسر نے پلے بیک شروع کر دیا ہے — سننے کے لیے کلک کریں' },
   'media.callHint': { en: 'You hear the file at the same place as the student.', ar: 'تسمع الملف من الموضع نفسه الذي يسمعه الطالب.', ur: 'آپ فائل کو اسی جگہ سے سنتے ہیں جہاں سے طالب علم سن رہا ہے۔' },
+  'media.sentFiles': { en: 'Files sent to this student', ar: 'الملفات المرسلة إلى هذا الطالب', ur: 'اس طالب علم کو بھیجی گئی فائلیں' },
+  'media.playForStudent': { en: 'Play for the student', ar: 'تشغيل للطالب', ur: 'طالب علم کے لیے چلائیں' },
   'media.playingForStudents': { en: 'Playing for students', ar: 'قيد التشغيل للطلاب', ur: 'طلبہ کے لیے چل رہا ہے' },
   'media.pausedForStudents': { en: 'Paused for students', ar: 'متوقف مؤقتًا للطلاب', ur: 'طلبہ کے لیے رکا ہوا ہے' },
   'media.stopForEveryone': { en: 'Stop for everyone', ar: 'إيقاف للجميع', ur: 'سب کے لیے روکیں' },

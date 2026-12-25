@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, RotateCcw, Trash2, Save, Loader2, CircleCheck, Layers } from 'lucide-react';
+import { Mic, Pause, Square, RotateCcw, Trash2, Save, Loader2, CircleCheck, Layers } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { AudioAnalyzer } from '../../services/audioAnalyzer';
 import { startAudioRecording, ActiveRecording, formatDuration } from '../../services/recorder';
 import { holdRefresh } from '../../services/autoRefresh';
+import { onRecState, pauseRecording, recordingStarted, resumeRecording } from '../../services/recordingControl';
 import { uploadStudentRecording } from '../../services/api';
 import { useLearnerSession, touchLearner, getLearnerSession } from '../../services/learnerSession';
 import { createPracticeFromRecording } from '../../services/practiceApi';
@@ -25,6 +26,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const session = useLearnerSession();
   const [phase, setPhase] = useState<Phase>('idle');
   const [elapsed, setElapsed] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => onRecState((s) => setPaused(s === 'paused')), []);
   const [level, setLevel] = useState(0);
   const [take, setTake] = useState<{ blob: Blob; url: string; durationSec: number } | null>(null);
   const [title, setTitle] = useState('');
@@ -35,11 +38,14 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
 
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<ActiveRecording | null>(null);
+  const recordingEndedRef = useRef<(() => void) | null>(null);
   const analyzerRef = useRef<AudioAnalyzer | null>(null);
   const timerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
 
   const releaseMic = () => {
+    recordingEndedRef.current?.();
+    recordingEndedRef.current = null;
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     analyzerRef.current?.stop();
@@ -85,12 +91,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
       const analyzer = new AudioAnalyzer();
       analyzer.start(stream, setLevel);
       analyzerRef.current = analyzer;
-      recRef.current = startAudioRecording(stream);
+      const rec = startAudioRecording(stream);
+      recRef.current = rec;
+      recordingEndedRef.current = recordingStarted(rec);
       setElapsed(0);
       setPhase('recording');
-      const startedAt = Date.now();
       timerRef.current = window.setInterval(() => {
-        const s = Math.floor((Date.now() - startedAt) / 1000);
+        const s = Math.floor(rec.elapsedMs() / 1000);
         setElapsed(s);
         if (s >= MAX_SEC) void stop();
       }, 250);
@@ -183,7 +190,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
 
       {phase === 'recording' && (
         <div className="flex flex-col items-center py-3 gap-3">
-          <div className="flex items-center gap-2 text-red-400 font-bold text-sm"><span className="rec-dot" />{t(language, 'recording')}</div>
+          <div className={`flex items-center gap-2 font-bold text-sm ${paused ? 'text-amber-300' : 'text-red-400'}`}>{paused ? <Pause className="w-4 h-4" aria-hidden /> : <span className="rec-dot" />}{t(language, paused ? 'recPaused' : 'recording')}</div>
           <div className="text-4xl font-mono font-black text-white tabular-nums">{formatDuration(elapsed)}</div>
           {/* live input level */}
           <div className="flex items-end gap-1 h-10" aria-hidden>
@@ -193,7 +200,12 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
             })}
           </div>
           <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>
-          <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" /><span>{t(language, 'stopRecording')}</span></button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button onClick={paused ? resumeRecording : pauseRecording} className="btn-outline btn-lg">
+              {paused ? <Mic className="w-4 h-4" aria-hidden /> : <Pause className="w-4 h-4" aria-hidden />}<span>{t(language, paused ? 'recContinue' : 'recPause')}</span>
+            </button>
+            <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" /><span>{t(language, 'finishRecording')}</span></button>
+          </div>
         </div>
       )}
 

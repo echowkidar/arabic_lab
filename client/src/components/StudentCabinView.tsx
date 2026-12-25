@@ -395,8 +395,8 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           <button onClick={() => onStartCall('PROFESSOR', 'VIDEO')} className="btn-primary" title={t(language, 'student.callProfessorTip')}>
             <Video className="w-4 h-4" aria-hidden /><span>{t(language, 'student.callProfessor')}</span>
           </button>
-          <button onClick={() => onStartCall('PROFESSOR', 'AUDIO')} className="btn-icon" title={t(language, 'student.callProfessorVoice')} aria-label={t(language, 'student.callProfessorVoice')}>
-            <Phone className="w-4 h-4" />
+          <button onClick={() => onStartCall('PROFESSOR', 'AUDIO')} className="btn-primary" title={t(language, 'student.callProfessorVoice')} aria-label={t(language, 'student.callProfessorVoice')}>
+            <Phone className="w-4 h-4" strokeWidth={2.75} aria-hidden /><span>{t(language, 'core.voiceCall')}</span>
           </button>
         </div>
       </div>
@@ -445,7 +445,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
 
         <div className="lg:col-span-5 space-y-5">
           <div className={eyebrow}>{t(language, 'student.fromProfessor')}</div>
-          <MaterialsPlayer language={language} onNewMaterial={() => showToast(t(language, 'newMaterial'))} />
+          <MaterialsPlayer language={language} professorInCall={professorInCall} onNewMaterial={() => showToast(t(language, 'newMaterial'))} />
 
           {user.allowPeerCalls && (<>
           <div className={eyebrow}>{t(language, 'student.withClassmate')}</div>

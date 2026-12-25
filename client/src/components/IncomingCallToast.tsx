@@ -18,6 +18,8 @@ interface IncomingCallToastProps {
   language: Language;
   /** A call is already running (its own floating popup may be open). */
   hasActiveCall?: boolean;
+  /** Answering puts the running call on hold. */
+  holdsCurrent?: boolean;
 }
 
 // Above every in-app layer (modals 999, confirm 1100, document viewer 1000, call 80).
@@ -67,7 +69,7 @@ function useRing() {
  * - in a plain browser tab that is in the background, a system notification is shown.
  */
 export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
-  fromName, fromCabin, callType, roomId, onAccept, onReject, language, hasActiveCall,
+  fromName, fromCabin, callType, roomId, onAccept, onReject, language, hasActiveCall, holdsCurrent,
 }) => {
   useRing();
   const isRtl = language === 'ar' || language === 'ur';
@@ -172,6 +174,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
       <div className="min-w-0 flex-1 leading-tight">
         <div className="text-[13px] font-semibold text-white truncate">{fromName}</div>
         <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>
+        {holdsCurrent && <div className="text-[11px] text-amber-300">{t(language, 'core.holdsCurrent')}</div>}
       </div>
       <button onClick={onReject} className={`${roundBtn} bg-red-500 hover:bg-red-400`} title={declineLabel} aria-label={declineLabel}>
         <PhoneOff className="w-4 h-4" aria-hidden />

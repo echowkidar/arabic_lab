@@ -12,11 +12,13 @@ import { SharedDocuments } from './SharedDocuments';
 interface MaterialsPlayerProps {
   language: Language;
   onNewMaterial?: () => void;
+  /** In a call with the professor: they may play any file here, also a self-paced one. */
+  professorInCall?: boolean;
 }
 
 const SPEEDS = [0.5, 0.75, 1, 1.25];
 
-export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNewMaterial }) => {
+export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNewMaterial, professorInCall = false }) => {
   const [allItems, setAllItems] = useState<SharedMaterial[]>([]);
   const items = useMemo(() => allItems.filter((i) => i.media.kind !== 'DOCUMENT'), [allItems]);
   const docs = useMemo(() => allItems.filter((i) => i.media.kind === 'DOCUMENT'), [allItems]);
@@ -60,7 +62,8 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const [ledState, setLedState] = useState<{ id: string; action: string } | null>(null);
 
   const current = items[index] || null;
-  const teacherLed = current?.mode === 'synced';
+  const teacherLed = current?.mode === 'synced'
+    || (professorInCall && Boolean(current) && ledState?.id === current?.media.id && ledState?.action !== 'stop');
   const currentIdRef = useRef<string | null>(null);
   currentIdRef.current = current?.media.id ?? null;
   const currentShareRef = useRef<string | null>(null);
