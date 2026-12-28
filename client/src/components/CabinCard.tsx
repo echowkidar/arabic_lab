@@ -132,11 +132,11 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
             <FileUp className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.sendFile')}</span>
           </button>
         ) : <span />}
-        <button onClick={() => onCall(cabin, 'VIDEO')} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.videoCallTip')}>
-          <Video className="w-4 h-4 text-emerald-400" strokeWidth={2.75} aria-hidden /><span>{t(language, 'core.videoCall')}</span>
+        <button onClick={() => onCall(cabin, 'VIDEO')} className={`btn-call ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.videoCallTip')}>
+          <Video className="w-4 h-4" strokeWidth={2.75} aria-hidden /><span>{t(language, 'core.videoCall')}</span>
         </button>
-        <button onClick={() => onCall(cabin, 'AUDIO')} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.voiceCallTip')}>
-          <Phone className="w-4 h-4 text-emerald-400" strokeWidth={2.75} aria-hidden /><span>{t(language, 'core.voiceCall')}</span>
+        <button onClick={() => onCall(cabin, 'AUDIO')} className={`btn-call ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.voiceCallTip')}>
+          <Phone className="w-4 h-4" strokeWidth={2.75} aria-hidden /><span>{t(language, 'core.voiceCall')}</span>
         </button>
       </div>
     </article>

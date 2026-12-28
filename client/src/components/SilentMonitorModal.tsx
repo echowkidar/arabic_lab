@@ -220,7 +220,7 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
             <button onClick={() => setIsAudioListening(!isAudioListening)} className="btn-outline btn-sm" aria-pressed={isAudioListening}>
               {isAudioListening ? <Headphones className="w-3.5 h-3.5" aria-hidden="true" /> : <HeadphoneOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isAudioListening ? t(language, 'staff.monListening') : t(language, 'staff.monMuted')}</span>
             </button>
-            <button onClick={() => onStartCall(cabin, 'VIDEO')} className="btn-primary btn-sm"><Video className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'staff.monCall')}</span></button>
+            <button onClick={() => onStartCall(cabin, 'VIDEO')} className="btn-call btn-sm"><Video className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'staff.monCall')}</span></button>
             {onShareFiles && <button onClick={() => onShareFiles(cabin)} className="btn-outline btn-sm" title={t(language, 'shareFileWithCabin')}><FileUp className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'shareFileBtn')}</span></button>}
             <button onClick={toggleFullscreen} className="btn-icon btn-sm" title={isFullscreen ? t(language, 'staff.monExitFull') : t(language, 'staff.monFull')} aria-label={isFullscreen ? t(language, 'staff.monExitFull') : t(language, 'staff.monFull')}>{isFullscreen ? <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" /> : <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />}</button>
             <button onClick={onClose} className="btn-icon btn-sm" title={t(language, 'close')} aria-label={t(language, 'close')}><X className="w-4 h-4" aria-hidden="true" /></button>

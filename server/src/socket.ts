@@ -2,6 +2,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { prisma } from './prisma.js';
 import { shareModeForCabin } from './controllers/media.controller.js';
+import { applyChange, cleanMark, cleanMarks, DocMarks, loadMarks, MarksChange, saveMarks } from './docMarks.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_2026';
 
@@ -111,7 +112,7 @@ function noteMediaControl(mediaId: string, targets: 'ALL' | number[], action: Le
 interface DocView { anchor: number; offset: number; left: number; zoom: number }
 interface DocSession {
   by: string; socketId: string; mediaId: string; title: string; mimeType: string; originalName: string | null;
-  targets: 'ALL' | number[]; view: DocView; at: number; closeTimer?: NodeJS.Timeout;
+  targets: 'ALL' | number[]; view: DocView; marks: DocMarks; at: number; closeTimer?: NodeJS.Timeout;
 }
 const docSessions = new Map<string, DocSession>(); // by professor
 const DOC_GRACE_MS = 20000; // a short network drop must not close the document in the cabins
@@ -121,9 +122,9 @@ const cleanTargets = (t: unknown): 'ALL' | number[] =>
   (t === 'ALL' ? 'ALL' : (Array.isArray(t) ? t : []).map(Number).filter((n) => n >= 1 && n <= 25));
 function cleanView(v: any): DocView {
   const num = (x: unknown, min: number, max: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d);
-  return { anchor: Math.round(num(v?.anchor, 0, 1e6, 0)), offset: num(v?.offset, -1e5, 1e6, 0), left: num(v?.left, 0, 1, 0), zoom: num(v?.zoom, 0.5, 4, 1) };
+  return { anchor: Math.round(num(v?.anchor, 0, 1e6, 0)), offset: num(v?.offset, -1e5, 1e6, 0), left: num(v?.left, 0, 1, 0), zoom: num(v?.zoom, 0.5, 6, 1) };
 }
-const docPayload = ({ by, mediaId, title, mimeType, originalName, view }: DocSession) => ({ by, mediaId, title, mimeType, originalName, view });
+const docPayload = ({ by, mediaId, title, mimeType, originalName, view, marks }: DocSession) => ({ by, mediaId, title, mimeType, originalName, view, ...marks });
 
 function closeDocSession(by: string) {
   const s = docSessions.get(by);
@@ -456,22 +457,27 @@ export function setupSocketServer(io: SocketIOServer) {
     });
 
     // ---- Documents opened together ----
-    socket.on('doc:open', async (data: { mediaId: string; targets: 'ALL' | number[]; view?: DocView }) => {
+    // `marks` comes only after a network drop: the professor's screen then has the latest ones.
+    socket.on('doc:open', async (data: { mediaId: string; targets: 'ALL' | number[]; view?: DocView; marks?: unknown[]; scale?: number }, ack?: (m: DocMarks) => void) => {
       if (!isStaffRole(auth.role) || !data?.mediaId) return;
       const targets = cleanTargets(data.targets);
       const item = await prisma.mediaItem.findUnique({ where: { id: String(data.mediaId) } }).catch(() => null);
-      if (!item || item.kind !== 'DOCUMENT' || !socket.connected) return;
+      if (!item || item.kind !== 'DOCUMENT') return;
+      const marks = Array.isArray(data.marks) ? cleanMarks(data) : await loadMarks(item.id);
+      if (!socket.connected) return;
+      if (Array.isArray(data.marks)) saveMarks(item.id, marks);
       const prev = docSessions.get(auth.id);
       // Same document again = the professor is back after a network drop: the cabins just go on.
       if (prev && (prev.mediaId !== item.id || JSON.stringify(prev.targets) !== JSON.stringify(targets))) closeDocSession(auth.id);
       clearTimeout(prev?.closeTimer);
       const session: DocSession = {
         by: auth.id, socketId: socket.id, mediaId: item.id, title: item.title, mimeType: item.mimeType,
-        originalName: item.originalName, targets, view: cleanView(data.view), at: Date.now(),
+        originalName: item.originalName, targets, view: cleanView(data.view), marks, at: Date.now(),
       };
       docSessions.set(auth.id, session);
       const rooms = roomsOf(targets);
       if (rooms.length) io.to(rooms).emit('doc:open', docPayload(session));
+      if (typeof ack === 'function') ack(marks);
     });
 
     socket.on('doc:view', (data: { mediaId: string; view: DocView }) => {
@@ -480,6 +486,33 @@ export function setupSocketServer(io: SocketIOServer) {
       s.view = cleanView(data.view);
       const rooms = roomsOf(s.targets);
       if (rooms.length) io.to(rooms).emit('doc:view', { by: s.by, mediaId: s.mediaId, view: s.view });
+    });
+
+    const ownDoc = (mediaId?: string) => {
+      const s = docSessions.get(auth.id);
+      return s && s.socketId === socket.id && s.mediaId === mediaId ? s : null;
+    };
+    // Highlights, drawings, notes and text size: kept, and shown to the cabins.
+    socket.on('doc:marks', (data: { mediaId: string } & MarksChange) => {
+      const s = ownDoc(data?.mediaId);
+      if (!s) return;
+      const { next, change } = applyChange(s.marks, data);
+      s.marks = next;
+      saveMarks(s.mediaId, next);
+      const rooms = roomsOf(s.targets);
+      if (rooms.length) io.to(rooms).emit('doc:marks', { by: s.by, mediaId: s.mediaId, ...change });
+    });
+    // The pointer and a line still being drawn: only passed on.
+    socket.on('doc:live', (data: { mediaId: string; pointer?: { a: number; x: number; y: number } | null; draft?: unknown; more?: boolean }) => {
+      const s = ownDoc(data?.mediaId);
+      if (!s) return;
+      const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      const p = data.pointer;
+      const rooms = roomsOf(s.targets);
+      if (rooms.length) io.to(rooms).emit('doc:live', {
+        by: s.by, mediaId: s.mediaId, pointer: p ? { a: Math.max(0, Math.round(n(p.a))), x: n(p.x), y: n(p.y) } : null,
+        draft: data.draft ? cleanMark(data.draft) : null, more: data.more === true,
+      });
     });
 
     socket.on('doc:close', () => { if (docSessions.get(auth.id)?.socketId === socket.id) closeDocSession(auth.id); });

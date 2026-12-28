@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Radio } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
-import { followProfessorDocs, useStudentDoc } from '../../services/docSync';
+import { followProfessorDocs, useStudentDoc, useStudentLive } from '../../services/docSync';
 import { holdRefresh } from '../../services/autoRefresh';
 import { showMainWindow } from '../../services/callPopup';
 import { DocumentPages } from '../common/DocumentPages';
@@ -12,6 +12,7 @@ import { FileKindIcon } from '../common/FileKindIcon';
 /** The document the professor opened here. It follows the professor and closes with them. */
 export const ProfessorDocViewer: React.FC<{ language: Language }> = ({ language }) => {
   const doc = useStudentDoc();
+  const live = useStudentLive();
   useEffect(() => followProfessorDocs(() => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     showMainWindow(); // desktop app: come forward if the student had minimised it
@@ -32,7 +33,7 @@ export const ProfessorDocViewer: React.FC<{ language: Language }> = ({ language 
           <div className="text-[11px] text-amber-300 flex items-center gap-1.5"><Radio className="w-3 h-3" aria-hidden />{t(language, 'doc.byProfessor')}</div>
         </div>
       </div>
-      <DocumentPages key={doc.media.id} language={language} media={doc.media} zoom={doc.view.zoom} follow={doc.view} />
+      <DocumentPages key={doc.media.id} language={language} media={doc.media} zoom={doc.view.zoom} follow={doc.view} marks={doc.marks} live={live} />
     </div>,
     document.body,
   );

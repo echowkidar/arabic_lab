@@ -131,7 +131,7 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
       </button>
       {/* Hidden, not removed, when closed: the professor keeps hearing the file. */}
       <div role="group" aria-label={t(language, 'labMaterials')}
-        className={`absolute end-0 bottom-full mb-2 z-40 w-[360px] max-w-[calc(100vw-2rem)] glass-panel-elevated p-3 space-y-2.5 text-start ${open ? '' : 'hidden'}`}>
+        className={`absolute end-0 bottom-full mb-2 z-40 w-[360px] max-w-[calc(100vw-2rem)] glass-panel-elevated p-3 space-y-2.5 text-start max-h-[calc(100vh-14rem)] overflow-y-auto ${open ? '' : 'hidden'}`}>
         <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0 text-sm font-semibold text-slate-100 truncate" dir="auto">{picked ? picked.share.media.title : t(language, 'labMaterials')}</div>
           <button type="button" onClick={() => setOpen(false)} className="btn-icon btn-sm" title={t(language, 'close')} aria-label={t(language, 'close')}>

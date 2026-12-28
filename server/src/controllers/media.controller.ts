@@ -6,6 +6,7 @@ import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { emitTo, cabinRoom } from '../realtime.js';
 import { clearMediaState, closeDocSessions } from '../socket.js';
+import { deleteMarks } from '../docMarks.js';
 
 // Class material (audio/video) the professor uploads or records.
 // Served only through the signed /api/files/stream endpoint.
@@ -136,6 +137,7 @@ export async function deleteMedia(req: AuthRequest, res: Response) {
     await prisma.mediaItem.delete({ where: { id: item.id } }); // cascades shares
     try { if (fs.existsSync(item.filePath)) fs.unlinkSync(item.filePath); } catch { /* noop */ }
     closeDocSessions(item.id);
+    deleteMarks(item.id);
     const rooms = new Set<string>();
     item.shares.filter((s) => s.active).forEach((s) => shareRooms(s).forEach((r) => rooms.add(r)));
     if (rooms.size) emitTo([...rooms], 'media:shares-updated', {});

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { MediaItem } from '../types';
 import { socket } from './socket';
+import { applyChange, changeBetween, DocMarks, LivePointer, Mark, MarksChange, NO_MARKS } from './docMarks';
 
 /** Place in a document that means the same on every screen size: the paragraph or page at
  *  the top, how far it is scrolled past (unscaled pixels), sideways position (0..1), zoom. */
@@ -45,13 +46,70 @@ let sendTimer: number | null = null;
 
 export const useTeacherDoc = teacher.use;
 
+interface TeacherMarks extends DocMarks { ready: boolean; canUndo: boolean; canRedo: boolean }
+const NOT_READY: TeacherMarks = { ...NO_MARKS, ready: false, canUndo: false, canRedo: false };
+const teacherMarks = createStore<TeacherMarks>(NOT_READY);
+export const useTeacherMarks = teacherMarks.use;
+const MAX_UNDO = 200;
+let undoList: DocMarks[] = [];
+let redoList: DocMarks[] = [];
+
 const announce = () => {
   const d = teacher.get();
-  if (d) socket.emit('doc:open', { mediaId: d.media.id, targets: d.targets, view });
+  if (!d) return;
+  const now = teacherMarks.get();
+  // After a network drop this screen has the latest marks; the first time the server has them.
+  const mine = now.ready ? { marks: now.marks, scale: now.scale } : {};
+  socket.emit('doc:open', { mediaId: d.media.id, targets: d.targets, view, ...mine }, (saved: DocMarks) => {
+    if (teacher.get() === d && !teacherMarks.get().ready) teacherMarks.set({ ...NOT_READY, ...saved, ready: true });
+  });
 };
+
+function showMarks(next: DocMarks) {
+  const d = teacher.get(), now = teacherMarks.get();
+  if (!d || !now.ready) return;
+  const change = changeBetween(now, next);
+  teacherMarks.set({ marks: next.marks, scale: next.scale, ready: true, canUndo: undoList.length > 0, canRedo: redoList.length > 0 });
+  // Offline: everything is sent again on reconnecting.
+  if (socket.connected && Object.keys(change).length) socket.emit('doc:marks', { mediaId: d.media.id, ...change });
+}
+
+/** Change the marks; can be undone. */
+export function editMarks(edit: (now: DocMarks) => DocMarks) {
+  const { ready, marks, scale } = teacherMarks.get();
+  if (!ready) return;
+  const now = { marks, scale }, next = edit(now);
+  if (next.marks === marks && next.scale === scale) return;
+  undoList = [...undoList.slice(1 - MAX_UNDO), now];
+  redoList = [];
+  showMarks(next);
+}
+export function undoMarks() {
+  const last = undoList.pop();
+  if (!last) return;
+  const { marks, scale } = teacherMarks.get();
+  redoList.push({ marks, scale });
+  showMarks(last);
+}
+export function redoMarks() {
+  const next = redoList.pop();
+  if (!next) return;
+  const { marks, scale } = teacherMarks.get();
+  undoList.push({ marks, scale });
+  showMarks(next);
+}
+
+/** Pointer and unfinished strokes: shown to the students, not kept. `more`: `draft` has only the new points. */
+export interface LiveMarks { pointer: LivePointer | null; draft: Mark | null; more?: boolean }
+export function sendLive(live: LiveMarks) {
+  const d = teacher.get();
+  if (d && socket.connected) socket.emit('doc:live', { mediaId: d.media.id, ...live });
+}
 
 export function openTeacherDoc(media: DocMedia, targets: 'ALL' | number[]) {
   view = DOC_START;
+  undoList = []; redoList = [];
+  teacherMarks.set(NOT_READY);
   teacher.set({ media, targets });
   announce();
 }
@@ -85,21 +143,43 @@ export function followTeacherConnection(): () => void {
 }
 
 // ---- Student ----
-export interface StudentDoc { by: string; media: DocMedia; view: DocView }
+export interface StudentDoc { by: string; media: DocMedia; view: DocView; marks: DocMarks }
 const student = createStore<StudentDoc | null>(null);
 export const useStudentDoc = student.use;
+const NOTHING_LIVE: LiveMarks = { pointer: null, draft: null };
+const studentLive = createStore<LiveMarks>(NOTHING_LIVE);
+export const useStudentLive = studentLive.use;
 
-type OpenEvent = { by: string; mediaId: string; title: string; mimeType: string; originalName: string | null; view: DocView };
+type OpenEvent = { by: string; mediaId: string; title: string; mimeType: string; originalName: string | null; view: DocView; marks: Mark[]; scale: number };
 
 export function followProfessorDocs(onOpened: () => void): () => void {
   const onOpen = (d: OpenEvent) => {
     const same = student.get()?.media.id === d.mediaId;
-    student.set({ by: d.by, media: { id: d.mediaId, title: d.title, mimeType: d.mimeType, originalName: d.originalName }, view: d.view });
+    student.set({ by: d.by, media: { id: d.mediaId, title: d.title, mimeType: d.mimeType, originalName: d.originalName }, view: d.view, marks: { marks: d.marks || [], scale: d.scale || 1 } });
+    studentLive.set(NOTHING_LIVE);
     if (!same) onOpened();
   };
   const onView = (d: { by: string; mediaId: string; view: DocView }) => {
     const cur = student.get();
     if (cur && cur.by === d.by && cur.media.id === d.mediaId) student.set({ ...cur, view: d.view });
+  };
+  const isCurrent = (d: { by: string; mediaId: string }) => {
+    const cur = student.get();
+    return cur && cur.by === d.by && cur.media.id === d.mediaId ? cur : null;
+  };
+  const onMarks = (d: { by: string; mediaId: string } & MarksChange) => {
+    const cur = isCurrent(d);
+    if (!cur) return;
+    student.set({ ...cur, marks: applyChange(cur.marks, d) });
+    const live = studentLive.get(); // the finished stroke replaces the one being drawn
+    if (d.add?.some((m) => m.id === live.draft?.id)) studentLive.set({ ...live, draft: null });
+  };
+  const onLive = (d: { by: string; mediaId: string } & LiveMarks) => {
+    if (!isCurrent(d)) return;
+    const before = studentLive.get().draft;
+    let draft = d.draft;
+    if (d.more && draft?.k === 'ink') draft = before?.k === 'ink' && before.id === draft.id ? { ...before, pts: [...before.pts, ...draft.pts] } : null;
+    studentLive.set({ pointer: d.pointer, draft });
   };
   const onClose = (d: { by?: string }) => {
     const cur = student.get();
@@ -107,8 +187,11 @@ export function followProfessorDocs(onOpened: () => void): () => void {
   };
   socket.on('doc:open', onOpen);
   socket.on('doc:view', onView);
+  socket.on('doc:marks', onMarks);
+  socket.on('doc:live', onLive);
   socket.on('doc:close', onClose);
   return () => {
+    socket.off('doc:marks', onMarks); socket.off('doc:live', onLive);
     socket.off('doc:open', onOpen); socket.off('doc:view', onView); socket.off('doc:close', onClose);
     student.set(null);
   };

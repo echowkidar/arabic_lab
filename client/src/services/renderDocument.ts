@@ -6,6 +6,9 @@ export interface RenderedDocument {
   width: number;
   /** Elements that mark a place in the document, in reading order; the same on every PC. */
   anchors: HTMLElement[];
+  pages: HTMLElement[];
+  /** Real text whose size and colour can change (a PDF page is a picture). */
+  flows: boolean;
   /** Draw sharply at this scale (PDF pages are pictures). */
   setScale: (scale: number) => void;
   dispose: () => void;
@@ -13,7 +16,7 @@ export interface RenderedDocument {
 
 const PAGE_GAP = 14;
 
-async function renderPdf(data: ArrayBuffer, host: HTMLElement, scroller: HTMLElement): Promise<RenderedDocument> {
+async function renderPdf(data: ArrayBuffer, host: HTMLElement, scroller: HTMLElement, selectable: boolean): Promise<RenderedDocument> {
   // The legacy build also runs on the desktop app's older Chromium.
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { default: PdfWorker } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker');
@@ -35,6 +38,24 @@ async function renderPdf(data: ArrayBuffer, host: HTMLElement, scroller: HTMLEle
       return box;
     });
 
+    // Invisible letters over the picture, so that words can be selected.
+    const addText = (i: number) => {
+      const text = document.createElement('div');
+      text.className = 'doc-text';
+      boxes[i].appendChild(text);
+      const layer = new pdfjs.TextLayer({ textContentSource: pages[i].streamTextContent(), container: text, viewport: sizes[i] });
+      layer.render().then(() => {
+        // While selecting, this covers the gaps: otherwise the selection jumps to the end of the page.
+        const end = document.createElement('div');
+        end.className = 'doc-text-end';
+        text.appendChild(end);
+        text.addEventListener('pointerdown', () => {
+          end.style.top = '0';
+          window.addEventListener('pointerup', () => { end.style.top = ''; }, { once: true });
+        });
+      }, () => { /* scanned page or closed: no words to select */ });
+    };
+
     const draw = (i: number) => {
       shown.get(i)?.cancel();
       const sharp = Math.min(scale * Math.min(window.devicePixelRatio || 1, 2), 4000 / sizes[i].width);
@@ -45,13 +66,17 @@ async function renderPdf(data: ArrayBuffer, host: HTMLElement, scroller: HTMLEle
       canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
       const job = pages[i].render({ canvasContext: canvas.getContext('2d')!, viewport });
       shown.set(i, job);
-      job.promise.then(() => { if (shown.get(i) === job) boxes[i].replaceChildren(canvas); }, () => { /* cancelled */ });
+      job.promise.then(() => {
+        if (shown.get(i) !== job) return;
+        boxes[i].querySelector('canvas')?.remove();
+        boxes[i].prepend(canvas);
+      }, () => { /* cancelled */ });
     };
     // Only pages near the screen are kept as pictures: long files must not fill the memory.
     const watcher = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const i = boxes.indexOf(e.target as HTMLDivElement);
-        if (e.isIntersecting) { if (!shown.has(i)) draw(i); }
+        if (e.isIntersecting) { if (!shown.has(i)) { draw(i); if (selectable) addText(i); } }
         else if (shown.has(i)) { shown.get(i)!.cancel(); shown.delete(i); boxes[i].replaceChildren(); }
       }
     }, { root: scroller, rootMargin: '100% 0px' });
@@ -60,7 +85,7 @@ async function renderPdf(data: ArrayBuffer, host: HTMLElement, scroller: HTMLEle
     let timer: number | undefined;
     return {
       width,
-      anchors: boxes,
+      anchors: boxes, pages: boxes, flows: false,
       setScale: (s) => {
         if (Math.abs(s - scale) < 0.01) return;
         scale = s;
@@ -90,7 +115,7 @@ async function renderDocx(data: ArrayBuffer, host: HTMLElement): Promise<Rendere
   const paragraphs = [...host.querySelectorAll<HTMLElement>('section > article p')];
   return {
     width: Math.max(...pages.map((p) => p.offsetWidth)),
-    anchors: paragraphs.length ? paragraphs : pages,
+    anchors: paragraphs.length ? paragraphs : pages, pages, flows: paragraphs.length > 0,
     setScale: () => {}, dispose: () => {},
   };
 }
@@ -109,14 +134,14 @@ function renderText(data: ArrayBuffer, host: HTMLElement): RenderedDocument {
   });
   page.append(...lines);
   host.appendChild(page);
-  return { width: 794, anchors: lines, setScale: () => {}, dispose: () => {} };
+  return { width: 794, anchors: lines, pages: [page], flows: true, setScale: () => {}, dispose: () => {} };
 }
 
-export async function renderDocument(format: DocFormat, url: string, host: HTMLElement, scroller: HTMLElement, signal: AbortSignal): Promise<RenderedDocument> {
+export async function renderDocument(format: DocFormat, url: string, host: HTMLElement, scroller: HTMLElement, signal: AbortSignal, selectable = false): Promise<RenderedDocument> {
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.arrayBuffer();
-  if (format === 'pdf') return renderPdf(data, host, scroller);
+  if (format === 'pdf') return renderPdf(data, host, scroller, selectable);
   if (format === 'docx') return renderDocx(data, host);
   return renderText(data, host);
 }

@@ -203,11 +203,12 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
    * .btn-ghost     low-emphasis / toolbar
    * .btn-danger    destructive (confirm dialogs, stop/record)
    * .btn-danger-soft destructive action inside lists/rows
+   * .btn-call      start a call; .btn-hangup ends it (same strong colours in both themes)
    * .btn-gold      highlighted live action (e.g. broadcast)
    * .btn-icon      square icon-only
    * sizes: .btn-sm  (default)  .btn-lg
    */
-  .btn-primary, .btn-outline, .btn-ghost, .btn-danger, .btn-danger-soft, .btn-gold {
+  .btn-primary, .btn-outline, .btn-ghost, .btn-danger, .btn-danger-soft, .btn-gold, .btn-call, .btn-hangup {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -224,7 +225,7 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     user-select: none;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   }
-  .btn-primary svg, .btn-outline svg, .btn-ghost svg, .btn-danger svg, .btn-gold svg, .btn-icon svg { flex-shrink: 0; }
+  .btn-primary svg, .btn-outline svg, .btn-ghost svg, .btn-danger svg, .btn-gold svg, .btn-icon svg, .btn-call svg, .btn-hangup svg { flex-shrink: 0; }
 
   .btn-primary {
     background: var(--accent);
@@ -233,6 +234,11 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   }
   .btn-primary:hover { background: var(--accent-hover); }
   .btn-primary:active { background: var(--accent-pressed); }
+
+  .btn-call, .btn-icon.btn-call { background: #047857; border-color: #10b981; color: #fff; box-shadow: var(--shadow-sm); }
+  .btn-call:hover, .btn-icon.btn-call:hover { background: #065f46; border-color: #10b981; color: #fff; }
+  .btn-hangup, .btn-icon.btn-hangup { background: #b91c1c; border-color: #ef4444; color: #fff; box-shadow: var(--shadow-sm); }
+  .btn-hangup:hover, .btn-icon.btn-hangup:hover { background: #991b1b; border-color: #ef4444; color: #fff; }
 
   .btn-gold {
     background: #f59e0b;
@@ -295,8 +301,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   .btn-icon.btn-sm { width: 30px; height: 30px; min-height: 30px; padding: 0; }
   .btn-lg { min-height: 44px; padding: 0 20px; font-size: 0.875rem; }
 
-  :is(.btn-primary, .btn-outline, .btn-ghost, .btn-danger, .btn-danger-soft, .btn-gold, .btn-icon):disabled,
-  :is(.btn-primary, .btn-outline, .btn-ghost, .btn-danger, .btn-danger-soft, .btn-gold, .btn-icon)[aria-disabled="true"] {
+  :is(.btn-primary, .btn-outline, .btn-ghost, .btn-danger, .btn-danger-soft, .btn-gold, .btn-icon, .btn-call, .btn-hangup):disabled,
+  :is(.btn-primary, .btn-outline, .btn-ghost, .btn-danger, .btn-danger-soft, .btn-gold, .btn-icon, .btn-call, .btn-hangup)[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
     pointer-events: none;
@@ -663,3 +669,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
 /* Smooth switch between themes (colours only). */
 :root.theme-switching, :root.theme-switching * { transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important; }
 
+/* Selectable words over a PDF page (documents opened by the professor) */
+.doc-text { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; --scale-factor: 1; }
+.doc-text :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; z-index: 1; }
+.doc-text ::selection { background: rgba(37, 99, 235, 0.35); }
+.doc-text-end { position: absolute; inset: 100% 0 0; user-select: none; }

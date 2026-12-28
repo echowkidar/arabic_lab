@@ -243,6 +243,16 @@ export const professorHelp: HelpSection[] = [
         ar: 'بجانب ملف PDF أو Word ‏(.docx) أو نص في «المشارَك الآن» اضغط «فتح على شاشات الطلاب». أنت تمرّر وتكبّر، ويرى الطلاب الموضع نفسه. احفظ ملفات Word القديمة وPowerPoint وExcel بصيغة PDF أولًا.',
         ur: '"ابھی شیئر شدہ" میں PDF، Word (.docx) یا ٹیکسٹ فائل کے ساتھ "طلبہ کی اسکرین پر کھولیں" دبائیں۔ آپ اسکرول اور زوم کریں گے اور طلبہ کو وہی جگہ نظر آئے گی۔ پرانی Word، PowerPoint اور Excel فائلیں پہلے PDF میں محفوظ کریں۔',
       },
+      {
+        en: 'With the tools above the open document you can highlight, draw, write notes, point, and enlarge a part. The students see everything at once. Your marks are kept for the next time you open the file; the bin removes them.',
+        ar: 'بالأدوات فوق المستند المفتوح يمكنك التظليل والرسم وكتابة الملاحظات والإشارة وتكبير جزء. يرى الطلاب كل شيء فورًا. تُحفظ علاماتك للمرة القادمة التي تفتح فيها الملف، وتزيلها سلة المهملات.',
+        ur: 'کھلی دستاویز کے اوپر والے ٹولز سے آپ ہائی لائٹ کر سکتے ہیں، ڈرائنگ کر سکتے ہیں، نوٹ لکھ سکتے ہیں، اشارہ کر سکتے ہیں اور کسی حصے کو بڑا کر سکتے ہیں۔ طلبہ کو سب کچھ فوراً نظر آتا ہے۔ آپ کے نشان اگلی بار کے لیے محفوظ رہتے ہیں؛ ڈبے کے بٹن سے ہٹ جاتے ہیں۔',
+      },
+      {
+        en: 'Select words to change their colour or size, or to make them bold or underlined. With nothing selected, the size buttons change the whole document. The size and bold buttons work in Word and text files, not in PDF.',
+        ar: 'حدّد كلمات لتغيير لونها أو حجمها أو لجعلها غامقة أو تحتها خط. إذا لم تحدد شيئًا تغيّر أزرار الحجم المستند كله. يعمل الحجم والخط الغامق في ملفات Word والنصوص، لا في PDF.',
+        ur: 'الفاظ منتخب کر کے ان کا رنگ یا سائز بدلیں، انہیں موٹا کریں یا نیچے لکیر لگائیں۔ کچھ منتخب نہ ہو تو سائز کے بٹن پوری دستاویز پر اثر کرتے ہیں۔ سائز اور موٹا کرنے کے بٹن Word اور ٹیکسٹ فائلوں میں کام کرتے ہیں، PDF میں نہیں۔',
+      },
     ],
     tip: {
       en: 'To send something to one student quickly, press "Send file" on their cabin card — that cabin is already selected.',

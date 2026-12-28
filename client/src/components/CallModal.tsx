@@ -476,7 +476,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     </button>
   );
   const endBtn = (
-    <button onClick={handleHangup} className="btn-icon btn-sm !bg-red-500 !border-red-500 !text-white hover:!bg-red-400"
+    <button onClick={handleHangup} className="btn-icon btn-sm btn-hangup"
       title={t(language, 'core.endCall')} aria-label={t(language, 'core.endCall')}>
       <PhoneOff className="w-3.5 h-3.5" />
     </button>
@@ -485,8 +485,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   /** Small call bar: who, status and quick controls. */
   const callBar = (extra: React.ReactNode) => (
     <div className="flex items-center gap-2.5 px-3 py-2.5 min-w-0">
-      <div className="relative w-9 h-9 rounded-full bg-emerald-500/15 ring-1 ring-emerald-400/30 flex items-center justify-center shrink-0">
-        {isVideoCall ? <Video className="w-4 h-4 text-emerald-300" aria-hidden /> : <Phone className="w-4 h-4 text-emerald-300" aria-hidden />}
+      <div className="relative w-9 h-9 rounded-full bg-emerald-700 ring-1 ring-emerald-500 text-[#fff] flex items-center justify-center shrink-0">
+        {isVideoCall ? <Video className="w-4 h-4" aria-hidden /> : <Phone className="w-4 h-4" aria-hidden />}
         <span className={`absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-surface-elevated)] ${status === 'connected' && !onHold ? 'bg-emerald-400' : 'bg-amber-400'}`} />
       </div>
       <div className="min-w-0 flex-1 leading-tight">
@@ -562,8 +562,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     <div className="modal-backdrop z-[1050]">
       {remoteAudio}
       {popup}
-      <div className="glass-panel-elevated w-full max-w-4xl flex flex-col overflow-hidden relative">
-        <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+      <div className="glass-panel-elevated w-full max-w-4xl max-h-[calc(100vh-1rem)] flex flex-col overflow-hidden relative">
+        <div className="shrink-0 px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-semibold text-white truncate">{call.peerName}</h3>
@@ -612,7 +612,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           </div>
         )}
 
-        <div className="relative bg-black min-h-[460px] flex items-center justify-center overflow-hidden">
+        {/* Gives way on small screens, so the buttons below always stay visible. */}
+        <div className="relative bg-black h-[min(62vh,36rem)] min-h-0 shrink flex items-center justify-center overflow-hidden">
           {/* Peer camera + voice (stays mounted so audio keeps playing) */}
           <video
             ref={remoteVideoRef}
@@ -670,7 +671,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           </div>
         </div>
 
-        <div className="px-5 py-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2">
+        <div className="shrink-0 px-5 py-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2">
           <button onClick={handleToggleMute} title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-pressed={isMuted} className="btn-outline">
             {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
           </button>
@@ -691,7 +692,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           )}
           {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onLead={(s) => ledFilesRef.current.set(s.mediaId, s)} />}
           {canHangUp && (
-            <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
+            <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-hangup">
               <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>
             </button>
           )}

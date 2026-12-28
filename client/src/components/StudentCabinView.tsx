@@ -393,10 +393,10 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
             <Hand className="w-4 h-4" aria-hidden />
             <span>{handRaised ? t(language, 'student.handRaised') : t(language, 'student.raiseHand')}</span>
           </button>
-          <button onClick={() => onStartCall('PROFESSOR', 'VIDEO')} className="btn-primary" title={t(language, 'student.callProfessorTip')}>
+          <button onClick={() => onStartCall('PROFESSOR', 'VIDEO')} className="btn-call" title={t(language, 'student.callProfessorTip')}>
             <Video className="w-4 h-4" aria-hidden /><span>{t(language, 'student.callProfessor')}</span>
           </button>
-          <button onClick={() => onStartCall('PROFESSOR', 'AUDIO')} className="btn-primary" title={t(language, 'student.callProfessorVoice')} aria-label={t(language, 'student.callProfessorVoice')}>
+          <button onClick={() => onStartCall('PROFESSOR', 'AUDIO')} className="btn-call" title={t(language, 'student.callProfessorVoice')} aria-label={t(language, 'student.callProfessorVoice')}>
             <Phone className="w-4 h-4" strokeWidth={2.75} aria-hidden /><span>{t(language, 'core.voiceCall')}</span>
           </button>
         </div>
@@ -460,7 +460,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
                   {Array.from({ length: 25 }).map((_, i) => { const n = i + 1; if (n === cabinNumber) return null; return <option key={n} value={n}>{tf(language, 'student.cabinN', { n: String(n).padStart(2, '0') })}</option>; })}
                 </select>
               </div>
-              <button onClick={() => onStartCall(selectedPeerCabin, 'VIDEO')} className="btn-outline w-full">
+              <button onClick={() => onStartCall(selectedPeerCabin, 'VIDEO')} className="btn-call w-full">
                 <Video className="w-4 h-4" aria-hidden /><span>{tf(language, 'student.callCabinN', { n: String(selectedPeerCabin).padStart(2, '0') })}</span>
               </button>
             </div>
