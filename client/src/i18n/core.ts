@@ -87,6 +87,7 @@ export const core = {
   // App
   'core.noAnswer': { en: 'No answer.', ar: 'لا يوجد رد.', ur: 'کوئی جواب نہیں۔' },
   'core.callUnavailable': { en: 'Call could not connect — the other side is offline or unavailable.', ar: 'تعذّر إتمام المكالمة — الطرف الآخر غير متصل أو غير متاح.', ur: 'کال نہیں مل سکی — دوسری طرف آف لائن یا دستیاب نہیں ہے۔' },
+  'core.callNoConnection': { en: 'There is no connection to the lab server right now. Please call again in a moment.', ar: 'لا يوجد اتصال بخادم المختبر الآن. يرجى إعادة المكالمة بعد قليل.', ur: 'اس وقت لیب سرور سے رابطہ نہیں ہے۔ تھوڑی دیر بعد دوبارہ کال کریں۔' },
   'core.callDeclined': { en: 'Call was declined.', ar: 'تم رفض المكالمة.', ur: 'کال مسترد کر دی گئی۔' },
   'core.studentsNeedHelp': { en: 'Students asking for help', ar: 'طلاب يطلبون المساعدة', ur: 'مدد مانگنے والے طلبہ' },
   'core.startVideoWithStudentTip': { en: 'Start a video call with this student', ar: 'بدء مكالمة فيديو مع هذا الطالب', ur: 'اس طالب علم کے ساتھ ویڈیو کال شروع کریں' },

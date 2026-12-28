@@ -214,7 +214,9 @@ export function setupSocketServer(io: SocketIOServer) {
       (socket.data as any).auth = session.user;
       next();
     } catch {
-      next(new Error('AUTH_INVALID'));
+      // The login could not be checked (database busy). That does not end it: only this connection
+      // is dropped, and the page tries again by itself.
+      socket.conn.close();
     }
   });
 

@@ -9,6 +9,7 @@ import { MyRecordings } from './student/MyRecordings';
 import { PracticeStudio } from './student/PracticeStudio';
 import { MaterialsPlayer } from './student/MaterialsPlayer';
 import { ProfessorDocViewer } from './student/ProfessorDocViewer';
+import { ConnectionBadge } from './student/ConnectionBadge';
 import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
@@ -66,12 +67,14 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   }
 
   // Mic level: re-render ~8/s, emit to the server at most 4/s and only on a real change.
+  // Level and screen preview are sent only while connected: the socket keeps what is sent
+  // offline and would hand over hours of them, from all cabins at once, when it is back.
   const levelRef = useRef({ uiAt: 0, emitAt: 0, emitted: -100 });
   const handleLevel = (vol: number) => {
     const now = performance.now();
     const st = levelRef.current;
     if (now - st.uiAt >= 125) { st.uiAt = now; setMicVolume(vol); }
-    if (now - st.emitAt >= 250 && Math.abs(vol - st.emitted) >= 3) {
+    if (socket.connected && now - st.emitAt >= 250 && Math.abs(vol - st.emitted) >= 3) {
       st.emitAt = now; st.emitted = vol;
       socket.emit('audio-level-update', { level: vol });
     }
@@ -161,7 +164,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     let stop = false;
     let busy = false;
     const tick = async () => {
-      if (stop || busy) return;
+      if (stop || busy || !socket.connected) return;
       busy = true;
       try {
         const sources = await api.getDesktopSources({ types: ['screen'], thumbnailSize: { width: 480, height: 270 } });
@@ -382,7 +385,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-semibold text-white font-arabic truncate">{user.name}</h2>
-              <span className="status-badge status-online"><span className="pulse-dot" /><span>{t(language, 'student.connected')}</span></span>
+              <ConnectionBadge language={language} />
             </div>
             <p className="text-xs text-slate-400 mt-0.5">{t(language, 'student.university')}</p>
           </div>
