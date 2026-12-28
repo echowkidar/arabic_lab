@@ -42,6 +42,9 @@ export function computePeaks(buf: AudioBuffer, buckets = PEAK_BUCKETS): Float32A
   return out;
 }
 
+/** One part of a track played on its own. */
+export interface ClipPlayer { time: () => number; stop: () => void }
+
 export class MultitrackEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -231,6 +234,24 @@ export class MultitrackEngine {
     const s = Math.max(0, sec);
     if (this.playing) this.play(s, this.freeRun);
     else this.pausedPos = s;
+  }
+
+  // ---- one part of one track, apart from the timeline (mute and solo do not matter) ----
+  playClip(id: string, from: number, dur: number, onEnd: () => void): ClipPlayer | null {
+    const buffer = this.tracks.get(id)?.buffer;
+    if (!buffer) { onEnd(); return null; }
+    const ctx = this.ensureCtx();
+    if (ctx.state === 'suspended') void ctx.resume();
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(this.master!);
+    const t0 = ctx.currentTime + LEAD_SEC;
+    src.onended = () => { src.disconnect(); onEnd(); };
+    src.start(t0, from, dur);
+    return {
+      time: () => Math.min(dur, Math.max(0, ctx.currentTime - t0)),
+      stop: () => { src.onended = null; try { src.stop(); } catch { /* already over */ } src.disconnect(); },
+    };
   }
 
   // ---- input level meter (shares the context; nothing is routed to the speakers) ----

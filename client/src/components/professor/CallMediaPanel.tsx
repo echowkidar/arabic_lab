@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Library, Play, Radio } from 'lucide-react';
+import { ChevronDown, FileText, Library, Play, Radio } from 'lucide-react';
 import type { Language, MediaShare } from '../../types';
 import { t, tf } from '../../i18n';
 import { listMediaShares } from '../../services/api';
 import { formatDuration } from '../../services/recorder';
-import { fetchLedStates, LedState, reaches } from '../../services/teacherLed';
+import { fetchLedStates, LedAction, LedState, PeerControl, reaches } from '../../services/teacherLed';
+import { socket } from '../../services/socket';
+import { canOpenTogether, openTeacherDoc, useTeacherDoc } from '../../services/docSync';
 import { TeacherLedPlayer } from './TeacherLedPlayer';
 
 interface CallMediaPanelProps {
@@ -12,8 +14,8 @@ interface CallMediaPanelProps {
   cabin: number;
   language: Language;
   onPlayingChange: (playing: boolean) => void;
-  /** The professor plays a self-paced file for the student. */
-  onBorrow: (mediaId: string) => void;
+  /** This file is now played from the call, for the cabins in the given share. */
+  onLead: (share: MediaShare) => void;
 }
 
 interface Picked { id: string; share: MediaShare; state?: LedState; autoPlay: boolean }
@@ -27,21 +29,28 @@ function leadFrom(share: MediaShare, state: LedState | undefined, cabin: number)
 
 /** In a call: every audio / video file this student was given. The professor hears the
  *  playing one in step with the student, and can stop it and play another. */
-export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language, onPlayingChange, onBorrow }) => {
+export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language, onPlayingChange, onLead }) => {
   const [shares, setShares] = useState<MediaShare[]>([]);
+  const [docs, setDocs] = useState<MediaShare[]>([]);
+  const [peer, setPeer] = useState<PeerControl | null>(null);
+  const teacherDoc = useTeacherDoc();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const pickedRef = useRef<Picked | null>(null);
+  pickedRef.current = picked;
   const latestPick = useRef(0);
 
   const load = useCallback(async () => {
     const all = await listMediaShares();
     const seen = new Set<string>();
-    return all.filter((s) => {
-      const mine = s.media.kind !== 'DOCUMENT' && (s.targetType === 'ALL' || (s.cabins || []).map(Number).includes(cabin));
+    const mineOnly = all.filter((s) => {
+      const mine = (s.targetType === 'ALL' || (s.cabins || []).map(Number).includes(cabin));
       if (!mine || seen.has(s.mediaId)) return false; // sent twice: one line
       seen.add(s.mediaId);
       return true;
     });
+    setDocs(mineOnly.filter((s) => s.media.kind === 'DOCUMENT'));
+    return mineOnly.filter((s) => s.media.kind !== 'DOCUMENT');
   }, [cabin]);
 
   const statesHere = useCallback(async () => {
@@ -66,24 +75,51 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
       const active = led.find((s) => stateOf(s)?.action === 'play') || led[0];
       if (!active) return;
       const state = stateOf(active);
-      setPicked({ id: active.id, share: leadFrom(active, state, cabin), state, autoPlay: false });
+      show(active, state, false);
       setOpen(true);
     })();
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cabin, load, statesHere]);
+
+  const show = (s: MediaShare, state: LedState | undefined, autoPlay: boolean) => {
+    const share = leadFrom(s, state, cabin);
+    onLead(share);
+    setPeer(null);
+    setPicked({ id: s.id, share, state, autoPlay });
+  };
+
+  // The student used the self-paced file themselves: stay in step with them.
+  useEffect(() => {
+    const onPeer = async (d: { cabin: number; mediaId: string; action: LedAction; time: number }) => {
+      if (d.cabin !== cabin) return;
+      const control: PeerControl = { ...d, at: performance.now() };
+      if (pickedRef.current?.share.mediaId === d.mediaId) { setPeer(control); return; }
+      if (d.action !== 'play') return;
+      const mine = ++latestPick.current;
+      const list = await load().catch(() => [] as MediaShare[]);
+      const s = list.find((x) => x.mediaId === d.mediaId);
+      if (!s || mine !== latestPick.current) return;
+      setShares(list);
+      show(s, { mediaId: d.mediaId, action: 'play', time: d.time, at: control.at, targets: [cabin] }, false);
+      setOpen(true);
+    };
+    socket.on('media:peer-control', onPeer);
+    return () => { socket.off('media:peer-control', onPeer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cabin, load]);
 
   const pick = async (s: MediaShare) => {
     const mine = ++latestPick.current;
     const state = (await statesHere())(s);
     if (mine !== latestPick.current) return;
-    if (s.mode === 'student') onBorrow(s.mediaId);
-    setPicked({ id: s.id, share: leadFrom(s, state, cabin), state, autoPlay: true });
+    show(s, state, true);
   };
 
-  if (shares.length === 0) return null;
+  if (shares.length === 0 && docs.length === 0) return null;
 
   const toggle = () => {
-    if (!open) load().then((list) => { if (list.length) setShares(list); }).catch(() => {});
+    if (!open) load().then(setShares).catch(() => {});
     setOpen(!open);
   };
   const cabinName = (n: number) => tf(language, 'core.cabinN', { n: String(n).padStart(2, '0') });
@@ -91,7 +127,7 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
   return (
     <div className="relative">
       <button type="button" onClick={toggle} aria-expanded={open} className="btn-outline">
-        <Library className="w-4 h-4" aria-hidden /><span>{t(language, 'labMaterials')} ({shares.length})</span>
+        <Library className="w-4 h-4" aria-hidden /><span>{t(language, 'labMaterials')} ({shares.length + docs.length})</span>
       </button>
       {/* Hidden, not removed, when closed: the professor keeps hearing the file. */}
       <div role="group" aria-label={t(language, 'labMaterials')}
@@ -104,9 +140,9 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
         </div>
         {picked && (
           <>
-            <TeacherLedPlayer key={picked.id} language={language} share={picked.share} initial={picked.state} autoPlay={picked.autoPlay} onPlayingChange={onPlayingChange} videoClass="max-h-40" />
+            <TeacherLedPlayer key={picked.id} language={language} share={picked.share} initial={picked.state} autoPlay={picked.autoPlay} peer={peer} onPlayingChange={onPlayingChange} videoClass="max-h-40" />
             <p className="text-[11px] text-slate-400">
-              {t(language, 'media.callHint')}{' '}
+              {t(language, picked.share.mode === 'student' ? 'media.callHintBoth' : 'media.callHint')}{' '}
               <span className="text-emerald-300">{picked.share.targetType === 'ALL' ? t(language, 'allCabins') : (picked.share.cabins || []).map(cabinName).join(', ')}</span>
             </p>
           </>
@@ -128,6 +164,30 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
               );
             })}
           </ul>
+        )}
+        {docs.length > 0 && (
+          <div className="border-t border-white/10 pt-2 space-y-1">
+            <div className="text-[11px] text-slate-400">{t(language, 'doc.sentDocs')}</div>
+            <ul className="max-h-36 overflow-y-auto space-y-1">
+              {docs.map((s) => {
+                const can = canOpenTogether(s.media);
+                const current = teacherDoc?.media.id === s.mediaId;
+                return (
+                  <li key={s.id}>
+                    <button type="button" disabled={!can || current} aria-current={current} title={t(language, can ? 'doc.openForStudent' : 'doc.unsupported')}
+                      onClick={() => { setOpen(false); openTeacherDoc(s.media, [cabin]); }}
+                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-start transition-colors ${current ? 'bg-emerald-500/15 text-emerald-200' : can ? 'text-slate-200 hover:bg-white/10' : 'text-slate-500'}`}>
+                      <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                      <span className="flex-1 min-w-0">
+                        <span className="block truncate text-sm" dir="auto">{s.media.title}</span>
+                        {!can && <span className="block text-[11px]">{t(language, 'doc.unsupported')}</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </div>
     </div>

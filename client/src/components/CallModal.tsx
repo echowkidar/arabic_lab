@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ActiveCall, User, Language } from '../types';
+import { ActiveCall, User, Language, MediaShare } from '../types';
 import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause } from 'lucide-react';
 import { popupSupported, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { socket } from '../services/socket';
@@ -10,7 +10,8 @@ import { useEchoGuard } from '../services/echoGuard';
 import { useMicSwitch } from '../services/useMicSwitch';
 import { MicSettings } from './common/MicSettings';
 import { CallMediaPanel } from './professor/CallMediaPanel';
-import { releaseLed } from '../services/teacherLed';
+import { emitLed, releaseLed } from '../services/teacherLed';
+import { useStudentDoc, useTeacherDoc } from '../services/docSync';
 import { getRecState, onRecState, pauseRecording, resumeRecording, RecState } from '../services/recordingControl';
 import { t, tf } from '../i18n';
 
@@ -64,6 +65,11 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const pausedByProfRef = useRef(false);
   const heldRef = useRef(held);
   const [expanded, setExpanded] = useState(!studentWithProf);
+  // A document opened together takes the screen; the call goes on in a small window beside it.
+  const teacherDoc = useTeacherDoc();
+  const studentDoc = useStudentDoc();
+  const docOpen = Boolean(currentUser.role === 'STUDENT' ? studentWithProf && studentDoc : teacherDoc);
+  useEffect(() => { setExpanded(!docOpen && !studentWithProf); }, [docOpen, studentWithProf]);
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
   const showPopup = studentWithProf && popupSupported() && !appInFront;
@@ -98,8 +104,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     labFilePlayingRef.current = playing;
     if (sysIndexRef.current >= 0) mixedRef.current?.setGain(sysIndexRef.current, playing ? 0 : 1);
   };
-  // Self-paced files the professor played during this call: the student's again afterwards.
-  const borrowedFilesRef = useRef(new Set<string>());
+  // Files played from this call, by media id.
+  const ledFilesRef = useRef(new Map<string, MediaShare>());
   const localCompositeRef = useRef<MediaStream>(new MediaStream());
 
   const sessionId = `call:${call.roomId}`;
@@ -332,8 +338,12 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       stopStream(camStreamRef.current);
       stopStream(screenStreamRef.current);
       stopStream(autoScreenRef.current);
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- the set as it is when the call ends
-      borrowedFilesRef.current.forEach(releaseLed);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the files as they are when the call ends
+      ledFilesRef.current.forEach((s) => {
+        if (s.mode === 'student') releaseLed(s.mediaId); // the student's own again
+        // Teacher-led for this cabin only: nobody would control it any more, so it stops.
+        else if (s.targetType === 'CABINS' && s.cabins.length === 1) emitLed(s, 'stop', 0);
+      });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -480,7 +490,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         <span className={`absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-surface-elevated)] ${status === 'connected' && !onHold ? 'bg-emerald-400' : 'bg-amber-400'}`} />
       </div>
       <div className="min-w-0 flex-1 leading-tight">
-        <div className="text-[13px] font-semibold text-white truncate">{t(language, 'core.roleProfessor')}</div>
+        <div className="text-[13px] font-semibold text-white truncate">{studentWithProf ? t(language, 'core.roleProfessor') : call.peerName}</div>
         <div className="text-[11px] text-slate-400 truncate tabular-nums">{statusText} · {fmt(duration)}</div>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
@@ -522,9 +532,9 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       <>
         {remoteAudio}
         {popup}
-        <div className="fixed bottom-4 end-4 z-[1090] w-[22rem] glass-panel-elevated overflow-hidden" role="status" aria-live="polite">
+        <div className="fixed bottom-4 end-4 z-[1090] w-[22rem] glass-panel-elevated" role="status" aria-live="polite">
           {isVideoCall && (
-            <div className="relative aspect-video bg-black">
+            <div className="relative aspect-video bg-black rounded-t-xl overflow-hidden">
               <video ref={remoteVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${showRemoteVideo ? '' : 'hidden'}`} />
               {!showRemoteVideo && (
                 <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
@@ -537,6 +547,11 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             <button onClick={() => setExpanded(true)} className="btn-icon btn-sm" title={t(language, 'core.expandCall')} aria-label={t(language, 'core.expandCall')}>
               <Maximize2 className="w-3.5 h-3.5" />
             </button>,
+          )}
+          {profWithStudent && call.peerCabin && (
+            <div className="px-3 pb-2.5 flex justify-end">
+              <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onLead={(s) => ledFilesRef.current.set(s.mediaId, s)} />
+            </div>
           )}
         </div>
       </>
@@ -567,7 +582,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             <span className="status-badge status-online">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden /> <span>{t(language, 'core.privateConnection')}</span>
             </span>
-            {studentWithProf && (
+            {(studentWithProf || docOpen) && (
               <button onClick={() => setExpanded(false)} className="btn-icon" title={t(language, 'core.collapseCall')} aria-label={t(language, 'core.collapseCall')}>
                 <Minimize2 className="w-4 h-4" />
               </button>
@@ -674,7 +689,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               <Monitor className="w-4 h-4" aria-hidden /><span>{t(language, wantScreen ? 'core.hideStudentScreen' : 'core.viewStudentScreen')}</span>
             </button>
           )}
-          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onBorrow={(id) => borrowedFilesRef.current.add(id)} />}
+          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onLead={(s) => ledFilesRef.current.set(s.mediaId, s)} />}
           {canHangUp && (
             <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
               <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>

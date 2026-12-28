@@ -4,9 +4,10 @@ import { core } from './core';
 import { staff } from './staff';
 import { media } from './media';
 import { student } from './student';
+import { lesson } from './lesson';
 
 type Entry = { en: string; ar: string; ur: string };
-const dict = { ...common, ...core, ...staff, ...media, ...student } as const;
+const dict = { ...common, ...core, ...staff, ...media, ...student, ...lesson } as const;
 
 export type I18nKey = keyof typeof dict;
 

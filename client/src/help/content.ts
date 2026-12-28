@@ -145,6 +145,16 @@ export const professorHelp: HelpSection[] = [
         ur: 'کال ونڈو میں "لیب مواد" دبائیں تو اس طالب علم کو بھیجی ہوئی تمام آڈیو اور ویڈیو فائلیں نظر آئیں گی۔ کسی فائل کو دبا کر چلائیں: آپ اسے طالب علم کے ساتھ سنیں گے، روک سکیں گے اور ہدایات دے سکیں گے۔',
       },
       {
+        en: 'A "Self-paced" file can be controlled by both of you during the call. A "Teacher-led" file is controlled only by you, during the call and after it.',
+        ar: 'الملف ذو «تحكم ذاتي» يمكن لكليكما التحكم فيه أثناء المكالمة. أما الملف «بقيادة الأستاذ» فتتحكم فيه أنت وحدك، أثناء المكالمة وبعدها.',
+        ur: '"اپنی رفتار" والی فائل کال کے دوران آپ اور طالب علم دونوں کنٹرول کر سکتے ہیں۔ "پروفیسر کنٹرول" والی فائل صرف آپ کنٹرول کرتے ہیں، کال کے دوران بھی اور بعد میں بھی۔',
+      },
+      {
+        en: 'The same list shows the documents you sent. Press one to open it on the student\'s screen: the student sees the place you scroll to, and the call goes on in a small window.',
+        ar: 'تعرض القائمة نفسها المستندات التي أرسلتها. اضغط على مستند لفتحه على شاشة الطالب: يرى الطالب الموضع الذي تنتقل إليه، وتستمر المكالمة في نافذة صغيرة.',
+        ur: 'اسی فہرست میں بھیجی ہوئی دستاویزات بھی ہیں۔ کسی کو دبائیں تو وہ طالب علم کی اسکرین پر کھل جائے گی: آپ جہاں اسکرول کریں گے اسے وہی نظر آئے گا، اور کال چھوٹی ونڈو میں جاری رہے گی۔',
+      },
+      {
         en: 'If another student calls while you are talking, press "Accept": the first call goes on hold. When the second call ends, the first one comes back by itself. You can also press "Switch to this call".',
         ar: 'إذا اتصل طالب آخر أثناء حديثك فاضغط «قبول»: توضع المكالمة الأولى في الانتظار. عند انتهاء الثانية تعود الأولى تلقائيًا، ويمكنك أيضًا الضغط على «الانتقال إلى هذه المكالمة».',
         ur: 'اگر بات کے دوران کوئی دوسرا طالب علم کال کرے تو "قبول کریں" دبائیں: پہلی کال ہولڈ پر چلی جائے گی۔ دوسری کال ختم ہوتے ہی پہلی خود واپس آ جائے گی۔ آپ "اس کال پر جائیں" بھی دبا سکتے ہیں۔',
@@ -227,6 +237,11 @@ export const professorHelp: HelpSection[] = [
         en: 'The "Shared now" tab lists everything students can see. Press "Revoke" to take a file back.',
         ar: 'يعرض تبويب «المشارَك الآن» كل ما يراه الطلاب. اضغط «إلغاء المشاركة» لسحب ملف.',
         ur: '"ابھی شیئر شدہ" ٹیب میں وہ سب کچھ ہے جو طلبہ دیکھ سکتے ہیں۔ کوئی فائل واپس لینے کے لیے "واپس لیں" دبائیں۔',
+      },
+      {
+        en: 'Next to a PDF, Word (.docx) or text file in "Shared now", press "Open on student screens". You scroll and zoom, and the students see the same place. Save older Word files, PowerPoint and Excel as PDF first.',
+        ar: 'بجانب ملف PDF أو Word ‏(.docx) أو نص في «المشارَك الآن» اضغط «فتح على شاشات الطلاب». أنت تمرّر وتكبّر، ويرى الطلاب الموضع نفسه. احفظ ملفات Word القديمة وPowerPoint وExcel بصيغة PDF أولًا.',
+        ur: '"ابھی شیئر شدہ" میں PDF، Word (.docx) یا ٹیکسٹ فائل کے ساتھ "طلبہ کی اسکرین پر کھولیں" دبائیں۔ آپ اسکرول اور زوم کریں گے اور طلبہ کو وہی جگہ نظر آئے گی۔ پرانی Word، PowerPoint اور Excel فائلیں پہلے PDF میں محفوظ کریں۔',
       },
     ],
     tip: {
@@ -414,6 +429,11 @@ export const studentHelp: HelpSection[] = [
         ur: '"ریکارڈنگ شروع کریں" دبا کر بولیں۔ ختم ہونے پر "روکیں" دبائیں (زیادہ سے زیادہ 10 منٹ)۔',
       },
       {
+        en: 'While you speak you see your sound wave. The line on it is your pitch: it goes up when your voice goes up.',
+        ar: 'أثناء حديثك ترى موجة صوتك. الخط الذي فوقها هو نبرتك: يرتفع عندما يرتفع صوتك.',
+        ur: 'بولتے وقت آپ کو اپنی آواز کی لہر نظر آتی ہے۔ اس پر بنی لکیر آپ کی پچ ہے: آواز اونچی ہو تو لکیر اوپر جاتی ہے۔',
+      },
+      {
         en: 'Listen to your recording. Press "Record again" to try once more, or give it a title and press "Save".',
         ar: 'استمع إلى تسجيلك. اضغط «سجّل مرة أخرى» لإعادة المحاولة، أو اكتب عنوانًا واضغط «حفظ».',
         ur: 'اپنی ریکارڈنگ سنیں۔ دوبارہ کوشش کے لیے "پھر سے ریکارڈ کریں" دبائیں، یا عنوان لکھ کر "محفوظ کریں" دبائیں۔',
@@ -488,6 +508,11 @@ export const studentHelp: HelpSection[] = [
         ur: 'تمام ٹریک ایک ساتھ چلائیں۔ موازنے کے لیے ہر ٹریک پر M (میوٹ)، S (سولو) اور آواز کا سلائیڈر استعمال کریں۔',
       },
       {
+        en: 'Under the tracks, "Compare with the professor" draws your pitch line over the professor\'s. Listen to both one after the other and try again until the lines are close. The percentage is only a practice aid, not a mark.',
+        ar: 'تحت المسارات يرسم قسم «المقارنة مع الأستاذ» خط نبرتك فوق خط الأستاذ. استمع إليهما واحدًا بعد الآخر وأعد المحاولة حتى يتقارب الخطان. النسبة للمساعدة في التدريب فقط وليست درجة.',
+        ur: 'ٹریکس کے نیچے "پروفیسر سے موازنہ" میں آپ کی پچ کی لکیر پروفیسر کی لکیر کے اوپر بنتی ہے۔ دونوں کو باری باری سنیں اور لکیریں قریب آنے تک دوبارہ کوشش کریں۔ فیصد صرف مشق کے لیے ہے، نمبر نہیں۔',
+      },
+      {
         en: 'When you are happy, press "Send to professor". After sending, the session can no longer be changed.',
         ar: 'عندما تكون راضيًا اضغط «إرسال إلى الأستاذ». بعد الإرسال لا يمكن تعديل الجلسة.',
         ur: 'مطمئن ہوں تو "پروفیسر کو بھیجیں" دبائیں۔ بھیجنے کے بعد سیشن میں تبدیلی نہیں ہو سکتی۔',
@@ -515,6 +540,11 @@ export const studentHelp: HelpSection[] = [
         ur: 'اگر "اپنی رفتار" لکھا ہو تو کنٹرول آپ کے پاس ہے: ایک فائل دہرائیں، پوری فہرست مسلسل چلائیں یا رفتار بدلیں۔',
       },
       {
+        en: 'Press "Practise and compare" under a self-paced file to record your voice with it and compare the two pitch lines.',
+        ar: 'اضغط «تدرّب وقارن» تحت ملف «تحكم ذاتي» لتسجيل صوتك معه ومقارنة خطي النبرة.',
+        ur: '"اپنی رفتار" والی فائل کے نیچے "مشق اور موازنہ" دبائیں، اس کے ساتھ اپنی آواز ریکارڈ کریں اور دونوں پچ لکیروں کا موازنہ کریں۔',
+      },
+      {
         en: 'If it says "Teacher-led", the professor plays and pauses it for the whole class.',
         ar: 'إذا ظهر «بقيادة الأستاذ» فإن الأستاذ يشغّله ويوقفه للفصل كله.',
         ur: 'اگر "پروفیسر کنٹرول" لکھا ہو تو پروفیسر پوری کلاس کے لیے اسے چلاتے اور روکتے ہیں۔',
@@ -523,6 +553,11 @@ export const studentHelp: HelpSection[] = [
         en: 'Documents (PDF, Word, slides) appear in their own list. Press "Open" to read, or "Download" to save a copy.',
         ar: 'تظهر المستندات (PDF وWord والعروض) في قائمة خاصة. اضغط «فتح» للقراءة أو «تنزيل» لحفظ نسخة.',
         ur: 'دستاویزات (PDF، Word، سلائیڈز) الگ فہرست میں آتی ہیں۔ پڑھنے کے لیے "کھولیں" یا کاپی کے لیے "ڈاؤن لوڈ" دبائیں۔',
+      },
+      {
+        en: 'Your professor can also open a document on your screen. It then follows the professor and closes by itself.',
+        ar: 'يمكن للأستاذ أيضًا فتح مستند على شاشتك. يتبع المستند حينها الأستاذ ويُغلق تلقائيًا.',
+        ur: 'پروفیسر خود بھی آپ کی اسکرین پر دستاویز کھول سکتے ہیں۔ پھر وہ پروفیسر کے ساتھ چلتی ہے اور خود بند ہو جاتی ہے۔',
       },
     ],
     tip: {

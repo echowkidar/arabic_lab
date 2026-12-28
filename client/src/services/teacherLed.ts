@@ -4,6 +4,8 @@ import { socket } from './socket';
 
 export type LedAction = 'play' | 'pause' | 'seek' | 'stop';
 export interface LedState { mediaId: string; action: 'play' | 'pause'; time: number; at: number; targets?: 'ALL' | number[]; since?: number }
+/** The student's own control of a file, received during a call. */
+export interface PeerControl { cabin: number; mediaId: string; action: LedAction; time: number; at: number }
 export const ledTargets = (s: MediaShare): 'ALL' | number[] => (s.targetType === 'ALL' ? 'ALL' : (s.cabins || []));
 export const emitLed = (s: MediaShare, action: LedAction, time: number) =>
   socket.emit('media:control', { targets: ledTargets(s), mediaId: s.mediaId, action, time });

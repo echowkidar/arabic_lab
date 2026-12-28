@@ -10,6 +10,10 @@ import { onRecState, pauseRecording, recordingStarted, resumeRecording } from '.
 import { PracticeTrack, MAX_PRACTICE_TRACKS } from '../../services/practiceApi';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useTheme } from '../../services/theme';
+import { analyzeVoice, VoiceAnalysis } from '../../services/pitch';
+import { LiveVoice } from '../../services/liveVoice';
+import { drawLive, drawPitch, prepareCanvas, waveColors } from '../../services/drawWave';
+import { CompareTake, PitchCompare } from './PitchCompare';
 
 const HEAD_W = 180;
 const ROW_H = 72;
@@ -40,10 +44,10 @@ interface MultitrackViewProps {
 interface RowState { name: string; volume: number; muted: boolean }
 type LoadStatus = 'loading' | 'ready' | 'error';
 interface PendingTake { id: string; name: string; offsetSec: number; durationSec: number; blob: Blob; state: 'uploading' | 'error'; error?: string }
-interface RecSession { rec: TakeRecorder; stream: MediaStream; meter: { read: () => number; dispose: () => void }; from: number; startedAt: number; tStart: number; tPlay: number; ended: () => void }
+interface RecSession { rec: TakeRecorder; stream: MediaStream; meter: { read: () => number; dispose: () => void }; live: LiveVoice; from: number; startedAt: number; tStart: number; tPlay: number; ended: () => void }
 
 // Peaks are drawn once per (data, width) into a canvas - no per-frame work.
-const Waveform: React.FC<{ peaks: Float32Array; width: number; color: string }> = React.memo(({ peaks, width, color }) => {
+const Waveform: React.FC<{ peaks: Float32Array; width: number; color: string; soft?: boolean }> = React.memo(({ peaks, width, color, soft }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -68,8 +72,45 @@ const Waveform: React.FC<{ peaks: Float32Array; width: number; color: string }> 
       g.fillRect(x, mid - h / 2, 1, h);
     }
   }, [peaks, width, color]);
-  return <canvas ref={ref} style={{ width: '100%', height: WAVE_H, display: 'block' }} />;
+  return <canvas ref={ref} style={{ width: '100%', height: WAVE_H, display: 'block', opacity: soft ? 0.4 : 1 }} />;
 });
+
+/** Pitch line over a track's wave. */
+const PitchLine: React.FC<{ voice: VoiceAnalysis; width: number; color: string }> = React.memo(({ voice, width, color }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const w = Math.min(8192, width);
+    const g = prepareCanvas(ref.current, w, WAVE_H);
+    if (g) drawPitch(g, voice, 0, voice.duration, { x: 0, w, top: 0, h: WAVE_H }, color, voice.median, 2);
+  }, [voice, width, color]);
+  return <canvas ref={ref} className="absolute inset-0 w-full h-full" />;
+});
+
+/** The take being recorded: wave and pitch grow under the professor's track. */
+const LiveTrack: React.FC<{ voice: LiveVoice; pps: number; seconds: number; theme: string; pitch: boolean }> = ({ voice, pps, seconds, theme, pitch }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  // Only the newest part is redrawn on long takes; that is where the student is looking.
+  const span = Math.min(Math.max(1, seconds + 0.5), 1600 / pps);
+  const from = Math.max(0, seconds + 0.5 - span);
+  const view = useRef({ from, span });
+  view.current = { from, span };
+  useEffect(() => {
+    let frame = 0, drawn = -1;
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      if (!ref.current || voice.points.length === drawn) return;
+      drawn = voice.points.length;
+      const { from: t0, span: len } = view.current;
+      const w = Math.round(len * pps);
+      const g = prepareCanvas(ref.current, w, WAVE_H);
+      if (g) drawLive(g, voice.points, pitch ? voice.median : 0, t0, t0 + len, { x: 0, w, top: 0, h: WAVE_H }, waveColors('student', theme));
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [voice, pps, theme, pitch]);
+  return <canvas ref={ref} className="absolute top-0" style={{ left: from * pps, width: Math.round(span * pps), height: WAVE_H }} />;
+};
 
 function niceStep(pps: number): number {
   const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
@@ -120,7 +161,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     e.onEnded = () => { setPlaying(false); paint(); };
     return () => {
       const r = recRef.current;
-      if (r) { r.ended(); r.rec.cancel(); stopStream(r.stream); r.meter.dispose(); recRef.current = null; }
+      if (r) { r.ended(); r.rec.cancel(); stopStream(r.stream); r.meter.dispose(); r.live.stop(); recRef.current = null; }
       e.onEnded = null;
       e.dispose();
       engineRef.current = null;
@@ -176,6 +217,31 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracks]);
+
+  // ---- pitch of every loaded track, one after another ----
+  const analysed = useRef(new WeakMap<AudioBuffer, VoiceAnalysis>());
+  const [voices, setVoices] = useState<Record<string, VoiceAnalysis>>({});
+  const [showPitch, setShowPitch] = useState(true);
+  const readyIds = Object.keys(status).filter((id) => status[id] === 'ready').join('|');
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      for (const id of readyIds ? readyIds.split('|') : []) {
+        const buffer = engineRef.current?.getTrack(id)?.buffer;
+        if (!buffer || analysed.current.has(buffer)) continue;
+        const voice = await analyzeVoice(buffer, () => cancelled);
+        if (cancelled || !voice) return;
+        analysed.current.set(buffer, voice);
+        setVoices((v) => ({ ...v, [id]: voice }));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [readyIds]);
+  // By buffer, not by id: a take gets a new id once it is uploaded.
+  const voiceOf = (id: string): VoiceAnalysis | undefined => {
+    const buffer = engineRef.current?.getTrack(id)?.buffer;
+    return buffer ? analysed.current.get(buffer) || voices[id] : undefined;
+  };
 
   // ---- fit-to-width until the user zooms ----
   const engDur = eng().getDuration();
@@ -315,7 +381,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           resumeTimer = window.setTimeout(rec.resume, ENGINE_LEAD_MS);
         },
       });
-      recRef.current = { rec, stream, meter, from, startedAt: performance.now(), tStart, tPlay, ended };
+      const live = new LiveVoice(stream);
+      recRef.current = { rec, stream, meter, live, from, startedAt: performance.now(), tStart, tPlay, ended };
       setRecFrom(from);
       setRecElapsed(0);
       setRecording(true);
@@ -346,6 +413,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     e.pause();
     setPlaying(false);
     r.meter.dispose();
+    r.live.stop();
     stopStream(r.stream);
     setRecording(false);
     if (meterRef.current) meterRef.current.style.width = '0%';
@@ -410,6 +478,12 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     rows.push({ id: p.id, kind: 'take', name: r.name, offsetSec: p.offsetSec, volume: r.volume, muted: r.muted, pend: p });
   }
 
+  const refVoice = reference ? voiceOf(`ref:${reference.id}`) : undefined;
+  const compareTakes: CompareTake[] = rows.flatMap((r) => {
+    const voice = r.kind === 'take' ? voiceOf(r.id) : undefined;
+    return voice ? [{ id: r.id, name: r.name, offsetSec: r.offsetSec, voice }] : [];
+  });
+
   const ticks: number[] = [];
   const step = niceStep(pps);
   for (let s = 0; s <= viewDur; s += step) ticks.push(s);
@@ -429,6 +503,9 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
         <span ref={timeRef} className="font-mono text-sm text-slate-100 tabular-nums px-2">00:00 / 00:00</span>
 
         <div className="flex flex-wrap items-center gap-3 ms-auto">
+          <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={showPitch} onChange={(e) => setShowPitch(e.target.checked)} className="w-3.5 h-3.5 accent-emerald-500" />{t(language, 'wave.showPitch')}
+          </label>
           <label className="flex items-center gap-2 text-xs text-slate-400">
             {t(language, 'psZoom')}
             <input type="range" min={4} max={300} value={Math.round(pps)} onChange={(e) => { userZoomed.current = true; setPps(Number(e.target.value)); }} className="w-24 accent-emerald-500" />
@@ -477,6 +554,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
             const st = status[row.id] || 'loading';
             const peaks = st === 'ready' ? eng().getPeaks(row.id) : null;
             const buf = eng().getTrack(row.id)?.buffer;
+            const voice = voiceOf(row.id);
             const w = buf ? Math.max(2, buf.duration * pps) : 0;
             const accent = isRef ? 'amber' : 'emerald';
             const dim = row.muted ? 'opacity-40' : '';
@@ -523,7 +601,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                   {peaks && w > 0 && (
                     <div className={`absolute rounded border ${dim} ${accent === 'amber' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/40'}`}
                       style={{ left: row.offsetSec * pps, width: w, top: (ROW_H - WAVE_H) / 2, height: WAVE_H }}>
-                      <Waveform peaks={peaks} width={w} color={accent === 'amber' ? (theme === 'light' ? '#d97706' : '#fbbf24') : (theme === 'light' ? '#059669' : '#34d399')} />
+                      <Waveform peaks={peaks} width={w} color={accent === 'amber' ? (theme === 'light' ? '#d97706' : '#fbbf24') : (theme === 'light' ? '#059669' : '#34d399')} soft={Boolean(showPitch && voice)} />
+                      {showPitch && voice && <PitchLine voice={voice} width={w} color={waveColors(isRef ? 'teacher' : 'student', theme).line} />}
                     </div>
                   )}
                   {row.pend && (
@@ -549,7 +628,9 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                 </div>
               </div>
               <div className="relative" style={{ width: totalW }}>
-                <div className="absolute rounded bg-red-500/25 border border-red-500/50" style={{ left: recFrom * pps, width: Math.max(2, recElapsed * pps), top: (ROW_H - WAVE_H) / 2, height: WAVE_H }} />
+                <div className="absolute rounded bg-red-500/10 border border-red-500/50" style={{ left: recFrom * pps, width: Math.max(2, recElapsed * pps), top: (ROW_H - WAVE_H) / 2, height: WAVE_H }}>
+                  {recRef.current && <LiveTrack voice={recRef.current.live} pps={pps} seconds={recElapsed} theme={theme} pitch={showPitch} />}
+                </div>
               </div>
             </div>
           )}
@@ -562,6 +643,11 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           </div>
         </div>
       </div>
+
+      {refVoice && compareTakes.length > 0 && !recording && (
+        <PitchCompare language={language} reference={{ id: `ref:${reference!.id}`, voice: refVoice }} takes={compareTakes} engine={eng()}
+          onBeforePlay={() => { if (eng().isPlaying()) { eng().pause(); setPlaying(false); paint(); } }} disabled={playing} />
+      )}
 
       {confirmDel && (
         <ConfirmDialog language={language} danger message={t(language, 'psConfirmDeleteTrack')} confirmLabel={t(language, 'delete')}

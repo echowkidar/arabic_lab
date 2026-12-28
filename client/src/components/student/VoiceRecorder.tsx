@@ -3,7 +3,6 @@ import { Mic, Pause, Square, RotateCcw, Trash2, Save, Loader2, CircleCheck, Laye
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
-import { AudioAnalyzer } from '../../services/audioAnalyzer';
 import { startAudioRecording, ActiveRecording, formatDuration } from '../../services/recorder';
 import { holdRefresh } from '../../services/autoRefresh';
 import { onRecState, pauseRecording, recordingStarted, resumeRecording } from '../../services/recordingControl';
@@ -12,6 +11,8 @@ import { useLearnerSession, touchLearner, getLearnerSession } from '../../servic
 import { createPracticeFromRecording } from '../../services/practiceApi';
 import { openPracticeStudio } from './PracticeStudio';
 import { LearnerGate } from './LearnerGate';
+import { LiveWave } from '../common/LiveWave';
+import { SoundWave } from '../common/SoundWave';
 
 const MAX_SEC = 10 * 60;
 
@@ -28,7 +29,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
   useEffect(() => onRecState((s) => setPaused(s === 'paused')), []);
-  const [level, setLevel] = useState(0);
+  const [micStream, setMicStream] = useState<MediaStream | null>(null);
+  const reviewRef = useRef<HTMLAudioElement>(null);
   const [take, setTake] = useState<{ blob: Blob; url: string; durationSec: number } | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,6 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<ActiveRecording | null>(null);
   const recordingEndedRef = useRef<(() => void) | null>(null);
-  const analyzerRef = useRef<AudioAnalyzer | null>(null);
   const timerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
 
@@ -48,11 +49,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     recordingEndedRef.current = null;
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
-    analyzerRef.current?.stop();
-    analyzerRef.current = null;
     stopStream(streamRef.current);
     streamRef.current = null;
-    setLevel(0);
+    setMicStream(null);
   };
 
   useEffect(() => {
@@ -88,9 +87,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
       const stream = await getMicStream();
       if (!mountedRef.current) { stopStream(stream); return; }
       streamRef.current = stream;
-      const analyzer = new AudioAnalyzer();
-      analyzer.start(stream, setLevel);
-      analyzerRef.current = analyzer;
+      setMicStream(stream);
       const rec = startAudioRecording(stream);
       recRef.current = rec;
       recordingEndedRef.current = recordingStarted(rec);
@@ -192,13 +189,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
         <div className="flex flex-col items-center py-3 gap-3">
           <div className={`flex items-center gap-2 font-bold text-sm ${paused ? 'text-amber-300' : 'text-red-400'}`}>{paused ? <Pause className="w-4 h-4" aria-hidden /> : <span className="rec-dot" />}{t(language, paused ? 'recPaused' : 'recording')}</div>
           <div className="text-4xl font-mono font-black text-white tabular-nums">{formatDuration(elapsed)}</div>
-          {/* live input level */}
-          <div className="flex items-end gap-1 h-10" aria-hidden>
-            {Array.from({ length: 24 }).map((_, i) => {
-              const h = Math.max(6, Math.min(100, level * (0.55 + ((i * 37) % 10) / 20)));
-              return <div key={i} className="w-1.5 rounded-sm bg-emerald-400/90 transition-all duration-100" style={{ height: `${h}%` }} />;
-            })}
-          </div>
+          {micStream && <LiveWave language={language} stream={micStream} paused={paused} />}
           <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>
           <div className="flex flex-wrap justify-center gap-2">
             <button onClick={paused ? resumeRecording : pauseRecording} className="btn-outline btn-lg">
@@ -214,7 +205,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>{t(language, 'duration')}: <strong className="text-white font-mono">{formatDuration(take.durationSec)}</strong></span>
           </div>
-          <audio src={take.url} controls className="w-full" />
+          <SoundWave key={take.url} language={language} src={take.url} media={reviewRef} tone="student" onSeek={(s) => { if (reviewRef.current) reviewRef.current.currentTime = s; }} />
+          <audio ref={reviewRef} src={take.url} controls className="w-full" />
           <label className="block">
             <span className="field-label">{t(language, 'title')}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'titlePlaceholder')}

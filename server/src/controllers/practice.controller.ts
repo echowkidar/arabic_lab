@@ -7,7 +7,7 @@ import { AuthRequest } from '../middleware/auth.js';
 import { LearnerRequest } from './learner.controller.js';
 import { emitTo, cabinRoom } from '../realtime.js';
 import { studentRecDir } from './studentRecording.controller.js';
-import { isSharedWithCabin } from './media.controller.js';
+import { shareModeForCabin } from './media.controller.js';
 
 const practiceDir = path.join(studentRecDir, 'practice');
 if (!fs.existsSync(practiceDir)) fs.mkdirSync(practiceDir, { recursive: true });
@@ -56,7 +56,9 @@ async function resolveReference(id: string, cabin: number): Promise<{ ok: true; 
   const m = await prisma.mediaItem.findUnique({ where: { id }, select: { title: true, kind: true } });
   if (!m) return { ok: false, error: 'Reference track not found.' };
   if (m.kind !== 'AUDIO' && m.kind !== 'VIDEO') return { ok: false, error: 'The reference must be an audio or video file.' };
-  if (!(await isSharedWithCabin(id, cabin))) return { ok: false, error: 'That file is not shared with your cabin.' };
+  const mode = await shareModeForCabin(id, cabin);
+  if (!mode) return { ok: false, error: 'That file is not shared with your cabin.' };
+  if (mode !== 'student') return { ok: false, error: 'Your professor controls this file. Choose a self-paced one.' };
   return { ok: true, title: m.title, kind: m.kind };
 }
 

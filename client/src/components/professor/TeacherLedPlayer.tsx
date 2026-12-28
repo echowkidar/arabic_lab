@@ -4,7 +4,8 @@ import { Language, MediaShare } from '../../types';
 import { t } from '../../i18n';
 import { getPlaybackUrl } from '../../services/api';
 import { ensureFiniteDuration, safeDuration } from '../../services/mediaDuration';
-import { emitLed, LedAction, LedState } from '../../services/teacherLed';
+import { emitLed, LedAction, LedState, PeerControl } from '../../services/teacherLed';
+import { SoundWave } from '../common/SoundWave';
 
 // Teacher-led preview: the media element is the single source of truth. Every real play / pause /
 // seek / end on it (native controls or our buttons) is relayed to the students exactly once.
@@ -13,9 +14,12 @@ export const TeacherLedPlayer: React.FC<{
   onPlayingChange?: (playing: boolean) => void; videoClass?: string;
   /** Start playing for the students as soon as the file is ready. */
   autoPlay?: boolean;
-}> = ({ language, share, initial, onAction, onPlayingChange, videoClass = 'max-h-72', autoPlay = false }) => {
+  /** What the student just did with the same file (both control it during a call). */
+  peer?: PeerControl | null;
+}> = ({ language, share, initial, onAction, onPlayingChange, videoClass = 'max-h-72', autoPlay = false, peer }) => {
   const elRef = useRef<HTMLMediaElement | null>(null);
-  const muteRef = useRef(false);
+  const quietUntil = useRef(0); // our own changes to the element are not relayed
+  const quiet = (ms: number) => { quietUntil.current = Math.max(quietUntil.current, performance.now() + ms); };
   const probeRef = useRef(false); // duration probe seeks the element: never relay that
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,8 +46,7 @@ export const TeacherLedPlayer: React.FC<{
     const el = elRef.current;
     if (!el || !url) return;
     let alive = true;
-    const mute = (ms: number) => { muteRef.current = true; window.setTimeout(() => { muteRef.current = false; }, ms); };
-    const send = (a: LedAction) => { if (alive && !muteRef.current && !probeRef.current) { emitLed(share, a, a === 'stop' ? 0 : el.currentTime || 0); onActionRef.current?.(a); } };
+    const send = (a: LedAction) => { if (alive && performance.now() > quietUntil.current && !probeRef.current) { emitLed(share, a, a === 'stop' ? 0 : el.currentTime || 0); onActionRef.current?.(a); } };
     const onPlay = () => { setPlaying(true); send('play'); };
     const onPause = () => { setPlaying(false); if (!el.ended) send('pause'); };
     const onSeeked = () => send('seek');
@@ -56,13 +59,13 @@ export const TeacherLedPlayer: React.FC<{
       autoPlayRef.current = false;
       if (start) {
         // Begin (or go on where it was paused) and tell the students once, when it really plays.
-        mute(800);
+        quiet(800);
         if (st) el.currentTime = st.time;
         el.play().then(() => { if (alive) { emitLed(share, 'play', el.currentTime); onActionRef.current?.('play'); } }).catch(() => {});
         return;
       }
       if (!st) return;
-      mute(800);
+      quiet(800);
       const t0 = st.action === 'play' ? st.time + (performance.now() - st.at) / 1000 : st.time;
       if (Number.isFinite(t0)) el.currentTime = Math.min(t0, safeDuration(el.duration) || t0);
       if (st.action === 'play') el.play().catch(() => {});
@@ -92,6 +95,25 @@ export const TeacherLedPlayer: React.FC<{
     };
   }, [url, share]);
 
+  // The student's play / pause / seek / stop, repeated here without sending it back.
+  useEffect(() => {
+    if (!peer) return;
+    const el = elRef.current;
+    const time = peer.time + (peer.action === 'play' ? (performance.now() - peer.at) / 1000 : 0);
+    if (!el || el.readyState < 1 || probeRef.current) { // still loading: join there when ready
+      autoPlayRef.current = false;
+      const action = peer.action === 'seek' ? initialRef.current?.action ?? 'pause' : peer.action;
+      initialRef.current = action === 'stop' ? undefined : { mediaId: share.mediaId, action, time: peer.time, at: peer.at };
+      return;
+    }
+    quiet(350);
+    if (peer.action === 'stop') { el.pause(); el.currentTime = 0; return; }
+    el.currentTime = time;
+    if (peer.action === 'play') el.play().catch(() => {});
+    else if (peer.action === 'pause') el.pause();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peer]);
+
   const toggle = () => {
     const el = elRef.current;
     if (!el) return;
@@ -101,10 +123,9 @@ export const TeacherLedPlayer: React.FC<{
   const stop = () => {
     const el = elRef.current;
     if (el) {
-      muteRef.current = true;
+      quiet(400);
       el.pause();
       el.currentTime = 0;
-      window.setTimeout(() => { muteRef.current = false; }, 400);
     }
     emitLed(share, 'stop', 0);
     onAction?.('stop');
@@ -119,6 +140,7 @@ export const TeacherLedPlayer: React.FC<{
         : isVideo
           ? <video ref={elRef as React.Ref<HTMLVideoElement>} src={url} controls playsInline className={`led-player w-full rounded-lg bg-black ${videoClass}`} />
           : <audio ref={elRef as React.Ref<HTMLAudioElement>} src={url} controls className="led-player w-full" />}
+      {url && <SoundWave key={url} language={language} src={url} media={elRef} durationSec={share.media.durationSec} onSeek={(s) => { if (elRef.current) elRef.current.currentTime = s; }} />}
       <div className="flex flex-wrap gap-2">
         <button onClick={toggle} disabled={!url} className="btn-primary btn-sm min-w-24">
           {playing ? <Pause className="w-3.5 h-3.5" aria-hidden /> : <Play className="w-3.5 h-3.5" aria-hidden />}{t(language, playing ? 'pause' : 'play')}

@@ -8,6 +8,7 @@ import { VoiceRecorder } from './student/VoiceRecorder';
 import { MyRecordings } from './student/MyRecordings';
 import { PracticeStudio } from './student/PracticeStudio';
 import { MaterialsPlayer } from './student/MaterialsPlayer';
+import { ProfessorDocViewer } from './student/ProfessorDocViewer';
 import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
@@ -500,6 +501,8 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           </div>
         </div>
       </div>
+
+      <ProfessorDocViewer language={language} />
 
       {broadcast && (
         <BroadcastViewerModal

@@ -9,14 +9,16 @@ import {
   listMediaItems, uploadMediaItem, deleteMediaItem, shareMediaItems, listMediaShares, revokeMediaShare, downloadMediaItem, getPlaybackUrl, renameMediaItem,
 } from '../../services/api';
 import { getMicStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../../services/mediaCapture';
-import { AudioAnalyzer } from '../../services/audioAnalyzer';
 import { startAudioRecording, ActiveRecording, formatDuration, formatDateTime, formatSize } from '../../services/recorder';
 import { socket } from '../../services/socket';
 import { FileKindIcon, FILE_TYPE_LABEL, fileTypeOf } from '../common/FileKindIcon';
 import { ensureFiniteDuration, safeDuration } from '../../services/mediaDuration';
 import { TeacherLedPlayer } from './TeacherLedPlayer';
-import { emitLed, LedAction, LedState } from '../../services/teacherLed';
+import { emitLed, LedAction, ledTargets, LedState } from '../../services/teacherLed';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { LiveWave } from '../common/LiveWave';
+import { SoundWave } from '../common/SoundWave';
+import { canOpenTogether, openTeacherDoc } from '../../services/docSync';
 
 interface MediaLibraryModalProps {
   cabins: Cabin[];
@@ -317,24 +319,23 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
   const [withDesktop, setWithDesktop] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'recording' | 'review' | 'saving'>('idle');
   const [elapsed, setElapsed] = useState(0);
-  const [level, setLevel] = useState(0);
+  const [source, setSource] = useState<MediaStream | null>(null); // what is being recorded
+  const reviewRef = useRef<HTMLAudioElement>(null);
   const [take, setTake] = useState<{ blob: Blob; url: string; durationSec: number } | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const streams = useRef<MediaStream[]>([]);
   const mixed = useRef<MixedAudio | null>(null);
   const rec = useRef<ActiveRecording | null>(null);
-  const analyzer = useRef<AudioAnalyzer | null>(null);
   const timer = useRef<number | null>(null);
   const mountedRef = useRef(true);
 
   const release = () => {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
-    analyzer.current?.stop(); analyzer.current = null;
     mixed.current?.stop(); mixed.current = null;
     streams.current.forEach(stopStream); streams.current = [];
-    setLevel(0);
+    setSource(null);
   };
   useEffect(() => {
     mountedRef.current = true;
@@ -357,13 +358,13 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
           tracks.push(...scr.getAudioTracks());
         } catch { /* desktop audio unavailable - continue with mic */ }
       }
-      let source = mic;
+      let input = mic;
       if (tracks.length > 1) {
         mixed.current = mixAudioTracks(tracks);
-        if (mixed.current) source = new MediaStream([mixed.current.track]);
+        if (mixed.current) input = new MediaStream([mixed.current.track]);
       }
-      const a = new AudioAnalyzer(); a.start(source, setLevel); analyzer.current = a;
-      rec.current = startAudioRecording(source);
+      setSource(input);
+      rec.current = startAudioRecording(input);
       setPhase('recording');
       const t0 = Date.now();
       setElapsed(0);
@@ -418,7 +419,7 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
         <div className="flex flex-col items-center gap-4 py-6">
           <div className="flex items-center gap-2 text-red-400 font-bold"><span className="rec-dot" />{t(language, 'recording')}</div>
           <div className="text-5xl font-mono font-semibold text-white tabular-nums">{formatDuration(elapsed)}</div>
-          <div className="vu-meter-bar w-full max-w-sm"><div className="vu-meter-fill bg-emerald-400" style={{ width: `${level}%` }} /></div>
+          {source && <LiveWave language={language} stream={source} />}
           <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" aria-hidden />{t(language, 'stopRecording')}</button>
         </div>
       )}
@@ -429,7 +430,8 @@ const ProfessorRecorder: React.FC<{ language: Language; onSaved: (m: MediaItem) 
             <input id="rec-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'media.recTitlePlaceholder')} className="input" />
           </div>
           <div className="text-xs text-slate-400">{t(language, 'duration')}: <strong className="text-white font-mono">{formatDuration(take.durationSec)}</strong></div>
-          <audio src={take.url} controls className="w-full" />
+          <SoundWave key={take.url} language={language} src={take.url} media={reviewRef} onSeek={(s) => { if (reviewRef.current) reviewRef.current.currentTime = s; }} />
+          <audio ref={reviewRef} src={take.url} controls className="w-full" />
           <div className="flex flex-wrap gap-2">
             <button onClick={save} disabled={phase === 'saving'} className="btn-primary">
               {phase === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" aria-hidden />}{t(language, 'saveToLibrary')}
@@ -637,6 +639,11 @@ const SharedTab: React.FC<{ language: Language; inCall: boolean }> = ({ language
               {st && controlId !== s.id && (
                 <button onClick={() => stopForEveryone(s)} className="btn-danger-soft btn-sm"><Square className="w-3.5 h-3.5" aria-hidden />{t(language, 'media.stopForEveryone')}</button>
               )}
+              {s.media.kind === 'DOCUMENT' && canOpenTogether(s.media) && (
+                <button onClick={() => openTeacherDoc(s.media, ledTargets(s))} className="btn-outline btn-sm">
+                  <Eye className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'doc.openTogether')}
+                </button>
+              )}
               {led && (
                 <button onClick={() => openPanel(s)} aria-pressed={controlId === s.id} className="btn-outline btn-sm">
                   <Radio className="w-3.5 h-3.5 text-slate-400" aria-hidden />{t(language, 'playbackControl')}
@@ -644,6 +651,7 @@ const SharedTab: React.FC<{ language: Language; inCall: boolean }> = ({ language
               )}
               <button onClick={() => void revoke(s)} className="btn-danger-soft btn-sm"><X className="w-3.5 h-3.5" aria-hidden />{t(language, 'revoke')}</button>
             </div>
+            {s.media.kind === 'DOCUMENT' && !canOpenTogether(s.media) && <p className="text-[11px] text-slate-500">{t(language, 'doc.unsupported')}</p>}
             {controlId === s.id && (
               <div className="glass-panel bg-black/30 p-3">
                 <TeacherLedPlayer language={language} share={s} initial={openStateRef.current} onAction={(a) => noteAction(s, a)} />

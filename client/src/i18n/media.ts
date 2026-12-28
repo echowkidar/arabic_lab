@@ -14,6 +14,7 @@ export const media = {
   'media.shareNowTo': { en: 'Share now → {target}', ar: 'مشاركة الآن ← {target}', ur: 'ابھی شیئر کریں ← {target}' },
   'media.shareHeader': { en: '{title} → {cabins}', ar: '{title} ← {cabins}', ur: '{title} ← {cabins}' },
   'media.tapToListen': { en: 'Your professor started playback — click to listen', ar: 'بدأ الأستاذ التشغيل — اضغط للاستماع', ur: 'پروفیسر نے پلے بیک شروع کر دیا ہے — سننے کے لیے کلک کریں' },
+  'media.callHintBoth': { en: 'You and the student can both control this file. It plays at the same place for both:', ar: 'يمكنك أنت والطالب التحكم في هذا الملف، ويعمل من الموضع نفسه لديكما:', ur: 'اس فائل کو آپ اور طالب علم دونوں کنٹرول کر سکتے ہیں، دونوں طرف ایک ہی جگہ سے چلتی ہے:' },
   'media.callHint': { en: 'You hear the file at the same place as the student.', ar: 'تسمع الملف من الموضع نفسه الذي يسمعه الطالب.', ur: 'آپ فائل کو اسی جگہ سے سنتے ہیں جہاں سے طالب علم سن رہا ہے۔' },
   'media.sentFiles': { en: 'Files sent to this student', ar: 'الملفات المرسلة إلى هذا الطالب', ur: 'اس طالب علم کو بھیجی گئی فائلیں' },
   'media.playForStudent': { en: 'Play for the student', ar: 'تشغيل للطالب', ur: 'طالب علم کے لیے چلائیں' },

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Play, Pause, Square, SkipBack, SkipForward, Repeat1, ListVideo, Loader2, Radio, TriangleAlert, RefreshCw, Lock, Maximize2 } from 'lucide-react';
+import { Library, Play, Pause, Square, SkipBack, SkipForward, Repeat1, ListVideo, Loader2, Radio, TriangleAlert, RefreshCw, Lock, Maximize2, AudioWaveform } from 'lucide-react';
 import { Language, SharedMaterial } from '../../types';
 import { t } from '../../i18n';
 import { listMySharedMedia, getPlaybackUrl } from '../../services/api';
@@ -8,11 +8,16 @@ import { ensureFiniteDuration, safeDuration } from '../../services/mediaDuration
 import { FileKindIcon, FILE_TYPE_LABEL, fileTypeOf } from '../common/FileKindIcon';
 import { socket } from '../../services/socket';
 import { SharedDocuments } from './SharedDocuments';
+import { SoundWave } from '../common/SoundWave';
+import { LedAction } from '../../services/teacherLed';
+import { getLearnerSession, touchLearner } from '../../services/learnerSession';
+import { createMyPracticeSession } from '../../services/practiceApi';
+import { focusLearnerGate, openPracticeStudio } from './PracticeStudio';
 
 interface MaterialsPlayerProps {
   language: Language;
   onNewMaterial?: () => void;
-  /** In a call with the professor: they may play any file here, also a self-paced one. */
+  /** In a call with the professor: both control a self-paced file, in step. */
   professorInCall?: boolean;
 }
 
@@ -62,12 +67,16 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   const [ledState, setLedState] = useState<{ id: string; action: string } | null>(null);
 
   const current = items[index] || null;
-  const teacherLed = current?.mode === 'synced'
-    || (professorInCall && Boolean(current) && ledState?.id === current?.media.id && ledState?.action !== 'stop');
+  const teacherLed = current?.mode === 'synced';
+  const shared = professorInCall && Boolean(current) && !teacherLed;
+  // Both are listening to it right now: normal speed, and no jump to the next file.
+  const inStep = shared && ledState?.id === current?.media.id && ledState?.action !== 'stop';
+  const sharedRef = useRef(false);
+  sharedRef.current = shared;
+  const teacherLedRef = useRef(false);
+  teacherLedRef.current = teacherLed;
   const currentIdRef = useRef<string | null>(null);
   currentIdRef.current = current?.media.id ?? null;
-  const currentShareRef = useRef<string | null>(null);
-  currentShareRef.current = current?.shareId ?? null;
   const langRef = useRef(language);
   langRef.current = language;
   const itemsRef = useRef(items);
@@ -85,7 +94,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       loadedOnce.current = true;
       knownIds.current = new Set(list.map((i) => i.media.id));
       // keep the current file selected if it is still shared
-      const keep = list.filter((i) => i.media.kind !== 'DOCUMENT').findIndex((i) => i.shareId === currentShareRef.current);
+      const keep = list.filter((i) => i.media.kind !== 'DOCUMENT').findIndex((i) => i.media.id === currentIdRef.current);
       setAllItems(list);
       setIndex(keep >= 0 ? keep : 0);
     } catch { /* offline - keep the last list */ return; }
@@ -101,7 +110,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       for (const st of states) {
         if (st.action !== 'play' && st.action !== 'pause') continue;
         const known = itemsRef.current.find((x) => x.media.id === st.mediaId);
-        if (known && known.mode !== 'synced') continue;
+        if (known && known.mode !== 'synced' && !sharedRef.current) continue;
         const cur = pendingRef.current.get(st.mediaId);
         if (cur && !cur.soft) continue; // a live control is newer
         pendingRef.current.set(st.mediaId, { action: st.action, time: st.time, receivedAt: now, soft: true });
@@ -157,6 +166,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
     resumeRef.current = null;
     loadedIdRef.current = null;
     setUrl(null); setUrlError(null);
+    ledRef.current = null;
     setCur(0); setDur(0); setPlaying(false); setNeedsGesture(false);
     if (!current) return;
     void fetchUrl(current.media.id);
@@ -186,6 +196,37 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
     m.play().catch((e: any) => {
       if (e?.name === 'NotSupportedError' || e?.name === 'NetworkError') recover();
     });
+  };
+
+  // What the student does with a self-paced file during a call reaches the professor's player too.
+  const tellProfessor = (action: LedAction) => {
+    const id = currentIdRef.current;
+    if (!sharedRef.current || !id) return;
+    socket.emit('media:student-control', { mediaId: id, action, time: mediaRef.current?.currentTime || 0 });
+    if (action !== 'seek') setLedState({ id, action });
+  };
+  const seekTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(seekTimer.current), []);
+  const seekTo = (sec: number) => {
+    setCur(sec);
+    if (mediaRef.current) mediaRef.current.currentTime = sec;
+    window.clearTimeout(seekTimer.current); // dragging: only the place where it stops
+    seekTimer.current = window.setTimeout(() => tellProfessor('seek'), 150);
+  };
+
+  // A teacher-led file starts only on the professor's command. Keyboard and headset media
+  // keys would otherwise still reach the player.
+  useEffect(() => {
+    const ms = navigator.mediaSession;
+    if (!ms || !teacherLed) return;
+    const keys: MediaSessionAction[] = ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto'];
+    const set = (h: (() => void) | null) => keys.forEach((k) => { try { ms.setActionHandler(k, h); } catch { /* not supported */ } });
+    set(() => {});
+    return () => set(null);
+  }, [teacherLed]);
+  const onPlayEvent = () => {
+    if (teacherLedRef.current && !ledRef.current && !probingRef.current) { mediaRef.current?.pause(); return; }
+    setPlaying(true); setNeedsGesture(false);
   };
 
   // Play on a teacher-led command; the browser may refuse autoplay without a user gesture.
@@ -263,7 +304,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
       if (mediaRef.current !== m || currentIdRef.current !== id) return;
       loadedIdRef.current = id;
       setDur(safeDuration(m.duration, fallback));
-      m.playbackRate = teacherLed ? 1 : rate;
+      m.playbackRate = teacherLed || inStep ? 1 : rate;
       if (id && pendingRef.current.has(id)) {
         resumeRef.current = null;
         flush();
@@ -274,7 +315,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
         if (r.play) safePlay(m);
       } else if (autoPlayNext.current) {
         autoPlayNext.current = false;
-        safePlay(m);
+        if (!teacherLedRef.current) { safePlay(m); tellProfessor('play'); }
       }
     };
     if (Number.isFinite(m.duration) && m.duration > 0) { proceed(); return; }
@@ -285,7 +326,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   };
 
   // Teacher-led always plays at 1x; the student's own choice comes back in self-paced mode.
-  useEffect(() => { if (mediaRef.current) mediaRef.current.playbackRate = teacherLed ? 1 : rate; }, [teacherLed, rate, url]);
+  useEffect(() => { if (mediaRef.current) mediaRef.current.playbackRate = teacherLed || inStep ? 1 : rate; }, [teacherLed, inStep, rate, url]);
 
   // The browser blocked autoplay: the student's click starts it at the teacher's current position.
   const startLed = () => {
@@ -297,18 +338,36 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
   };
 
   const onEnded = () => {
-    if (teacherLed || probingRef.current) return;
+    if (teacherLed || inStep || probingRef.current) return;
     if (repeatOne) { const m = mediaRef.current; if (m) { m.currentTime = 0; safePlay(m); } return; }
-    if (continuous && index < items.length - 1) { autoPlayNext.current = true; setIndex(index + 1); }
+    // Go on with the next self-paced file; teacher-led ones wait for the professor.
+    const next = items.findIndex((x, i) => i > index && x.mode !== 'synced');
+    if (continuous && next > 0) { autoPlayNext.current = true; setIndex(next); }
   };
 
   const toggle = () => {
     const m = mediaRef.current; if (!m) return;
-    if (m.paused) safePlay(m); else m.pause();
+    if (m.paused) { safePlay(m); tellProfessor('play'); } else { m.pause(); tellProfessor('pause'); }
   };
-  const stop = () => { const m = mediaRef.current; if (!m) return; m.pause(); m.currentTime = 0; setCur(0); };
-  const go = (i: number) => { if (i < 0 || i >= items.length) return; autoPlayNext.current = playing; setIndex(i); };
+  const stop = () => { const m = mediaRef.current; if (!m) return; m.pause(); m.currentTime = 0; setCur(0); tellProfessor('stop'); };
+  const go = (i: number) => { if (i < 0 || i >= items.length) return; autoPlayNext.current = playing && items[i].mode !== 'synced'; setIndex(i); };
   const changeRate = (r: number) => { setRate(r); if (mediaRef.current) mediaRef.current.playbackRate = r; };
+
+  // Straight to the studio with this file as the professor's track.
+  const [practising, setPractising] = useState(false);
+  const [practiceError, setPracticeError] = useState<string | null>(null);
+  const practise = async () => {
+    if (!current) return;
+    if (!getLearnerSession()) { focusLearnerGate(); return; }
+    setPractising(true); setPracticeError(null);
+    try {
+      touchLearner();
+      const s = await createMyPracticeSession(current.media.title, current.media.id);
+      mediaRef.current?.pause();
+      openPracticeStudio(s.id);
+    } catch (e: any) { setPracticeError(e.message); }
+    finally { setPractising(false); }
+  };
 
   const isVideo = current?.media.kind === 'VIDEO';
   const ledForCurrent = teacherLed && ledState && ledState.id === current?.media.id ? ledState.action : null;
@@ -366,7 +425,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
                 onDoubleClick={isVideo ? toggleFullscreen : undefined}
                 className={isVideo ? `w-full rounded-lg bg-black ${isFullscreen ? '' : 'max-h-64'}` : 'hidden'}
                 onLoadedMetadata={onLoaded}
-                onPlay={() => { setPlaying(true); setNeedsGesture(false); }}
+                onPlay={onPlayEvent}
                 onPause={() => setPlaying(false)}
                 onTimeUpdate={(e) => setCur((e.target as HTMLVideoElement).currentTime)}
                 onEnded={onEnded}
@@ -387,10 +446,12 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
               </div>
             )}
 
+            {url && <SoundWave key={url} language={language} src={url} media={mediaRef} durationSec={current.media.durationSec} onSeek={teacherLed ? undefined : seekTo} />}
+
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-mono text-slate-400 w-11 text-end">{formatDuration(cur)}</span>
               <input type="range" min={0} max={dur || 0} step={0.1} value={Math.min(cur, dur || 0)} disabled={teacherLed || !dur}
-                onChange={(e) => { const v = Number(e.target.value); setCur(v); if (mediaRef.current) mediaRef.current.currentTime = v; }}
+                onChange={(e) => seekTo(Number(e.target.value))}
                 className="flex-1 accent-emerald-500" aria-label={t(language, 'student.seek')} />
               <span className="text-[11px] font-mono text-slate-400 w-11">{formatDuration(dur)}</span>
             </div>
@@ -409,7 +470,8 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
                   </div>
                 )}
               </div>
-            ) : (
+            ) : (<>
+              {shared && <p className="text-[11px] text-emerald-300 text-center" role="status">{t(language, 'media.bothControl')}</p>}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button onClick={() => go(index - 1)} disabled={index === 0} className="btn-icon" aria-label={t(language, 'previous')} title={t(language, 'previous')}><SkipBack className="w-4 h-4 rtl:-scale-x-100" /></button>
                 <button onClick={toggle} disabled={!url} className="btn-primary" title={playing ? t(language, 'pause') : t(language, 'play')}>
@@ -420,12 +482,16 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
                 <span className="w-px h-6 bg-white/10 mx-1" />
                 <button onClick={() => setRepeatOne((v) => !v)} className={`btn-icon ${repeatOne ? '!bg-emerald-500/20 !border-emerald-500/50 !text-emerald-300' : ''}`} title={`${t(language, 'repeatOne')}: ${repeatOne ? t(language, 'student.on') : t(language, 'student.off')}`} aria-label={t(language, 'repeatOne')} aria-pressed={repeatOne}><Repeat1 className="w-4 h-4" /></button>
                 <button onClick={() => setContinuous((v) => !v)} className={`btn-icon ${continuous ? '!bg-emerald-500/20 !border-emerald-500/50 !text-emerald-300' : ''}`} title={`${t(language, 'continuous')}: ${continuous ? t(language, 'student.on') : t(language, 'student.off')}`} aria-label={t(language, 'continuous')} aria-pressed={continuous}><ListVideo className="w-4 h-4" /></button>
-                <select value={rate} onChange={(e) => changeRate(Number(e.target.value))} title={t(language, 'speed')}
+                <select value={inStep ? 1 : rate} disabled={inStep} onChange={(e) => changeRate(Number(e.target.value))} title={t(language, 'speed')}
                   className="input w-auto font-mono" aria-label={t(language, 'speed')}>
                   {SPEEDS.map((s) => <option key={s} value={s} className="bg-slate-900">{s}×</option>)}
                 </select>
               </div>
-            )}
+              <button onClick={() => void practise()} disabled={practising} className="btn-outline w-full" title={t(language, 'wave.practiseTip')}>
+                {practising ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <AudioWaveform className="w-4 h-4 text-emerald-400" aria-hidden />}<span>{t(language, 'wave.practise')}</span>
+              </button>
+              {practiceError && <p className="text-xs text-red-300" role="alert">{practiceError}</p>}
+            </>)}
           </div>
 
           {/* Playlist */}

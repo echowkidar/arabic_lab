@@ -155,7 +155,7 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
 
   useEffect(() => {
     listMySharedMedia()
-      .then((items) => setRefs(items.flatMap((i) => (i.media.kind === 'AUDIO' || i.media.kind === 'VIDEO' ? [{ id: i.media.id, title: i.media.title, kind: i.media.kind }] : []))))
+      .then((items) => setRefs(items.flatMap((i) => (i.mode === 'student' && (i.media.kind === 'AUDIO' || i.media.kind === 'VIDEO') ? [{ id: i.media.id, title: i.media.title, kind: i.media.kind }] : []))))
       .catch(() => {});
   }, []);
 

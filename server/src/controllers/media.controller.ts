@@ -5,7 +5,7 @@ import multer from 'multer';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { emitTo, cabinRoom } from '../realtime.js';
-import { clearMediaState } from '../socket.js';
+import { clearMediaState, closeDocSessions } from '../socket.js';
 
 // Class material (audio/video) the professor uploads or records.
 // Served only through the signed /api/files/stream endpoint.
@@ -62,6 +62,17 @@ function parseCabins(s: string): number[] {
   } catch {
     return [];
   }
+}
+
+type ShareReach = { mediaId: string; targetType: string; cabins: string };
+
+/** Every cabin that has `older` also has `newer`: the older share no longer decides anything. */
+function covers(newer: ShareReach, older: ShareReach): boolean {
+  if (newer.mediaId !== older.mediaId) return false;
+  if (newer.targetType === 'ALL') return true;
+  if (older.targetType === 'ALL') return false;
+  const reach = parseCabins(newer.cabins);
+  return parseCabins(older.cabins).every((n) => reach.includes(n));
 }
 
 function shareRooms(share: { targetType: string; cabins: string }): string[] {
@@ -124,6 +135,7 @@ export async function deleteMedia(req: AuthRequest, res: Response) {
     if (!item) return res.status(404).json({ error: 'Not found' });
     await prisma.mediaItem.delete({ where: { id: item.id } }); // cascades shares
     try { if (fs.existsSync(item.filePath)) fs.unlinkSync(item.filePath); } catch { /* noop */ }
+    closeDocSessions(item.id);
     const rooms = new Set<string>();
     item.shares.filter((s) => s.active).forEach((s) => shareRooms(s).forEach((r) => rooms.add(r)));
     if (rooms.size) emitTo([...rooms], 'media:shares-updated', {});
@@ -148,6 +160,16 @@ export async function shareMedia(req: AuthRequest, res: Response) {
     const created = await prisma.$transaction(existing.map((m) => prisma.mediaShare.create({
       data: { mediaId: m.id, targetType, cabins: JSON.stringify(cabins), mode: wantSynced && m.kind !== 'DOCUMENT' ? 'synced' : 'student', createdById: req.user!.id },
     })));
+    // Sending a file again (e.g. now teacher-led) replaces the earlier share, so one file
+    // never has two modes in the same cabin.
+    const earlier = await prisma.mediaShare.findMany({
+      where: { active: true, mediaId: { in: existing.map((m) => m.id) }, id: { notIn: created.map((c) => c.id) } },
+    });
+    const replaced = earlier.filter((old) => created.some((c) => covers(c, old)));
+    if (replaced.length) {
+      await prisma.mediaShare.updateMany({ where: { id: { in: replaced.map((s) => s.id) } }, data: { active: false } });
+      replaced.forEach((s) => clearMediaState(s.mediaId));
+    }
     const rooms = targetType === 'ALL' ? ['students'] : cabins.map((n) => cabinRoom(n as number));
     emitTo(rooms, 'media:shares-updated', { added: created.length });
     return res.status(201).json({ shares: created });
@@ -163,8 +185,10 @@ export async function listShares(_req: AuthRequest, res: Response) {
       orderBy: { createdAt: 'desc' },
       include: { media: true },
     });
+    // Shares replaced by a newer one (made before replacing was automatic) are not listed.
+    const current = shares.filter((s, i) => !shares.slice(0, i).some((newer) => covers(newer, s)));
     return res.json({
-      shares: shares.map((s) => ({ ...s, cabins: parseCabins(s.cabins), media: view(s.media) })),
+      shares: current.map((s) => ({ ...s, cabins: parseCabins(s.cabins), media: view(s.media) })),
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -175,6 +199,7 @@ export async function revokeShare(req: AuthRequest, res: Response) {
   try {
     const share = await prisma.mediaShare.update({ where: { id: String(req.params.id) }, data: { active: false } });
     clearMediaState(share.mediaId);
+    closeDocSessions(share.mediaId);
     emitTo(shareRooms(share), 'media:shares-updated', {});
     return res.json({ success: true });
   } catch {
@@ -213,4 +238,10 @@ export async function mySharedMedia(req: AuthRequest, res: Response) {
 export async function isSharedWithCabin(mediaId: string, cabin: number): Promise<boolean> {
   const shares = await prisma.mediaShare.findMany({ where: { mediaId, active: true } });
   return shares.some((s) => s.targetType === 'ALL' || parseCabins(s.cabins).includes(cabin));
+}
+
+// Who controls a file in a cabin: the newest share that reaches it decides.
+export async function shareModeForCabin(mediaId: string, cabin: number): Promise<string | null> {
+  const shares = await prisma.mediaShare.findMany({ where: { mediaId, active: true }, orderBy: { createdAt: 'desc' } });
+  return shares.find((s) => s.targetType === 'ALL' || parseCabins(s.cabins).includes(cabin))?.mode ?? null;
 }

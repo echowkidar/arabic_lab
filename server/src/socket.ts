@@ -1,6 +1,7 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { prisma } from './prisma.js';
+import { shareModeForCabin } from './controllers/media.controller.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_2026';
 
@@ -81,6 +82,64 @@ export function clearMediaState(mediaId: string) {
 function snapshotState(s: MediaPlayState) {
   const time = s.action === 'play' ? s.time + (Date.now() - s.at) / 1000 : s.time;
   return { mediaId: s.mediaId, action: s.action, time, targets: s.targets, at: s.at };
+}
+
+type LedAction = 'play' | 'pause' | 'seek' | 'stop';
+const LED_ACTIONS: LedAction[] = ['play', 'pause', 'seek', 'stop'];
+const safeTime = (t: unknown) => (typeof t === 'number' && Number.isFinite(t) ? Math.max(0, t) : 0);
+
+/** Remember what the target cabins hear after this control. */
+function noteMediaControl(mediaId: string, targets: 'ALL' | number[], action: LedAction, time: number) {
+  if (action === 'play') {
+    // A cabin has one player: this file replaces another one playing in the same cabins. A file
+    // that other cabins also hear keeps its state (one cabin may get its own file in a call).
+    const covers = (a: 'ALL' | number[], b: 'ALL' | number[]) =>
+      a === 'ALL' || (b !== 'ALL' && b.every((n) => a.map(Number).includes(Number(n))));
+    mediaStates.forEach((st, id) => {
+      if (id === mediaId || st.action !== 'play' || !covers(targets, st.targets)) return;
+      const snap = snapshotState(st);
+      mediaStates.set(id, { ...st, action: 'pause', time: snap.time, at: Date.now() });
+    });
+  }
+  if (action === 'stop') { mediaStates.delete(mediaId); return; }
+  const next = action === 'seek' ? (mediaStates.get(mediaId)?.action === 'play' ? 'play' : 'pause') : action;
+  mediaStates.set(mediaId, { mediaId, targets, action: next, time, at: Date.now() });
+}
+
+// ---- Documents opened together: the professor scrolls, the cabins follow ----
+/** Place in the document: paragraph / page number, distance from its top, sideways position, zoom. */
+interface DocView { anchor: number; offset: number; left: number; zoom: number }
+interface DocSession {
+  by: string; socketId: string; mediaId: string; title: string; mimeType: string; originalName: string | null;
+  targets: 'ALL' | number[]; view: DocView; at: number; closeTimer?: NodeJS.Timeout;
+}
+const docSessions = new Map<string, DocSession>(); // by professor
+const DOC_GRACE_MS = 20000; // a short network drop must not close the document in the cabins
+
+const roomsOf = (targets: 'ALL' | number[]) => (targets === 'ALL' ? ['students'] : targets.map((n) => `cabin-${n}`));
+const cleanTargets = (t: unknown): 'ALL' | number[] =>
+  (t === 'ALL' ? 'ALL' : (Array.isArray(t) ? t : []).map(Number).filter((n) => n >= 1 && n <= 25));
+function cleanView(v: any): DocView {
+  const num = (x: unknown, min: number, max: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d);
+  return { anchor: Math.round(num(v?.anchor, 0, 1e6, 0)), offset: num(v?.offset, -1e5, 1e6, 0), left: num(v?.left, 0, 1, 0), zoom: num(v?.zoom, 0.5, 4, 1) };
+}
+const docPayload = ({ by, mediaId, title, mimeType, originalName, view }: DocSession) => ({ by, mediaId, title, mimeType, originalName, view });
+
+function closeDocSession(by: string) {
+  const s = docSessions.get(by);
+  if (!s) return;
+  clearTimeout(s.closeTimer);
+  docSessions.delete(by);
+  const rooms = roomsOf(s.targets);
+  if (rooms.length) ioRef?.to(rooms).emit('doc:close', { by });
+}
+
+/** The file was deleted or taken back: close it wherever it is open. */
+export function closeDocSessions(mediaId: string) {
+  [...docSessions.values()].filter((s) => s.mediaId === mediaId).forEach((s) => {
+    ioRef?.to(s.socketId).emit('doc:close', { by: s.by });
+    closeDocSession(s.by);
+  });
 }
 
 /** Both cabins must be allowed by the professor before students may call each other. */
@@ -175,6 +234,12 @@ export function setupSocketServer(io: SocketIOServer) {
           };
           io.to('professors').emit('cabin-updated', cabinStates[cabNum]);
           console.log(`💻 Cabin ${cabNum} (${name}) online`);
+
+          // The document the professor has open here, or none (it may have closed while we were away).
+          const doc = [...docSessions.values()]
+            .filter((d) => d.targets === 'ALL' || d.targets.includes(cabNum)).sort((a, b) => b.at - a.at)[0];
+          if (doc) socket.emit('doc:open', docPayload(doc));
+          else socket.emit('doc:close', {});
 
           // Late joiner / reconnect: hand over any broadcast that targets this cabin.
           activeBroadcasts.forEach((b, profSocketId) => {
@@ -360,29 +425,64 @@ export function setupSocketServer(io: SocketIOServer) {
     }) => {
       if (auth.role !== 'PROFESSOR' && auth.role !== 'ADMIN') return;
       if (!data?.mediaId) return;
-      const time = typeof data.time === 'number' && Number.isFinite(data.time) ? Math.max(0, data.time) : 0;
-      if (data.action === 'play') {
-        // A cabin has one player: this file replaces another one playing in the same cabins. A file
-        // that other cabins also hear keeps its state (one cabin may get its own file in a call).
-        const covers = (a: 'ALL' | number[], b: 'ALL' | number[]) =>
-          a === 'ALL' || (b !== 'ALL' && b.every((n) => a.map(Number).includes(Number(n))));
-        mediaStates.forEach((st, id) => {
-          if (id === data.mediaId || st.action !== 'play' || !covers(data.targets, st.targets)) return;
-          const snap = snapshotState(st);
-          mediaStates.set(id, { ...st, action: 'pause', time: snap.time, at: Date.now() });
-        });
-      }
-      if (data.action === 'stop') mediaStates.delete(data.mediaId);
-      else if (data.action === 'play' || data.action === 'pause') {
-        mediaStates.set(data.mediaId, { mediaId: data.mediaId, targets: data.targets, action: data.action, time, at: Date.now() });
-      } else if (data.action === 'seek') {
-        const prev = mediaStates.get(data.mediaId);
-        mediaStates.set(data.mediaId, { mediaId: data.mediaId, targets: data.targets, action: prev?.action === 'play' ? 'play' : 'pause', time, at: Date.now() });
-      }
+      if (!LED_ACTIONS.includes(data.action)) return;
+      const time = safeTime(data.time);
+      noteMediaControl(data.mediaId, data.targets, data.action, time);
       const payload = { mediaId: data.mediaId, action: data.action, time };
       if (data.targets === 'ALL') io.to('students').emit('media:control', payload);
       else if (Array.isArray(data.targets)) data.targets.forEach((n) => io.to(`cabin-${Number(n)}`).emit('media:control', payload));
     });
+
+    // In a call both sides control a self-paced file: what the student does reaches the professor too.
+    // Teacher-led files are refused here, whatever the student's screen shows.
+    socket.on('media:student-control', async (data: { mediaId: string; action: LedAction; time?: number }) => {
+      const cab = cabinOwnedBy(socket);
+      if (!cab || !data?.mediaId || !LED_ACTIONS.includes(data.action)) return;
+      const professor = () => {
+        for (const c of liveCalls.values()) {
+          const other = c.sockets.includes(socket.id) && c.sockets.find((s) => s !== socket.id);
+          if (other && isStaffRole(socketSessionMap.get(other)?.role)) return other;
+        }
+        return null;
+      };
+      if (!professor()) return;
+      const mediaId = String(data.mediaId);
+      if (await shareModeForCabin(mediaId, cab).catch(() => null) !== 'student') return;
+      const to = professor(); // the call may have ended meanwhile
+      if (!to) return;
+      const time = safeTime(data.time);
+      noteMediaControl(mediaId, [cab], data.action, time);
+      io.to(to).emit('media:peer-control', { cabin: cab, mediaId, action: data.action, time });
+    });
+
+    // ---- Documents opened together ----
+    socket.on('doc:open', async (data: { mediaId: string; targets: 'ALL' | number[]; view?: DocView }) => {
+      if (!isStaffRole(auth.role) || !data?.mediaId) return;
+      const targets = cleanTargets(data.targets);
+      const item = await prisma.mediaItem.findUnique({ where: { id: String(data.mediaId) } }).catch(() => null);
+      if (!item || item.kind !== 'DOCUMENT' || !socket.connected) return;
+      const prev = docSessions.get(auth.id);
+      // Same document again = the professor is back after a network drop: the cabins just go on.
+      if (prev && (prev.mediaId !== item.id || JSON.stringify(prev.targets) !== JSON.stringify(targets))) closeDocSession(auth.id);
+      clearTimeout(prev?.closeTimer);
+      const session: DocSession = {
+        by: auth.id, socketId: socket.id, mediaId: item.id, title: item.title, mimeType: item.mimeType,
+        originalName: item.originalName, targets, view: cleanView(data.view), at: Date.now(),
+      };
+      docSessions.set(auth.id, session);
+      const rooms = roomsOf(targets);
+      if (rooms.length) io.to(rooms).emit('doc:open', docPayload(session));
+    });
+
+    socket.on('doc:view', (data: { mediaId: string; view: DocView }) => {
+      const s = docSessions.get(auth.id);
+      if (!s || s.socketId !== socket.id || s.mediaId !== data?.mediaId) return;
+      s.view = cleanView(data.view);
+      const rooms = roomsOf(s.targets);
+      if (rooms.length) io.to(rooms).emit('doc:view', { by: s.by, mediaId: s.mediaId, view: s.view });
+    });
+
+    socket.on('doc:close', () => { if (docSessions.get(auth.id)?.socketId === socket.id) closeDocSession(auth.id); });
 
     socket.on('media:state-request', (_data: unknown, ack?: (states: ReturnType<typeof snapshotState>[]) => void) => {
       if (typeof ack !== 'function') return;
@@ -549,6 +649,9 @@ export function setupSocketServer(io: SocketIOServer) {
         if (other) io.to(other).emit('call-ended-by-peer', { roomId });
         c.cabins.forEach((n) => setCabinInCall(io, n, false));
       });
+
+      const doc = docSessions.get(auth.id);
+      if (doc?.socketId === socket.id) doc.closeTimer = setTimeout(() => { if (docSessions.get(auth.id) === doc) closeDocSession(auth.id); }, DOC_GRACE_MS);
 
       if (activeBroadcasts.has(socket.id)) {
         activeBroadcasts.delete(socket.id);

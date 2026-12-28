@@ -7,6 +7,7 @@ import { BroadcastStudioModal } from './components/BroadcastStudioModal';
 import { CallModal } from './components/CallModal';
 import { IncomingCallToast } from './components/IncomingCallToast';
 import { MediaLibraryModal } from './components/professor/MediaLibraryModal';
+import { TeacherDocViewer } from './components/professor/TeacherDocViewer';
 import { SubmissionsModal } from './components/professor/SubmissionsModal';
 import { t, tf } from './i18n';
 import { RecordingsModal } from './components/RecordingsModal';
@@ -696,6 +697,7 @@ export function App() {
       {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
       {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} inCall={Boolean(activeCall)} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
       {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
+      {user.role !== 'STUDENT' && <TeacherDocViewer language={language} />}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
       {/* Fixed order: moving a call's elements in the page would stop its sound. */}
       {[...calls].sort((a, b) => a.roomId.localeCompare(b.roomId)).map((c) => (
