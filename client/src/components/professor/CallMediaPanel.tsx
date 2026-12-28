@@ -13,9 +13,12 @@ interface CallMediaPanelProps {
   /** Cabin the professor is talking to. */
   cabin: number;
   language: Language;
+  /** Open or closed, kept while the call window changes size. null = not touched yet. */
+  openRef: React.MutableRefObject<boolean | null>;
   onPlayingChange: (playing: boolean) => void;
-  /** This file is now played from the call, for the cabins in the given share. */
-  onLead: (share: MediaShare) => void;
+  /** This file is now played from the call, for the cabins in the given share.
+   *  `running`: it was already on in the cabin. */
+  onLead: (share: MediaShare, running: boolean) => void;
 }
 
 interface Picked { id: string; share: MediaShare; state?: LedState; autoPlay: boolean }
@@ -29,12 +32,13 @@ function leadFrom(share: MediaShare, state: LedState | undefined, cabin: number)
 
 /** In a call: every audio / video file this student was given. The professor hears the
  *  playing one in step with the student, and can stop it and play another. */
-export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language, onPlayingChange, onLead }) => {
+export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language, openRef, onPlayingChange, onLead }) => {
   const [shares, setShares] = useState<MediaShare[]>([]);
   const [docs, setDocs] = useState<MediaShare[]>([]);
   const [peer, setPeer] = useState<PeerControl | null>(null);
   const teacherDoc = useTeacherDoc();
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(openRef.current ?? false);
+  const setOpen = (next: boolean) => { openRef.current = next; setOpenState(next); };
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedRef = useRef<Picked | null>(null);
   pickedRef.current = picked;
@@ -76,7 +80,7 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
       if (!active) return;
       const state = stateOf(active);
       show(active, state, false);
-      setOpen(true);
+      if (openRef.current === null) setOpen(true);
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,7 +88,7 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
 
   const show = (s: MediaShare, state: LedState | undefined, autoPlay: boolean) => {
     const share = leadFrom(s, state, cabin);
-    onLead(share);
+    onLead(share, Boolean(state));
     setPeer(null);
     setPicked({ id: s.id, share, state, autoPlay });
   };

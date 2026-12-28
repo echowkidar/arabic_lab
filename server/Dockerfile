@@ -41,13 +41,13 @@ RUN mkdir -p uploads/recordings uploads/media uploads/student prisma downloads
 ENV PORT=5000
 ENV DATABASE_URL="file:/app/prisma/dev.db"
 ENV RECORDINGS_DIR="/app/uploads/recordings"
-ENV JWT_SECRET="arabic_lab_super_secret_jwt_key_2026"
 ENV CLIENT_ORIGIN="*"
 
 EXPOSE 5000
 
-# Push DB schema, seed users if needed, and start server
+# Push DB schema, add missing accounts, and start server (also when adding accounts fails:
+# the existing ones still work).
 # --skip-generate: never regenerate the Prisma client at runtime (it was generated
 # at build time from the current schema; regenerating from a stale schema removed
 # models like MediaItem -> "Cannot read properties of undefined (reading 'findMany')").
-CMD ["sh", "-c", "npx prisma db push --schema=./schema/schema.prisma --skip-generate && node dist/seed.js && node dist/server.js"]
+CMD ["sh", "-c", "npx prisma db push --schema=./schema/schema.prisma --skip-generate && { node dist/seed.js || true; } && node dist/server.js"]

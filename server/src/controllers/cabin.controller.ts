@@ -73,6 +73,14 @@ export async function listCabins(req: AuthRequest, res: Response) {
       },
     });
 
+    // Students only need the names for classmate calls: never another cabin's screen,
+    // connection id or live status.
+    if (req.user?.role === 'STUDENT') {
+      return res.json({
+        cabins: students.map((s) => ({ cabinNumber: s.cabinNumber, student: { name: s.name, cabinNumber: s.cabinNumber } })),
+      });
+    }
+
     const liveStates = getConnectedCabinsState();
 
     // Map 25 cabins

@@ -3,8 +3,9 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { JWT_SECRET } from '../config.js';
+import { startAttempt, clearAttempts, waitMessage } from '../loginLimiter.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_2026';
 const LEARNER_TOKEN_TTL = '30m';
 const MAX_FAILED = 5;
 const LOCKOUT_MS = 5 * 60 * 1000;
@@ -80,6 +81,9 @@ export async function unlock(req: AuthRequest, res: Response) {
       return res.status(423).json({ error: `Too many wrong PINs. Try again in ${mins} minute(s) or ask the professor.` });
     }
 
+    // Also counts tries sent at the same moment, which the saved counter below would miss.
+    const wait = startAttempt(`learner:${learner.id}`);
+    if (wait) return res.status(423).json({ error: waitMessage(wait) });
     const ok = await bcrypt.compare(pin, learner.pinHash);
     if (!ok) {
       const failed = learner.failedAttempts + 1;
@@ -95,6 +99,7 @@ export async function unlock(req: AuthRequest, res: Response) {
       });
     }
 
+    clearAttempts(`learner:${learner.id}`);
     if (learner.failedAttempts || learner.lockedUntil) {
       await prisma.learner.update({ where: { id: learner.id }, data: { failedAttempts: 0, lockedUntil: null } });
     }
@@ -125,10 +130,11 @@ export async function resetPin(req: AuthRequest, res: Response) {
   try {
     const pin = String(req.body?.pin || '');
     if (!PIN_RE.test(pin)) return res.status(400).json({ error: 'PIN must be 4 to 6 digits.' });
-    await prisma.learner.update({
+    const learner = await prisma.learner.update({
       where: { id: String(req.params.id) },
       data: { pinHash: await bcrypt.hash(pin, 10), failedAttempts: 0, lockedUntil: null },
     });
+    clearAttempts(`learner:${learner.id}`);
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(404).json({ error: 'Student not found' });

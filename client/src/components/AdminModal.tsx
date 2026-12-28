@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, MonitoringLog, Language } from '../types';
 import { X, KeyRound, Power, History, CircleCheck, RefreshCw, Eye, Headphones, Video, Download, MonitorDown, Laptop, Info } from 'lucide-react';
-import { fetchUsers, fetchCabins, updateCabinPermissions, resetPassword, toggleUserActive, fetchAuditLogs, SERVER_URL, listLearners, resetLearnerPin } from '../services/api';
+import { fetchUsers, fetchCabins, updateCabinPermissions, resetPassword, toggleUserActive, fetchAuditLogs, SERVER_URL, listLearners, resetLearnerPin, changeOwnPassword, emitAuthFailure } from '../services/api';
 import { t, tf } from '../i18n';
 import { formatDateTime } from '../services/recorder';
 import { socket } from '../services/socket';
@@ -21,6 +21,56 @@ const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: str
     <span className="switch-knob" />
   </button>
 );
+
+// The signed-in professor / admin changes their own password.
+const OwnPasswordForm: React.FC<{ language: Language; onCancel: () => void }> = ({ language, onCancel }) => {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (next !== again) { setErr(t(language, 'staff.pwMismatch')); return; }
+    setErr(null); setSaving(true);
+    try {
+      await changeOwnPassword(current, next);
+      emitAuthFailure('PASSWORD_CHANGED'); // to the sign-in page, even if the live connection is down
+    } catch (e: any) { setErr(e.message); setSaving(false); }
+  };
+
+  const fields = [
+    { id: 'own-current', label: t(language, 'staff.currentPassword'), value: current, set: setCurrent, autoComplete: 'current-password' },
+    { id: 'own-new', label: t(language, 'staff.newPasswordPh'), value: next, set: setNext, autoComplete: 'new-password' },
+    { id: 'own-again', label: t(language, 'staff.repeatPassword'), value: again, set: setAgain, autoComplete: 'new-password' },
+  ];
+
+  return (
+    <form onSubmit={save} className="glass-panel p-4 mb-4 space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+          <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />{t(language, 'staff.changeMine')}
+        </h3>
+        <p className="text-xs text-slate-400 mt-1">{t(language, 'staff.changeMineNote')}</p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {fields.map((f, i) => (
+          <div key={f.id}>
+            <label htmlFor={f.id} className="field-label">{f.label}</label>
+            <input id={f.id} type="password" value={f.value} onChange={(e) => f.set(e.target.value)} required
+              minLength={i === 0 ? undefined : 6} autoComplete={f.autoComplete} autoFocus={i === 0} className="input w-full" />
+          </div>
+        ))}
+      </div>
+      {err && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2" role="alert">{err}</div>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="btn-ghost">{t(language, 'cancel')}</button>
+        <button type="submit" disabled={saving} className="btn-primary">{t(language, 'staff.savePassword')}</button>
+      </div>
+    </form>
+  );
+};
 
 // Roll No + PIN student profiles (used for voice recordings on shared cabins).
 const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
@@ -113,6 +163,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [perms, setPerms] = useState<Record<number, Perm>>({});
+  const [changingOwn, setChangingOwn] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -228,9 +279,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
             ))}
           </div>
 
-          <button onClick={loadData} className="btn-icon" title={t(language, 'staff.refresh')} aria-label={t(language, 'staff.refresh')}>
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setChangingOwn(true)} className="btn-outline btn-sm">
+              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'staff.changeMine')}</span>
+            </button>
+            <button onClick={loadData} className="btn-icon" title={t(language, 'staff.refresh')} aria-label={t(language, 'staff.refresh')}>
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {feedback && (
@@ -248,6 +304,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
 
         {/* Content Area */}
         <div className="p-5 overflow-y-auto flex-1 max-h-[65vh]">
+          {changingOwn && <OwnPasswordForm language={language} onCancel={() => setChangingOwn(false)} />}
           {activeTab === 'users' ? (
             <div className="flex flex-col gap-4">
               {/* Password reset panel */}

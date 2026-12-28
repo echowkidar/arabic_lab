@@ -3,11 +3,9 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { Server as SocketIOServer } from 'socket.io';
 
-dotenv.config();
-
+import './config.js'; // first: loads .env and the login key
 import { setupSocketServer } from './socket.js';
 import { authenticateToken, requireRole } from './middleware/auth.js';
 import * as authController from './controllers/auth.controller.js';
@@ -226,20 +224,29 @@ app.get('/api/download/electron-desktop', (req, res) => {
 });
 
 // --- CABIN CLIENT DOWNLOAD (No pen drive needed) ---
+/** Scheme, host name and port only - nothing that could be a command in a .bat file. */
+function plainOrigin(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) && /^[a-z0-9._-]+$/i.test(url.hostname) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 app.get('/api/download/cabin-setup', (req, res) => {
-  let clientUrl = (req.query.clientUrl as string) || '';
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+  const protocol = String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0].trim();
+  const own = plainOrigin(`${protocol}://${host}`);
+  if (!own) return res.status(400).send('Open the lab address in the browser and download this file from there.');
 
-  if (!clientUrl) {
-    const forwardedHost = req.headers['x-forwarded-host'] as string;
-    const hostHeader = forwardedHost || req.get('host') || `${req.hostname}:8080`;
-    const protocol = (req.headers['x-forwarded-proto'] as string) || req.protocol;
-    clientUrl = `${protocol}://${hostHeader}`;
-  }
-
+  // The page sends the address it was opened with. Only an address of this same server
+  // counts: otherwise a prepared link could point a lab PC at somebody else's website.
+  const asked = plainOrigin(String(req.query.clientUrl || ''));
+  const useAsked = asked?.hostname === own.hostname;
   // If host has no port, Docker host runs Arabic Lab on port 8080 (port 80 has Nginx Proxy Manager)
-  if (!clientUrl.includes(':8080') && !clientUrl.includes(':5173') && !clientUrl.includes(':5000')) {
-    clientUrl = clientUrl.replace(/(https?:\/\/[^\/:]+)(\/|$)/, '$1:8080$2');
-  }
+  if (!useAsked && !own.port && own.protocol === 'http:') own.port = '8080';
+  const clientUrl = (useAsked ? asked! : own).origin;
 
   const batScript = `@echo off
 title AMU Arabic Language Lab - Cabin Workstation Setup
@@ -364,6 +371,19 @@ app.get('/api/media-shares/mine', ...student, mediaController.mySharedMedia);
 // --- SIGNED FILE STREAMING (audio/video players) ---
 app.get('/api/files/sign', authenticateToken, streamController.signFile);
 app.get('/api/files/stream/:type/:id', streamController.streamFile);
+
+// Last stop for errors: a short answer, never a stack trace with server paths.
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) return next(err);
+  const status = err?.code === 'LIMIT_FILE_SIZE' ? 413 : Number(err?.status) || 500;
+  if (status >= 500) console.error('Request error:', err);
+  res.status(status).json({
+    error: status === 413 ? 'The file is too large.' : status >= 500 ? 'Internal server error' : 'Bad request',
+  });
+});
+
+// One forgotten promise must not stop the server for the whole class.
+process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
 
 server.listen(Number(PORT), '0.0.0.0', () => {
   console.log(`

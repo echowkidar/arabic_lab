@@ -373,15 +373,15 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       e.play(from, true);
       // Paused (the professor is talking): the backing tracks wait too, so the take stays in time.
       let resumeTimer = 0;
+      const live = new LiveVoice(stream);
       const ended = recordingStarted({
-        pause: () => { clearTimeout(resumeTimer); rec.pause(); e.pause(); setPlaying(false); },
+        pause: () => { clearTimeout(resumeTimer); rec.pause(); live.setPaused(true); e.pause(); setPlaying(false); },
         resume: () => {
           e.play(e.getCurrentTime(), true);
           setPlaying(true);
-          resumeTimer = window.setTimeout(rec.resume, ENGINE_LEAD_MS);
+          resumeTimer = window.setTimeout(() => { rec.resume(); live.setPaused(false); }, ENGINE_LEAD_MS);
         },
       });
-      const live = new LiveVoice(stream);
       recRef.current = { rec, stream, meter, live, from, startedAt: performance.now(), tStart, tPlay, ended };
       setRecFrom(from);
       setRecElapsed(0);

@@ -100,13 +100,23 @@ async function renderPdf(data: ArrayBuffer, host: HTMLElement, scroller: HTMLEle
   }
 }
 
+/** docx-preview writes the code of a Word symbol into the page as HTML: let only real codes through. */
+function cleanSymbols(node: any): void {
+  if (node?.type === 'symbol' && !/^[0-9a-f]{1,6}$/i.test(node.char)) node.char = '20';
+  node?.children?.forEach(cleanSymbols);
+}
+
 async function renderDocx(data: ArrayBuffer, host: HTMLElement): Promise<RenderedDocument> {
-  const { renderAsync } = await import('docx-preview');
-  await renderAsync(data, host, host, {
+  const { parseAsync, renderDocument: renderWord } = await import('docx-preview');
+  const options = {
     inWrapper: false, breakPages: true, ignoreLastRenderedPageBreak: false,
     renderAltChunks: false, // embedded HTML could run scripts
     useBase64URL: true,
-  });
+  };
+  const word = await parseAsync(data, options);
+  // Text can sit in the body, in headers and footers, in notes and in comments.
+  word.parts.forEach((p: any) => [p.body, p.rootElement, ...(p.notes || []), ...(p.comments || [])].forEach(cleanSymbols));
+  await renderWord(word, host, host, options);
   // A click must not leave the lab app, and a file must not carry script links.
   host.querySelectorAll('a').forEach((a) => a.removeAttribute('href'));
   const pages = [...host.querySelectorAll<HTMLElement>('section')];

@@ -86,7 +86,7 @@ services:
     environment:
       PORT: 5000
       DATABASE_URL: postgresql://arabiclab:LabSecurePassword2026!@postgres:5432/arabic_lab_db?schema=public
-      JWT_SECRET: arabic_lab_super_secret_jwt_key_2026
+      JWT_SECRET: ${JWT_SECRET:-}
       CLIENT_ORIGIN: "*"
     ports:
       - "5000:5000"

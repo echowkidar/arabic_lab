@@ -241,6 +241,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     setViewerCount(0);
   };
 
+  const nobodyChosen = !isBroadcasting && target === 'SELECTED' && selectedCabins.length === 0;
   const toggleCabin = (n: number) => setSelectedCabins((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]));
 
   const toggleMic = () => {
@@ -288,7 +289,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
               <button onClick={() => setTarget('SELECTED')} aria-pressed={target === 'SELECTED'}>{t(language, 'staff.bsChoose')}</button>
             </div>
             {!isBroadcasting ? (
-              <button onClick={startBroadcast} className="btn-gold"><RadioTower className="w-4 h-4" aria-hidden="true" /><span>{t(language, 'staff.bsStart')}</span></button>
+              <button onClick={startBroadcast} disabled={nobodyChosen} className="btn-gold"><RadioTower className="w-4 h-4" aria-hidden="true" /><span>{t(language, 'staff.bsStart')}</span></button>
             ) : (
               <button onClick={stopBroadcast} className="btn-danger"><Square className="w-4 h-4" aria-hidden="true" /><span>{t(language, 'staff.bsStop')}</span></button>
             )}
@@ -305,6 +306,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
                 <button key={n} onClick={() => toggleCabin(n)} aria-pressed={sel} className={`text-xs font-medium px-2 py-1 rounded-lg border ${sel ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200' : 'border-white/10 text-slate-400 hover:text-white hover:border-white/20'}`}>{String(n).padStart(2, '0')}</button>
               ); })}
             </div>
+            {nobodyChosen && <span className="text-xs text-amber-200">{t(language, 'staff.bsPickOne')}</span>}
           </div>
         )}
 

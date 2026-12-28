@@ -4,9 +4,8 @@ import path from 'path';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { JWT_SECRET } from '../config.js';
 import { isSharedWithCabin } from './media.controller.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_2026';
 
 // <audio>/<video> elements can't send an Authorization header, so after a
 // normal authenticated permission check we hand out a short-lived signed URL.

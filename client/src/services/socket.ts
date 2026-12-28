@@ -42,9 +42,9 @@ socket.on('connect_error', (err) => {
   else if (msg.includes('AUTH_INVALID')) emitAuthFailure('ENDED');
 });
 
-// Server kicked this session (account disabled, password reset, cabin changed).
+// Server kicked this session (account disabled, password changed or reset, cabin changed).
 socket.on('session:revoked', (d: { reason?: string }) => {
-  emitAuthFailure(d?.reason === 'DISABLED' ? 'DISABLED' : 'ENDED');
+  emitAuthFailure(d?.reason === 'DISABLED' || d?.reason === 'PASSWORD_CHANGED' ? d.reason : 'ENDED');
 });
 
 /** Use a freshly issued JWT for this and every future (re)connect. */

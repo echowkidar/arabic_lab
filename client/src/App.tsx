@@ -77,7 +77,7 @@ export function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const authNoticeTimerRef = useRef<number | null>(null);
   const showAuthNotice = (reason: AuthFailureReason) => {
-    setAuthNotice(t(langRef.current, reason === 'DISABLED' ? 'core.accountDisabled' : 'core.sessionEnded'));
+    setAuthNotice(t(langRef.current, reason === 'DISABLED' ? 'core.accountDisabled' : reason === 'PASSWORD_CHANGED' ? 'core.passwordChanged' : 'core.sessionEnded'));
     if (authNoticeTimerRef.current) clearTimeout(authNoticeTimerRef.current);
     authNoticeTimerRef.current = window.setTimeout(() => setAuthNotice(null), 15000);
   };

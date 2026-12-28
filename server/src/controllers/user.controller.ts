@@ -3,6 +3,14 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { revokeUserSessions } from '../socket.js';
+import { clearAttempts } from '../loginLimiter.js';
+
+/** A professor manages the cabin accounts; only an admin may change professors and admins. */
+function mayManage(actor: AuthRequest['user'], targetRole: string): boolean {
+  return actor?.role === 'ADMIN' || targetRole === 'STUDENT';
+}
+
+const STAFF_ONLY_ADMIN = 'Only an administrator can change this account.';
 
 export async function listUsers(req: AuthRequest, res: Response) {
   try {
@@ -27,10 +35,13 @@ export async function listUsers(req: AuthRequest, res: Response) {
 
 export async function resetPassword(req: AuthRequest, res: Response) {
   try {
-    const { userId, newPassword } = req.body;
-    if (!userId || !newPassword || newPassword.length < 6) {
+    const { userId, newPassword } = req.body || {};
+    if (!userId || typeof newPassword !== 'string' || newPassword.length < 6) {
       return res.status(400).json({ error: 'User ID and minimum 6-character password required' });
     }
+    const target = await prisma.user.findUnique({ where: { id: String(userId) }, select: { role: true } });
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    if (!mayManage(req.user, target.role)) return res.status(403).json({ error: STAFF_ONLY_ADMIN });
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
     const updated = await prisma.user.update({
@@ -39,6 +50,7 @@ export async function resetPassword(req: AuthRequest, res: Response) {
       select: { id: true, username: true, name: true },
     });
     revokeUserSessions(updated.id, 'PASSWORD_RESET');
+    clearAttempts(`login:${updated.id}`);
 
     return res.json({ success: true, message: `Password reset successfully for ${updated.name}` });
   } catch (error: any) {
@@ -51,6 +63,7 @@ export async function toggleActive(req: AuthRequest, res: Response) {
     const { userId } = req.params;
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!mayManage(req.user, user.role)) return res.status(403).json({ error: STAFF_ONLY_ADMIN });
 
     if (user.isActive) {
       if (userId === req.user?.id) {
@@ -81,7 +94,10 @@ export async function toggleActive(req: AuthRequest, res: Response) {
 
 export async function updateCabin(req: AuthRequest, res: Response) {
   try {
-    const { userId, cabinNumber } = req.body;
+    const { userId, cabinNumber } = req.body || {};
+    const target = await prisma.user.findUnique({ where: { id: String(userId || '') }, select: { role: true } });
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    if (target.role !== 'STUDENT') return res.status(400).json({ error: 'Only cabin accounts can have a cabin number.' });
     let cabin: number | null = null;
     if (cabinNumber !== null && cabinNumber !== undefined && cabinNumber !== '') {
       cabin = Number(cabinNumber);

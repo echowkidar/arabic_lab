@@ -36,10 +36,13 @@ interface SoundWaveProps {
   tone?: WaveTone;
   /** Not given = the wave only follows the player. */
   onSeek?: (sec: number) => void;
+  /** Wait for the first play: the wave needs the whole file, and a class that opens its
+   *  pages together must not download every file at once. */
+  whenPlayed?: boolean;
 }
 
 /** Sound wave and pitch line of a file, moving with its player. */
-export const SoundWave: React.FC<SoundWaveProps> = ({ language, src, media, durationSec = 0, tone = 'teacher', onSeek }) => {
+export const SoundWave: React.FC<SoundWaveProps> = ({ language, src, media, durationSec = 0, tone = 'teacher', onSeek, whenPlayed = false }) => {
   const [theme] = useTheme();
   const [voice, setVoice] = useState<VoiceAnalysis | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'long' | 'none'>('loading');
@@ -50,16 +53,27 @@ export const SoundWave: React.FC<SoundWaveProps> = ({ language, src, media, dura
   const viewStart = useRef(0);
   const width = useWidth(boxRef);
 
+  const [wanted, setWanted] = useState(!whenPlayed);
+  useEffect(() => {
+    const el = media.current;
+    if (wanted || !el) return;
+    const start = () => setWanted(true);
+    if (!el.paused) { start(); return; }
+    el.addEventListener('play', start);
+    return () => el.removeEventListener('play', start);
+  }, [wanted, media]);
+
   useEffect(() => {
     setVoice(null);
     if (durationSec > MAX_SEC) { setState('long'); return; }
     setState('loading');
+    if (!wanted) return;
     const abort = new AbortController();
     analyzeUrl(src, abort.signal)
       .then((v) => { if (v && !abort.signal.aborted) { setVoice(v); setState('ready'); } })
       .catch((e) => { if (!abort.signal.aborted) setState(e instanceof TooLong ? 'long' : 'none'); });
     return () => abort.abort();
-  }, [src, durationSec]);
+  }, [src, durationSec, wanted]);
 
   const long = Boolean(voice && voice.duration > VIEW_SEC * 1.25);
 
@@ -112,7 +126,7 @@ export const SoundWave: React.FC<SoundWaveProps> = ({ language, src, media, dura
       <div ref={boxRef} className="relative" style={{ height: MAIN_H }}>
         {voice
           ? <canvas ref={mainRef} className={`block w-full h-full ${cursor}`} onClick={(e) => seekAt(e, viewStart.current, long ? VIEW_SEC : Math.max(1, voice.duration))} />
-          : <div className="absolute inset-0 flex items-center justify-center gap-2 text-[11px] text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />{t(language, 'wave.loading')}</div>}
+          : <div className="absolute inset-0 flex items-center justify-center gap-2 text-[11px] text-slate-500">{wanted && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />}{t(language, wanted ? 'wave.loading' : 'wave.onPlay')}</div>}
       </div>
       {voice && long && (
         <div className={`relative border-t border-white/10 ${cursor}`} style={{ height: STRIP_H }} onClick={(e) => seekAt(e, 0, voice.duration)}>
