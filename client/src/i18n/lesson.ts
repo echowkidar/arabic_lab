@@ -2,6 +2,7 @@
 export const lesson = {
   'wave.label': { en: 'Sound wave and pitch', ar: 'موجة الصوت ونبرته', ur: 'آواز کی لہر اور پچ' },
   'wave.loading': { en: 'Drawing the sound wave…', ar: 'جارٍ رسم موجة الصوت…', ur: 'آواز کی لہر بن رہی ہے…' },
+  'wave.onPlay': { en: 'The sound wave appears when the file plays', ar: 'تظهر موجة الصوت عند تشغيل الملف', ur: 'فائل چلنے پر آواز کی لہر دکھائی دے گی' },
   'wave.tooLong': { en: 'This file is too long to show its sound wave.', ar: 'هذا الملف أطول من أن تُعرض موجته الصوتية.', ur: 'یہ فائل بہت لمبی ہے، اس کی آواز کی لہر نہیں دکھائی جا سکتی۔' },
   'wave.pitchLine': { en: 'Pitch: the line goes up when the voice goes up', ar: 'النبرة: يرتفع الخط عندما يرتفع الصوت', ur: 'پچ: آواز اونچی ہو تو لکیر اوپر جاتی ہے' },
   'wave.noVoice': { en: 'No clear voice found, so there is no pitch line', ar: 'لم يُعثر على صوت واضح، لذلك لا يوجد خط نبرة', ur: 'صاف آواز نہیں ملی، اس لیے پچ کی لکیر نہیں ہے' },

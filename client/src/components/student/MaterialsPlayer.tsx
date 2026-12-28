@@ -446,7 +446,7 @@ export const MaterialsPlayer: React.FC<MaterialsPlayerProps> = ({ language, onNe
               </div>
             )}
 
-            {url && <SoundWave key={url} language={language} src={url} media={mediaRef} durationSec={current.media.durationSec} onSeek={teacherLed ? undefined : seekTo} />}
+            {url && <SoundWave key={url} language={language} src={url} media={mediaRef} durationSec={current.media.durationSec} onSeek={teacherLed ? undefined : seekTo} whenPlayed />}
 
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-mono text-slate-400 w-11 text-end">{formatDuration(cur)}</span>

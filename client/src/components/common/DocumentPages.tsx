@@ -91,8 +91,8 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     fit();
     doc.setScale(scale);
     goTo(followRef.current || placeRef.current);
-    // Pictures and fonts may still change the height.
-    const ro = new ResizeObserver(() => { fit(); if (followRef.current) goTo(followRef.current); });
+    // Pictures and fonts may still change the height: every screen keeps its place in the text.
+    const ro = new ResizeObserver(() => { fit(); goTo(followRef.current || placeRef.current); });
     ro.observe(host);
     return () => ro.disconnect();
   }, [state, boxW, zoom, goTo]);

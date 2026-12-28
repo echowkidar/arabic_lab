@@ -68,7 +68,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   // A document opened together takes the screen; the call goes on in a small window beside it.
   const teacherDoc = useTeacherDoc();
   const studentDoc = useStudentDoc();
-  const docOpen = Boolean(currentUser.role === 'STUDENT' ? studentWithProf && studentDoc : teacherDoc);
+  const docOpen = Boolean(currentUser.role === 'STUDENT' ? studentDoc : teacherDoc);
   useEffect(() => { setExpanded(!docOpen && !studentWithProf); }, [docOpen, studentWithProf]);
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
@@ -104,8 +104,12 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     labFilePlayingRef.current = playing;
     if (sysIndexRef.current >= 0) mixedRef.current?.setGain(sysIndexRef.current, playing ? 0 : 1);
   };
-  // Files played from this call, by media id.
-  const ledFilesRef = useRef(new Map<string, MediaShare>());
+  // Files played from this call, by media id. `before`: it was already running when the call joined it.
+  const ledFilesRef = useRef(new Map<string, { share: MediaShare; before: boolean }>());
+  const onLead = (share: MediaShare, before: boolean) => {
+    ledFilesRef.current.set(share.mediaId, { share, before: ledFilesRef.current.get(share.mediaId)?.before ?? before });
+  };
+  const filesOpenRef = useRef<boolean | null>(null);
   const localCompositeRef = useRef<MediaStream>(new MediaStream());
 
   const sessionId = `call:${call.roomId}`;
@@ -210,7 +214,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         // Student side: the professor pauses / continues our recording to give instructions.
         if (studentWithProf && m.recReq && m.recReq !== handledRecReqRef.current) {
           handledRecReqRef.current = m.recReq;
-          pausedByProfRef.current = m.recCmd === 'pause';
+          pausedByProfRef.current = m.recCmd === 'pause' && getRecState() === 'on';
           if (m.recCmd === 'pause') pauseRecording();
           else resumeRecording();
         }
@@ -297,7 +301,10 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   // Student: let the professor see when we record.
   useEffect(() => {
     if (!studentWithProf) return;
-    const off = onRecState((rec) => sendMeta(sessionId, { rec }));
+    const off = onRecState((rec) => {
+      if (rec !== 'paused') pausedByProfRef.current = false; // the next pause may be the student's own
+      sendMeta(sessionId, { rec });
+    });
     return () => {
       off();
       // Call over: a recording the professor paused goes on.
@@ -339,10 +346,10 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       stopStream(screenStreamRef.current);
       stopStream(autoScreenRef.current);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the files as they are when the call ends
-      ledFilesRef.current.forEach((s) => {
+      ledFilesRef.current.forEach(({ share: s, before }) => {
         if (s.mode === 'student') releaseLed(s.mediaId); // the student's own again
-        // Teacher-led for this cabin only: nobody would control it any more, so it stops.
-        else if (s.targetType === 'CABINS' && s.cabins.length === 1) emitLed(s, 'stop', 0);
+        // Started in this call for this cabin only: nobody would control it any more, so it stops.
+        else if (!before && s.targetType === 'CABINS' && s.cabins.length === 1) emitLed(s, 'stop', 0);
       });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -550,7 +557,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           )}
           {profWithStudent && call.peerCabin && (
             <div className="px-3 pb-2.5 flex justify-end">
-              <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onLead={(s) => ledFilesRef.current.set(s.mediaId, s)} />
+              <CallMediaPanel cabin={call.peerCabin} language={language} openRef={filesOpenRef} onPlayingChange={onLabFilePlaying} onLead={onLead} />
             </div>
           )}
         </div>
@@ -689,7 +696,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               <Monitor className="w-4 h-4" aria-hidden /><span>{t(language, wantScreen ? 'core.hideStudentScreen' : 'core.viewStudentScreen')}</span>
             </button>
           )}
-          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} onPlayingChange={onLabFilePlaying} onLead={(s) => ledFilesRef.current.set(s.mediaId, s)} />}
+          {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} openRef={filesOpenRef} onPlayingChange={onLabFilePlaying} onLead={onLead} />}
           {canHangUp && (
             <button onClick={handleHangup} title={t(language, 'core.endCall')} className="btn-danger">
               <PhoneOff className="w-4 h-4" aria-hidden /><span>{t(language, 'core.endCall')}</span>

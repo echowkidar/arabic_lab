@@ -132,6 +132,10 @@ function cleanView(v: any): DocView {
 }
 const docPayload = ({ by, mediaId, title, mimeType, originalName, view }: DocSession) => ({ by, mediaId, title, mimeType, originalName, view });
 
+/** The document a cabin should be showing: the one opened last for it. */
+const docFor = (cabin: number) => [...docSessions.values()]
+  .filter((d) => d.targets === 'ALL' || d.targets.includes(cabin)).sort((a, b) => b.at - a.at)[0];
+
 function closeDocSession(by: string) {
   const s = docSessions.get(by);
   if (!s) return;
@@ -139,6 +143,11 @@ function closeDocSession(by: string) {
   docSessions.delete(by);
   const rooms = roomsOf(s.targets);
   if (rooms.length) ioRef?.to(rooms).emit('doc:close', { by });
+  // Another professor's document that was covered by this one comes back.
+  (s.targets === 'ALL' ? Object.keys(cabinStates).map(Number) : s.targets).forEach((n) => {
+    const d = docFor(n);
+    if (d) ioRef?.to(`cabin-${n}`).emit('doc:open', docPayload(d));
+  });
 }
 
 /** The file was deleted or taken back: close it wherever it is open. */
@@ -248,8 +257,7 @@ export function setupSocketServer(io: SocketIOServer) {
           console.log(`💻 Cabin ${cabNum} (${name}) online`);
 
           // The document the professor has open here, or none (it may have closed while we were away).
-          const doc = [...docSessions.values()]
-            .filter((d) => d.targets === 'ALL' || d.targets.includes(cabNum)).sort((a, b) => b.at - a.at)[0];
+          const doc = docFor(cabNum);
           if (doc) socket.emit('doc:open', docPayload(doc));
           else socket.emit('doc:close', {});
 
@@ -575,6 +583,8 @@ export function setupSocketServer(io: SocketIOServer) {
         if (data.accepted) socket.emit('call-ended-by-peer', { roomId: data.roomId });
         return;
       }
+      // Only somebody who was rung may answer: a student must not take a call to the professor.
+      if (pending.ringing === 'professors' ? !isStaffRole(auth.role) : !pending.ringing.includes(socket.id)) return;
       if (!data.accepted && pending.ringing === 'professors') {
         // One professor declining only dismisses their own popup.
         if (!pending.declined) pending.declined = new Set();
