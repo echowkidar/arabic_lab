@@ -42,13 +42,10 @@ const pending = new Map<string, { at: number; msgs: SignalMsg[] }>();
 const PENDING_TTL_MS = 20000;
 // Late signals for a session we just closed must not be replayed into a new one.
 const recentlyClosed = new Map<string, number>();
-let listenerBound = false;
 
-function ensureListener(): void {
-  if (listenerBound) return;
-  listenerBound = true;
-  socket.on('rtc:signal', (msg: SignalMsg) => { void handleSignal(msg); });
-}
+// Listen from the start, not from the first peer: in the first call after the page opens, the
+// other side's offer can arrive before our peer exists. Missing it left the call at "Connecting...".
+socket.on('rtc:signal', (msg: SignalMsg) => { void handleSignal(msg); });
 
 function emitSignal(entry: PeerEntry, data: { description?: any; candidate?: any; meta?: RtcMeta }): void {
   socket.emit('rtc:signal', {
@@ -119,7 +116,6 @@ export interface CreatePeerOpts {
 }
 
 export function createPeer(opts: CreatePeerOpts): RTCPeerConnection {
-  ensureListener();
   const queued = pending.get(opts.sessionId);
   closePeer(opts.sessionId);
   recentlyClosed.delete(opts.sessionId);
