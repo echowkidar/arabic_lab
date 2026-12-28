@@ -325,6 +325,11 @@ export const professorHelp: HelpSection[] = [
         ur: '"کیبن اکاؤنٹس": کسی کیبن کا پاس ورڈ ری سیٹ کریں، یا اکاؤنٹ بند کریں تاکہ اس سے کوئی لاگ ان نہ کر سکے۔',
       },
       {
+        en: '"Change my password" changes your own password. You are then signed out on every device and sign in again with the new one.',
+        ar: '«تغيير كلمة مروري» يغيّر كلمة مرور حسابك أنت. بعدها يتم تسجيل خروجك من جميع الأجهزة وتدخل بكلمة المرور الجديدة.',
+        ur: '"میرا پاس ورڈ تبدیل کریں" سے اپنا پاس ورڈ بدلیں۔ اس کے بعد آپ ہر ڈیوائس سے سائن آؤٹ ہو جائیں گے اور نئے پاس ورڈ سے لاگ ان کریں گے۔',
+      },
+      {
         en: '"Students (Roll No + PIN)": if a student forgets their PIN, set a new one here.',
         ar: '«الطلاب (الرقم الجامعي + الرمز)»: إذا نسي طالب رمزه فعيّن له رمزًا جديدًا هنا.',
         ur: '"طلبہ (رول نمبر + PIN)": اگر کوئی طالب علم اپنا PIN بھول جائے تو یہاں نیا PIN لگائیں۔',

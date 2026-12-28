@@ -17,6 +17,7 @@ server/downloads/*.zip
 .env
 */.env
 *.local
+.jwt-secret
 
 # Database & SQLite files
 *.db

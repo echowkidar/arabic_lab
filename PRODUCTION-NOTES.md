@@ -40,6 +40,35 @@ na ke barabar hai.
   `controllers/media.controller.ts` (naya), `server.ts` (media routes/static).
 - Electron: `main.cjs` (loopback audio, configurable LAN origins).
 
+## Passwords aur login key (server update karne se PEHLE)
+Purane versions mein default passwords login page par dikhte the aur login key git
+mein thi. Dono hata diye gaye hain, lekin jo password pehle public ho chuka hai woh
+badalna zaroori hai:
+
+1. `docker-compose.yml` wale folder mein `.env.example` ko `.env` naam se copy karein
+   aur teen naye password likhein: `ADMIN_PASSWORD`, `PROFESSOR_PASSWORD`,
+   `CABIN_PASSWORD`. Ye file git mein nahi jaati.
+2. Class ke time ke bahar, server computer ke terminal mein usi folder se
+   `docker compose up -d --build` chalayein. Us ke baad **har PC par ek baar dobara
+   login** karna hoga, kyunki login key badal gayi hai.
+3. Wahin `docker compose logs server` chalayein: "still use the OLD PUBLIC password" na dikhe.
+
+Yaad rakhein:
+- Update sirf un accounts ka password badalta hai jo abhi bhi purane public password par
+  hain. App mein badla hua password, band kiya hua account aur cabin number waise hi
+  rehte hain (pehle har restart par sab wapas default ho jata tha).
+- Login key server khud banata hai aur database ke saath rakhta hai
+  (`prisma/.jwt-secret`, wahi Docker volume).
+- Password badalna: Users → "Change my password". Badalte hi us account ke saare
+  purane login band ho jate hain.
+- 10 galat password ke baad us account mein naye PC/browser se 5 minute tak login nahi
+  hota. Jis browser par us account se pehle login ho chuka hai woh is se nahi rukta, isliye
+  koi doosra banda galat password daal kar professor ka login band nahi kar sakta.
+- **Password bhool gaye:** cabin ka password professor ya admin app mein reset kare. Admin ya
+  professor ka apna password bhool jaye to server computer par, `docker-compose.yml` wale
+  folder mein ye command naya password bana kar dikhata hai:
+  `docker compose exec server node dist/seed.js --reset-password admin`
+
 ## Naye optional env vars
 Client (`.env` ya build-time):
 - `VITE_STUN_URLS` — comma list (default Google STUN).
@@ -49,6 +78,7 @@ Electron:
 - `LAB_LAN_ORIGINS` — insecure-origin whitelist (default me LAN IP + localhost).
 Server:
 - `MEDIA_DIR` — practice media folder (default `./uploads/media`).
+- `ADMIN_PASSWORD`, `PROFESSOR_PASSWORD`, `CABIN_PASSWORD`, `JWT_SECRET` — upar dekhein.
 
 ## Build (aapki Windows machine par)
 ```
@@ -88,4 +118,5 @@ TypeScript dono taraf clean compile hota hai.)
   aur `VITE_TURN_*` dein.
 - **Electron 22 (EOL):** latest LTS par upgrade recommended (behtar loopback-audio
   + WebRTC support).
-- Secrets (`JWT_SECRET`, DB/MinIO passwords) git se hata kar rotate karein.
+- `infra/docker-compose.yml` (abhi istemal mein nahi) ke DB/MinIO passwords ab bhi git
+  mein hain: use karne se pehle badlein.

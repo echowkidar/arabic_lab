@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { User, Language } from '../types';
 import { login, SERVER_URL } from '../services/api';
-import { KeyRound, User as UserIcon, ArrowRight, Sparkles, Languages, Download, MonitorDown } from 'lucide-react';
+import { KeyRound, User as UserIcon, ArrowRight, Languages, Download, MonitorDown } from 'lucide-react';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
 import { ThemeToggle } from './common/ThemeToggle';
-import { t, tf } from '../i18n';
+import { t } from '../i18n';
 
 interface LoginViewProps {
   onLoginSuccess: (user: User, token: string) => void;
@@ -55,17 +55,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
       setLoading(false);
     }
   };
-
-  const handleQuickSelect = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
-  };
-
-  const presets: { label: string; u: string; p: string }[] = [
-    { label: t(language, 'core.roleProfessor'), u: 'professor', p: 'Prof@Lab2026' },
-    ...['01', '02', '03', '04'].map((n) => ({ label: tf(language, 'core.cabinN', { n }), u: `cabin${n}`, p: 'Student@Lab2026' })),
-    { label: t(language, 'core.roleAdmin'), u: 'admin', p: 'Admin@Lab2026' },
-  ];
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 py-10" dir={isArabic || isUrdu ? 'rtl' : 'ltr'}>
@@ -146,23 +135,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
               {!loading && <ArrowRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden />}
             </button>
           </form>
-
-          {/* Quick fill */}
-          <div className="mt-6 pt-5 border-t border-white/10">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-2.5">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden />
-              <span>{t(language, 'core.quickFill')}</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {presets.map((pr) => (
-                <button key={pr.u} type="button" onClick={() => handleQuickSelect(pr.u, pr.p)}
-                  aria-pressed={username === pr.u}
-                  className={`btn-outline btn-sm ${username === pr.u ? '!border-emerald-400/60 !bg-emerald-500/10 !text-emerald-200' : ''}`}>
-                  {pr.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* Lab setup downloads */}

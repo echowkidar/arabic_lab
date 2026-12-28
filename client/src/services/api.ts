@@ -12,7 +12,7 @@ const API_BASE = `${SERVER_URL}/api`;
 
 // ---- Auth-failure bus: any helper that sees an expired/invalid/disabled session
 // notifies subscribers (App logs the user out and shows a notice). ----
-export type AuthFailureReason = 'ENDED' | 'DISABLED';
+export type AuthFailureReason = 'ENDED' | 'DISABLED' | 'PASSWORD_CHANGED';
 const authListeners = new Set<(reason: AuthFailureReason) => void>();
 export function onAuthFailure(cb: (reason: AuthFailureReason) => void): () => void {
   authListeners.add(cb);
@@ -71,16 +71,21 @@ function getAuthHeader(): HeadersInit {
 }
 
 export async function login(username: string, password: string, consent = false) {
+  // Stays after signing out: tells the server that this browser has been used for this account,
+  // so wrong passwords tried on other PCs cannot lock it out here.
+  const deviceKey = `arabic_lab_device:${username.toLowerCase().trim()}`;
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password, consent }),
+    body: JSON.stringify({ username, password, consent, deviceToken: localStorage.getItem(deviceKey) }),
   });
   if (!res.ok) {
     const error = await res.json().catch(() => ({ error: 'Login failed' }));
     throw new Error(error.error || 'Login failed');
   }
-  return res.json() as Promise<{ token: string; user: User }>;
+  const data = await res.json() as { token: string; deviceToken?: string; user: User };
+  if (data.deviceToken) localStorage.setItem(deviceKey, data.deviceToken);
+  return data;
 }
 
 export async function getMe() {
@@ -133,6 +138,10 @@ export async function resetPassword(userId: string, newPassword: string) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed to reset password');
   return res.json();
 }
+
+/** The server then signs this account out on every device, this one included. */
+export const changeOwnPassword = (currentPassword: string, newPassword: string) =>
+  request<{ success: boolean }>('/auth/change-password', { method: 'POST', json: { currentPassword, newPassword } });
 
 export async function toggleUserActive(userId: string) {
   const res = await apiFetch(`${API_BASE}/users/${userId}/toggle-active`, {

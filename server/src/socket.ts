@@ -1,9 +1,7 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
-import jwt from 'jsonwebtoken';
+import { SessionUser, verifyUserToken } from './session.js';
 import { prisma } from './prisma.js';
 import { shareModeForCabin } from './controllers/media.controller.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'arabic_lab_super_secret_jwt_key_2026';
 
 export interface CabinLiveState {
   online: boolean;
@@ -36,13 +34,22 @@ for (let i = 1; i <= 25; i++) {
   };
 }
 
+// Grid preview sent by a cabin PC: an embedded picture only, never a link or anything else.
+const PREVIEW_IMAGE = /^data:image\/(jpeg|png|webp);base64,/;
+const MAX_PREVIEW_CHARS = 1_500_000;
+
 const socketSessionMap = new Map<string, SocketUser>();
-const activeBroadcasts = new Map<string, {
+interface Broadcast {
   type: 'ALL' | 'SELECTED';
   selectedCabins: number[];
   title: string;
   options: { hasScreen: boolean; hasWebcam: boolean; hasAudio: boolean };
-}>();
+}
+const activeBroadcasts = new Map<string, Broadcast>();
+
+/** "Choose cabins" reaches exactly the chosen cabins - an empty choice is nobody, not everybody. */
+const broadcastReaches = (b: Broadcast, cabinNumber: number) =>
+  b.type !== 'SELECTED' || b.selectedCabins.includes(cabinNumber);
 
 // 1:1 call bookkeeping so a hang-up / disconnect always reaches the right peer.
 interface PendingCall { callerSocketId: string; callerCabin?: number; ringing: string[] | 'professors'; declined?: Set<string> }
@@ -58,7 +65,7 @@ let ioRef: SocketIOServer | null = null;
 const isStaffRole = (role?: string) => role === 'PROFESSOR' || role === 'ADMIN';
 
 /** Tell every socket of a user their session is over, then drop the connections. */
-export function revokeUserSessions(userId: string, reason: 'DISABLED' | 'PASSWORD_RESET' | 'CABIN_CHANGED') {
+export function revokeUserSessions(userId: string, reason: 'DISABLED' | 'PASSWORD_RESET' | 'PASSWORD_CHANGED' | 'CABIN_CHANGED') {
   if (!ioRef) return;
   const victims: Socket[] = [];
   ioRef.sockets.sockets.forEach((s) => {
@@ -192,14 +199,9 @@ export function setupSocketServer(io: SocketIOServer) {
         (socket.handshake.auth && (socket.handshake.auth as any).token) ||
         (socket.handshake.query && (socket.handshake.query as any).token);
       if (!token) return next(new Error('AUTH_REQUIRED'));
-      const decoded = jwt.verify(String(token), JWT_SECRET) as any;
-      const row = await prisma.user.findUnique({ where: { id: String(decoded?.id || '') }, select: { id: true, isActive: true } });
-      if (!row || row.isActive === false) return next(new Error('AUTH_DISABLED'));
-      (socket.data as any).auth = {
-        id: decoded.id,
-        role: decoded.role,
-        cabinNumber: decoded.cabinNumber ?? null,
-      };
+      const session = await verifyUserToken(String(token));
+      if ('error' in session) return next(new Error(`AUTH_${session.error}`));
+      (socket.data as any).auth = session.user;
       next();
     } catch {
       next(new Error('AUTH_INVALID'));
@@ -207,14 +209,24 @@ export function setupSocketServer(io: SocketIOServer) {
   });
 
   io.on('connection', (socket: Socket) => {
-    const auth = (socket.data as any).auth as { id: string; role: string; cabinNumber?: number | null };
+    const auth = (socket.data as any).auth as SessionUser;
     console.log(`🔌 Client connected: ${socket.id} (${auth?.role})`);
 
-    // Register session using the TRUSTED token identity (role/cabin from JWT).
-    socket.on('register-session', (data: { name?: string }) => {
-      const role = auth.role;
-      const cabinNumber = auth.cabinNumber ?? null;
-      const name = (data && data.name) || 'User';
+    // Every handler below is guarded: a broken or hostile message from a single PC is
+    // dropped, it must never stop the server for the whole class. `data` is always an object.
+    const listen = socket.on.bind(socket) as (event: string, handler: (...args: any[]) => unknown) => Socket;
+    socket.on = ((event: string, handler: (...args: any[]) => unknown) =>
+      listen(event, async (data: unknown, ack?: unknown) => {
+        try {
+          await handler(data && typeof data === 'object' ? data : {}, ack);
+        } catch (e) {
+          console.warn(`Ignored a bad "${event}" message from ${auth.username}:`, (e as Error)?.message);
+        }
+      })) as Socket['on'];
+
+    // Register session using the TRUSTED identity (name/role/cabin from the database).
+    socket.on('register-session', () => {
+      const { role, cabinNumber, name } = auth;
       socketSessionMap.set(socket.id, { id: auth.id, role, cabinNumber, name });
 
       if (role === 'PROFESSOR' || role === 'ADMIN') {
@@ -243,7 +255,7 @@ export function setupSocketServer(io: SocketIOServer) {
 
           // Late joiner / reconnect: hand over any broadcast that targets this cabin.
           activeBroadcasts.forEach((b, profSocketId) => {
-            if (b.type === 'SELECTED' && b.selectedCabins.length > 0 && !b.selectedCabins.includes(cabNum)) return;
+            if (!broadcastReaches(b, cabNum)) return;
             socket.emit('broadcast:incoming', {
               professorSocketId: profSocketId,
               cabinNumber: cabNum,
@@ -259,6 +271,7 @@ export function setupSocketServer(io: SocketIOServer) {
     socket.on('cabin-screen-frame', (data: { screenData: string }) => {
       const cab = cabinOwnedBy(socket);
       if (!cab) return;
+      if (typeof data.screenData !== 'string' || data.screenData.length > MAX_PREVIEW_CHARS || !PREVIEW_IMAGE.test(data.screenData)) return;
       const wasOffline = !cabinStates[cab].online;
       cabinStates[cab].screenData = data.screenData;
       cabinStates[cab].isScreenShared = true;
@@ -271,7 +284,7 @@ export function setupSocketServer(io: SocketIOServer) {
     socket.on('audio-level-update', (data: { level: number }) => {
       const cab = cabinOwnedBy(socket);
       if (!cab) return;
-      cabinStates[cab].audioLevel = Math.min(100, Math.max(0, data.level));
+      cabinStates[cab].audioLevel = Math.min(100, Math.max(0, Number(data.level) || 0));
       cabinStates[cab].online = true;
       cabinStates[cab].socketId = socket.id;
       io.to('professors').emit('cabin-audio-level', { cabinNumber: cab, level: cabinStates[cab].audioLevel });
@@ -285,13 +298,13 @@ export function setupSocketServer(io: SocketIOServer) {
     });
 
     // ---- Hand raise ----
-    socket.on('raise-hand', (data: { studentName?: string }) => {
+    socket.on('raise-hand', () => {
       const cab = cabinOwnedBy(socket);
       if (!cab) return;
       cabinStates[cab].handRaised = true;
       io.to('professors').emit('hand-raised', {
         cabinNumber: cab,
-        studentName: data?.studentName || cabinStates[cab].studentName || `Cabin ${cab}`,
+        studentName: auth.name,
         timestamp: new Date().toISOString(),
       });
       io.to('professors').emit('cabin-updated', cabinStates[cab]);
@@ -379,16 +392,13 @@ export function setupSocketServer(io: SocketIOServer) {
       title: string;
     }) => {
       if (auth.role !== 'PROFESSOR' && auth.role !== 'ADMIN') return;
-      const selected = data.selectedCabins || [];
-      activeBroadcasts.set(socket.id, { type: data.type, selectedCabins: selected, title: data.title, options: data.options });
+      const selected = (Array.isArray(data.selectedCabins) ? data.selectedCabins : []).map(Number);
+      const broadcast: Broadcast = { type: data.type, selectedCabins: selected, title: data.title, options: data.options };
+      activeBroadcasts.set(socket.id, broadcast);
 
-      const targetNums =
-        data.type === 'SELECTED' && selected.length > 0
-          ? selected
-          : Object.values(cabinStates).filter((c) => c.online).map((c) => c.cabinNumber);
-
-      const targets = targetNums
-        .map((n) => ({ cabinNumber: n, socketId: cabinStates[n]?.socketId }))
+      const targets = Object.values(cabinStates)
+        .filter((c) => c.online && broadcastReaches(broadcast, c.cabinNumber))
+        .map((c) => ({ cabinNumber: c.cabinNumber, socketId: c.socketId }))
         .filter((t) => Boolean(t.socketId)) as { cabinNumber: number; socketId: string }[];
 
       // Tell professor who to connect to
@@ -405,10 +415,12 @@ export function setupSocketServer(io: SocketIOServer) {
     });
 
     // Student viewer announces it is ready -> professor creates the sendonly peer + offer
-    socket.on('broadcast:viewer-ready', (data: { professorSocketId: string; cabinNumber: number }) => {
-      if (!data?.professorSocketId) return;
+    socket.on('broadcast:viewer-ready', (data: { professorSocketId: string }) => {
+      const cab = cabinOwnedBy(socket);
+      const broadcast = activeBroadcasts.get(data.professorSocketId);
+      if (!cab || !broadcast || !broadcastReaches(broadcast, cab)) return;
       io.to(data.professorSocketId).emit('broadcast:viewer-ready', {
-        cabinNumber: Number(data.cabinNumber),
+        cabinNumber: cab,
         studentSocketId: socket.id,
       });
     });
@@ -506,7 +518,7 @@ export function setupSocketServer(io: SocketIOServer) {
         fromSocketId: socket.id,
         // Never trust the client here: a professor call is auto-accepted by students.
         fromRole: auth.role === 'STUDENT' ? 'STUDENT' : 'PROFESSOR',
-        fromName: data.fromName,
+        fromName: auth.name,
         fromCabin: auth.role === 'STUDENT' ? cabinOfSocket(socket.id) : undefined,
         callType: data.callType,
         roomId: data.roomId,
@@ -574,7 +586,7 @@ export function setupSocketServer(io: SocketIOServer) {
         pendingCalls.delete(data.roomId);
         io.to(pending.callerSocketId).emit('call-response-received', {
           accepted: false, responderSocketId: socket.id, roomId: data.roomId,
-          responderName: data.responderName, responderCabin: data.responderCabin, reason: 'DECLINED',
+          responderName: auth.name, responderCabin: data.responderCabin, reason: 'DECLINED',
         });
         return;
       }
@@ -585,7 +597,7 @@ export function setupSocketServer(io: SocketIOServer) {
         accepted: data.accepted,
         responderSocketId: socket.id,
         roomId: data.roomId,
-        responderName: data.responderName,
+        responderName: auth.name,
         responderCabin: data.responderCabin,
       });
       if (data.accepted) {
@@ -612,8 +624,9 @@ export function setupSocketServer(io: SocketIOServer) {
         live.cabins.forEach((c) => setCabinInCall(io, c, false));
         return;
       }
-      if (data.targetSocketId) {
-        io.to(data.targetSocketId).emit('call-ended-by-peer', { roomId: data.roomId });
+      // One known connection and one named call only: a room name here would end every call in the class.
+      if (roomId && data.targetSocketId && io.sockets.sockets.has(data.targetSocketId)) {
+        io.to(data.targetSocketId).emit('call-ended-by-peer', { roomId });
       }
       setCabinInCall(io, data.cabinNumber ? Number(data.cabinNumber) : undefined, false);
     });
@@ -671,7 +684,7 @@ export function setupSocketServer(io: SocketIOServer) {
       if (session?.role === 'STUDENT' && session.cabinNumber) {
         const n = Number(session.cabinNumber);
         activeBroadcasts.forEach((b, profSocketId) => {
-          if (b.type === 'SELECTED' && b.selectedCabins.length > 0 && !b.selectedCabins.map(Number).includes(n)) return;
+          if (!broadcastReaches(b, n)) return;
           io.to(profSocketId).emit('broadcast:viewer-left', { cabinNumber: n });
         });
       }

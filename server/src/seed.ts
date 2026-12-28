@@ -1,82 +1,114 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma.js';
 
-async function main() {
-  console.log('🌱 Seeding Arabic Lab Database...');
+// Runs on every server start, so it only ADDS accounts that are missing. An existing account
+// keeps its password, name, cabin and active state.
+//
+// Passwords come from ADMIN_PASSWORD, PROFESSOR_PASSWORD and CABIN_PASSWORD (see .env.example).
+// Without them, a new account gets a random password that is shown once in this log.
 
-  // Create Professor
-  const profPassword = await bcrypt.hash('Prof@Lab2026', 10);
-  await prisma.user.upsert({
-    where: { username: 'professor' },
-    update: { name: 'Prof. MOHD FAIZAN BEG', passwordHash: profPassword, isActive: true },
-    create: {
-      name: 'Prof. MOHD FAIZAN BEG',
-      username: 'professor',
-      passwordHash: profPassword,
-      role: 'PROFESSOR',
-      isActive: true,
-    },
-  });
-  console.log('✅ Professor created/updated: Prof. MOHD FAIZAN BEG (professor / Prof@Lab2026)');
+const STUDENT_NAMES = [
+  'Zayd Al-Farsi', 'Layla Hassan', 'Omar Farooq', 'Fatima Zahra', 'Bilal Ahmed',
+  'Maryam Khalid', 'Hamza Idris', 'Aisha Siddiqui', 'Yusuf Qasim', 'Noor Al-Huda',
+  'Ibrahim Malik', 'Sana Tariq', 'Ali Raza', 'Hafsa Bint-Umar', 'Mustafa Karim',
+  'Khadijah Noor', 'Salman Farsi', 'Zainab Qureshi', 'Haroon Rasheed', 'Asmahan Begum',
+  'Tariq Ziyad', 'Sumayya Ammar', 'Adnan Sami', 'Rania Bashir', 'Mahmood Ghaznavi',
+];
 
-  // Create Admin
-  const adminPassword = await bcrypt.hash('Admin@Lab2026', 10);
-  await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: { passwordHash: adminPassword, isActive: true },
-    create: {
-      name: 'Lab System Administrator',
-      username: 'admin',
-      passwordHash: adminPassword,
-      role: 'ADMIN',
-      isActive: true,
-    },
-  });
-  console.log('✅ Admin created: admin / Admin@Lab2026');
+/** Easy to read out and type: no 0/o, 1/l/i. */
+function randomPassword(): string {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 12 }, () => letters[crypto.randomInt(letters.length)]).join('');
+}
 
-  // Create 25 Student Cabins
-  const studentNames = [
-    'Zayd Al-Farsi', 'Layla Hassan', 'Omar Farooq', 'Fatima Zahra', 'Bilal Ahmed',
-    'Maryam Khalid', 'Hamza Idris', 'Aisha Siddiqui', 'Yusuf Qasim', 'Noor Al-Huda',
-    'Ibrahim Malik', 'Sana Tariq', 'Ali Raza', 'Hafsa Bint-Umar', 'Mustafa Karim',
-    'Khadijah Noor', 'Salman Farsi', 'Zainab Qureshi', 'Haroon Rasheed', 'Asmahan Begum',
-    'Tariq Ziyad', 'Sumayya Ammar', 'Adnan Sami', 'Rania Bashir', 'Mahmood Ghaznavi'
-  ];
+class PasswordSetting {
+  /** From the settings, or null when it is not (usefully) set. */
+  readonly chosen: string | null;
+  private generated: string | null = null;
 
-  for (let i = 1; i <= 25; i++) {
-    const cabinPad = String(i).padStart(2, '0');
-    const username = `cabin${cabinPad}`;
-    const password = `Student@Lab2026`;
-    const passwordHash = await bcrypt.hash(password, 10);
-    const studentName = `${studentNames[i - 1]} (Cabin ${cabinPad})`;
-
-    await prisma.user.upsert({
-      where: { username },
-      update: {
-        name: studentName,
-        passwordHash,
-        cabinNumber: i,
-        isActive: true,
-      },
-      create: {
-        name: studentName,
-        username,
-        passwordHash,
-        role: 'STUDENT',
-        cabinNumber: i,
-        isActive: true,
-      },
-    });
+  constructor(
+    readonly envName: string,
+    /** Was shown on the sign-in page of older versions: everybody may know it. */
+    readonly oldPublic: string,
+  ) {
+    const value = process.env[envName] || '';
+    this.chosen = value.length >= 6 && value !== oldPublic ? value : null;
+    if (value && !this.chosen) {
+      console.error(`❌ ${envName} is not used: it needs at least 6 characters and must not be the old public password.`);
+    }
   }
-  console.log('✅ 25 Student Cabins seeded (cabin01 .. cabin25 / Student@Lab2026)');
 
-  console.log('🎉 Seeding complete successfully!');
+  forNewAccount(username: string): string {
+    if (this.chosen) return this.chosen;
+    if (!this.generated) {
+      this.generated = randomPassword();
+      console.log(`🔑 Password for new ${this.envName === 'CABIN_PASSWORD' ? 'cabin accounts' : `account "${username}"`}: ${this.generated}   (write it down, it is shown only once)`);
+    }
+    return this.generated;
+  }
+}
+
+const stillPublic: string[] = [];
+
+async function ensureAccount(account: { username: string; name: string; role: string; cabinNumber?: number }, password: PasswordSetting) {
+  const existing = await prisma.user.findUnique({ where: { username: account.username } });
+  if (existing) {
+    // The only change ever made to an existing account: its old public password is replaced
+    // once a new one is set. A password somebody already changed is left alone.
+    if (!(await bcrypt.compare(password.oldPublic, existing.passwordHash))) return;
+    if (!password.chosen) {
+      stillPublic.push(account.username);
+      return;
+    }
+    await prisma.user.update({ where: { id: existing.id }, data: { passwordHash: await bcrypt.hash(password.chosen, 10) } });
+    console.log(`🔑 ${account.username}: old public password replaced by ${password.envName}`);
+    return;
+  }
+
+  if (account.cabinNumber) {
+    const holder = await prisma.user.findUnique({ where: { cabinNumber: account.cabinNumber } });
+    if (holder) {
+      console.log(`ℹ️ ${account.username} not created: cabin ${account.cabinNumber} belongs to ${holder.username}`);
+      return;
+    }
+  }
+  const passwordHash = await bcrypt.hash(password.forNewAccount(account.username), 10);
+  await prisma.user.create({ data: { ...account, passwordHash, isActive: true } });
+  console.log(`✅ Account created: ${account.username}`);
+}
+
+/** For a forgotten admin or professor password, run by hand (see PRODUCTION-NOTES.md). */
+async function resetPassword(username = '') {
+  const user = await prisma.user.findUnique({ where: { username: username.toLowerCase().trim() } });
+  if (!user) throw new Error(`There is no account "${username}".`);
+  const password = randomPassword();
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  console.log(`🔑 New password for ${user.username}: ${password}`);
+}
+
+async function main() {
+  const [command, username] = process.argv.slice(2);
+  if (command === '--reset-password') return resetPassword(username);
+
+  await ensureAccount({ username: 'professor', name: 'Prof. MOHD FAIZAN BEG', role: 'PROFESSOR' }, new PasswordSetting('PROFESSOR_PASSWORD', 'Prof@Lab2026'));
+  await ensureAccount({ username: 'admin', name: 'Lab System Administrator', role: 'ADMIN' }, new PasswordSetting('ADMIN_PASSWORD', 'Admin@Lab2026'));
+
+  const cabinPassword = new PasswordSetting('CABIN_PASSWORD', 'Student@Lab2026');
+  for (let i = 1; i <= 25; i++) {
+    const pad = String(i).padStart(2, '0');
+    await ensureAccount({ username: `cabin${pad}`, name: `${STUDENT_NAMES[i - 1]} (Cabin ${pad})`, role: 'STUDENT', cabinNumber: i }, cabinPassword);
+  }
+
+  if (stillPublic.length) {
+    console.warn(`⚠️ These accounts still use the OLD PUBLIC password: ${stillPublic.join(', ')}. Set new ones in .env (see .env.example) or change them in the app.`);
+  }
 }
 
 main()
   .catch((e) => {
-    console.error('❌ Error seeding database:', e);
-    process.exit(1);
+    console.error('❌ Error preparing the accounts:', e);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();
