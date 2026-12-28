@@ -183,7 +183,11 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
     setConfirmDelete(null);
     if (!s) return;
     try { await deleteMyPracticeSession(s.id); if (openId === s.id) setOpenId(null); await reload(); }
-    catch (err: any) { setError(err.message); }
+    catch (err: any) {
+      setError(err.message);
+      // Reviewed in the meantime: the list shows the lock and the reason.
+      if (err.status === 403) goList();
+    }
   };
 
   const goList = () => { setOpenId(null); setCreating(false); void reload(); };
@@ -232,7 +236,7 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-semibold text-white">{t(language, 'psMySessions')}</h3>
-                <button onClick={() => setCreating(true)} className="btn-primary"><Plus className="w-4 h-4" /><span>{t(language, 'psNewSession')}</span></button>
+                <button onClick={() => { setError(null); setCreating(true); }} className="btn-primary"><Plus className="w-4 h-4" /><span>{t(language, 'psNewSession')}</span></button>
               </div>
               {error && <div className={errCls}>{error}</div>}
               {sessions.length === 0 && <p className="text-sm text-slate-500 py-10 text-center">{t(language, 'psNoSessions')}</p>}
@@ -249,9 +253,13 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
                         <div className="text-[11px] text-slate-400 mt-1 truncate">{s.referenceTitle ? `${t(language, 'psProfessor')}: ${s.referenceTitle}` : t(language, 'psNoReference')}</div>
                         <div className="text-[11px] text-slate-500 font-mono mt-1">{s.tracks?.length ?? 0} {t(language, 'psTracks')} · {d.date} {d.time}</div>
                       </button>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button onClick={() => setOpenId(s.id)} className="btn-outline btn-sm"><FolderOpen className="w-3.5 h-3.5" /><span>{t(language, 'psOpenStudio')}</span></button>
-                        <button onClick={() => setConfirmDelete(s)} className="btn-danger-soft btn-sm"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>
+                        {s.status === 'REVIEWED' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-amber-300"><Lock className="w-3 h-3 shrink-0" aria-hidden />{t(language, 'student.reviewedNoDelete')}</span>
+                        ) : (
+                          <button onClick={() => setConfirmDelete(s)} className="btn-danger-soft btn-sm"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>
+                        )}
                       </div>
                     </li>
                   );
@@ -300,14 +308,19 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
   }, [sessionId]);
 
   // Professor reviewed / removed something
+  const refresh = useCallback(async () => {
+    try { setSession(await getMyPracticeSession(sessionId)); } catch (e: any) { if (e.status === 404) onGone(); }
+  }, [sessionId, onGone]);
   useEffect(() => {
-    const refresh = async () => {
-      try { setSession(await getMyPracticeSession(sessionId)); } catch (e: any) { if (e.status === 404) onGone(); }
-    };
     socket.on('practice:reviewed', refresh);
     socket.on('practice:removed', refresh);
     return () => { socket.off('practice:reviewed', refresh); socket.off('practice:removed', refresh); };
-  }, [sessionId, onGone]);
+  }, [refresh]);
+
+  // Refused because of a review this screen was not told about (the student sits in another cabin now):
+  // load the session again, so the page shows the lock and the reason.
+  const refreshIfLocked = (e: any) => { if (e.status === 403) void refresh(); };
+  const failed = (e: any) => { setError(e.message); refreshIfLocked(e); };
 
   const queueSave = (id: string, patch: { volume?: number; muted?: boolean }) => {
     touchLearner();
@@ -324,18 +337,19 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
     if (!session) return;
     const v = e.target.value.trim();
     if (!v || v === session.title) { e.target.value = session.title; return; }
-    try { setSession(await updateMyPracticeSession(session.id, { title: v })); void onChanged(); } catch (err: any) { setError(err.message); }
+    try { setSession(await updateMyPracticeSession(session.id, { title: v })); void onChanged(); } catch (err: any) { failed(err); }
   };
 
   const changeRef = async (id: string) => {
     if (!session) return;
     setError(null);
-    try { setSession(await updateMyPracticeSession(session.id, { referenceMediaId: id || null })); void onChanged(); } catch (err: any) { setError(err.message); }
+    try { setSession(await updateMyPracticeSession(session.id, { referenceMediaId: id || null })); void onChanged(); } catch (err: any) { failed(err); }
   };
 
   if (!session) return error ? <div className={errCls}>{error}</div> : <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-emerald-400" /></div>;
 
-  const editable = true; // students can always add/delete/rename tracks
+  // After a review the session and its reviewed tracks (track.locked) stay as they are; new tracks can always be added.
+  const editable = session.status !== 'REVIEWED';
   const reference = session.referenceMediaId && session.referenceKind
     ? { id: session.referenceMediaId, title: session.referenceTitle || t(language, 'psReference'), kind: session.referenceKind }
     : null;
@@ -364,7 +378,7 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
         )}
       </div>
 
-      <p className="text-[11px] text-slate-400 flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />{t(language, 'psProfCanListen')}</p>
+      <p className="text-[11px] text-slate-400 flex items-center gap-1.5"><Lock className="w-3.5 h-3.5 shrink-0" />{t(language, editable ? 'psProfCanListen' : 'student.reviewedNote')}</p>
 
       {session.status === 'REVIEWED' && (
         <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-4 space-y-1.5">
@@ -380,15 +394,18 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
         language={language}
         reference={reference}
         tracks={tracks}
-        readOnly={!editable}
         resolveReferenceUrl={(id) => getPlaybackUrl('media', id)}
         resolveTrackUrl={(id) => getTrackUrl(id, true)}
         uploadTake={(take: RecordedTake) => uploadPracticeTrack(session.id, take.blob, { name: take.name, offsetSec: take.offsetSec, durationSec: take.durationSec })}
         onTrackAdded={(tr) => { touchLearner(); setTracks((list) => [...list, tr]); void onChanged(); }}
-        onRename={(id, name) => { touchLearner(); updateMyPracticeTrack(id, { name }).catch((e) => setError(e.message)); setTracks((l) => l.map((x) => (x.id === id ? { ...x, name } : x))); }}
+        onRename={(id, name) => { touchLearner(); updateMyPracticeTrack(id, { name }).catch(failed); setTracks((l) => l.map((x) => (x.id === id ? { ...x, name } : x))); }}
         onVolume={(id, volume) => queueSave(id, { volume })}
         onMute={(id, muted) => queueSave(id, { muted })}
-        onDelete={async (id) => { touchLearner(); await deleteMyPracticeTrack(id); setTracks((l) => l.filter((x) => x.id !== id)); void onChanged(); }}
+        onDelete={async (id) => {
+          touchLearner();
+          try { await deleteMyPracticeTrack(id); } catch (e) { refreshIfLocked(e); throw e; }
+          setTracks((l) => l.filter((x) => x.id !== id)); void onChanged();
+        }}
       />
 
     </div>

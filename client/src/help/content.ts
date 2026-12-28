@@ -276,9 +276,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'نمبر اور تبصرہ لکھ کر "محفوظ کریں" دبائیں۔ طالب علم "میری ریکارڈنگز" میں اپنے نمبر دیکھتا ہے۔',
       },
       {
-        en: 'Press "Lock" to stop the student from deleting a recording, for example before an exam.',
-        ar: 'اضغط «قفل» لمنع الطالب من حذف التسجيل، مثلًا قبل الامتحان.',
-        ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔',
+        en: 'Press "Lock" to stop the student from deleting a recording, for example before an exam. Graded recordings and reviewed practice sessions are locked automatically.',
+        ar: 'اضغط «قفل» لمنع الطالب من حذف التسجيل، مثلًا قبل الامتحان. أما التسجيلات المُقيَّمة وجلسات التدريب التي تمت مراجعتها فتُقفل تلقائيًا.',
+        ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔ نمبر ملنے کے بعد ریکارڈنگ اور جائزے کے بعد پریکٹس سیشن خود لاک ہو جاتے ہیں۔',
       },
     ],
     tip: {
@@ -518,9 +518,9 @@ export const studentHelp: HelpSection[] = [
         ur: 'ٹریکس کے نیچے "پروفیسر سے موازنہ" میں آپ کی پچ کی لکیر پروفیسر کی لکیر کے اوپر بنتی ہے۔ دونوں کو باری باری سنیں اور لکیریں قریب آنے تک دوبارہ کوشش کریں۔ فیصد صرف مشق کے لیے ہے، نمبر نہیں۔',
       },
       {
-        en: 'When you are happy, press "Send to professor". After sending, the session can no longer be changed.',
-        ar: 'عندما تكون راضيًا اضغط «إرسال إلى الأستاذ». بعد الإرسال لا يمكن تعديل الجلسة.',
-        ur: 'مطمئن ہوں تو "پروفیسر کو بھیجیں" دبائیں۔ بھیجنے کے بعد سیشن میں تبدیلی نہیں ہو سکتی۔',
+        en: 'Your professor can listen to the session right away. After the professor has reviewed it, the session and the reviewed tracks can no longer be changed or deleted, but you can still record new tracks.',
+        ar: 'يستطيع الأستاذ الاستماع إلى الجلسة فورًا. وبعد أن يراجعها لا يمكن تعديل الجلسة أو المسارات التي تمت مراجعتها أو حذفها، لكن يمكنك تسجيل مسارات جديدة.',
+        ur: 'پروفیسر سیشن فوراً سن سکتے ہیں۔ جب وہ جائزہ لے لیں تو سیشن اور جائزہ شدہ ٹریکس تبدیل یا حذف نہیں ہو سکتے، لیکن آپ نئے ٹریکس ریکارڈ کر سکتے ہیں۔',
       },
     ],
   },

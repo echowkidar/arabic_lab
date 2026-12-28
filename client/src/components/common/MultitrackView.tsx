@@ -462,7 +462,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   };
 
   // ---- rows ----
-  interface Row { id: string; persistId?: string; kind: 'ref' | 'take'; name: string; offsetSec: number; volume: number; muted: boolean; pend?: PendingTake }
+  interface Row { id: string; persistId?: string; kind: 'ref' | 'take'; name: string; offsetSec: number; volume: number; muted: boolean; pend?: PendingTake; locked?: boolean }
   const rows: Row[] = [];
   if (reference) {
     const id = `ref:${reference.id}`;
@@ -471,7 +471,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   }
   for (const tr of tracks) {
     const r = getRow(tr.id, { name: tr.name, volume: tr.volume, muted: tr.muted });
-    rows.push({ id: tr.id, persistId: tr.id, kind: 'take', name: r.name, offsetSec: tr.offsetSec, volume: r.volume, muted: r.muted });
+    // Reviewed takes: volume and mute still work while listening, they are just not saved any more.
+    rows.push({ id: tr.id, persistId: tr.locked ? undefined : tr.id, kind: 'take', name: r.name, offsetSec: tr.offsetSec, volume: r.volume, muted: r.muted, locked: tr.locked });
   }
   for (const p of pending) {
     const r = getRow(p.id, { name: p.name, volume: 1, muted: false });
@@ -559,7 +560,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
             const accent = isRef ? 'amber' : 'emerald';
             const dim = row.muted ? 'opacity-40' : '';
             const fb: RowState = { name: row.name, volume: row.volume, muted: row.muted };
-            const canEdit = !readOnly && !isRef && !row.pend;
+            const canEdit = !readOnly && !isRef && !row.pend && !row.locked;
             return (
               <div key={row.id} className="flex border-b border-white/5" style={{ height: ROW_H }}>
                 <div className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
@@ -578,6 +579,9 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                     )}
                     {canEdit && (
                       <button onClick={() => setConfirmDel(row.id)} className="ms-auto text-slate-500 hover:text-red-400" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
+                    )}
+                    {!readOnly && row.locked && (
+                      <span className="ms-auto text-amber-300" role="img" title={t(language, 'student.reviewedNoDelete')} aria-label={t(language, 'student.reviewedNoDelete')}><Lock className="w-3.5 h-3.5" aria-hidden /></span>
                     )}
                     {!readOnly && row.pend?.state === 'error' && (
                       <button onClick={() => setConfirmDel(row.id)} className="ms-auto text-slate-500 hover:text-red-400" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
