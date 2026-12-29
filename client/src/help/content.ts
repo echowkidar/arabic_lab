@@ -286,9 +286,19 @@ export const professorHelp: HelpSection[] = [
         ur: 'نمبر اور تبصرہ لکھ کر "محفوظ کریں" دبائیں۔ طالب علم "میری ریکارڈنگز" میں اپنے نمبر دیکھتا ہے۔',
       },
       {
+        en: 'If a student records a new track after your review, the practice session comes back under "Pending" with the label "New take". Listen to it and press "Save review" again, even if the marks stay the same.',
+        ar: 'إذا سجّل الطالب مسارًا جديدًا بعد مراجعتك، تعود جلسة التدريب إلى «قيد الانتظار» مع علامة «محاولة جديدة». استمع إليها واضغط «حفظ المراجعة» مرة أخرى، حتى لو بقيت الدرجة كما هي.',
+        ur: 'اگر طالب علم آپ کے جائزے کے بعد نیا ٹریک ریکارڈ کرے تو پریکٹس سیشن "نیا ٹیک" کے نشان کے ساتھ دوبارہ "باقی" میں آ جاتا ہے۔ اسے سن کر "جائزہ محفوظ کریں" دوبارہ دبائیں، چاہے نمبر وہی رہیں۔',
+      },
+      {
         en: 'Press "Lock" to stop the student from deleting a recording, for example before an exam. Graded recordings and reviewed practice sessions are locked automatically.',
         ar: 'اضغط «قفل» لمنع الطالب من حذف التسجيل، مثلًا قبل الامتحان. أما التسجيلات المُقيَّمة وجلسات التدريب التي تمت مراجعتها فتُقفل تلقائيًا.',
         ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔ نمبر ملنے کے بعد ریکارڈنگ اور جائزے کے بعد پریکٹس سیشن خود لاک ہو جاتے ہیں۔',
+      },
+      {
+        en: 'Press "Delete" to remove a recording or a practice session permanently, for the student too. You can still do this after grading or reviewing it.',
+        ar: 'اضغط «حذف» لإزالة تسجيل أو جلسة تدريب نهائيًا، لدى الطالب أيضًا. يمكنك ذلك حتى بعد التقييم أو المراجعة.',
+        ur: 'ریکارڈنگ یا پریکٹس سیشن ہمیشہ کے لیے ہٹانے کے لیے "حذف کریں" دبائیں، وہ طالب علم کے پاس سے بھی ہٹ جائے گا۔ یہ نمبر دینے یا جائزہ لینے کے بعد بھی ہو سکتا ہے۔',
       },
     ],
     tip: {

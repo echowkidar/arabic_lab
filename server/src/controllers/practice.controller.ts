@@ -14,6 +14,7 @@ if (!fs.existsSync(practiceDir)) fs.mkdirSync(practiceDir, { recursive: true });
 
 const MAX_TRACKS = 12;
 const MAX_SESSIONS = 100;
+const MAX_LISTED = 300; // in the professor's list
 
 export const uploadPracticeAudio = multer({
   storage: multer.diskStorage({
@@ -43,6 +44,16 @@ const TRACK_LOCKED = 'Reviewed tracks are locked by the professor.';
 
 function isTrackLocked(t: { createdAt: Date }, s: ReviewState) {
   return s.status === 'REVIEWED' && (!s.reviewedAt || t.createdAt <= s.reviewedAt);
+}
+
+// The same rule over all sessions: reviewed ones with a track the professor has not heard yet.
+// Plain SQL because a Prisma filter cannot compare a track with its session.
+async function reviewedWithNewTrack() {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT s."id" FROM "PracticeSession" s JOIN "PracticeTrack" t ON t."sessionId" = s."id"
+    WHERE s."status" = 'REVIEWED' AND t."createdAt" > s."reviewedAt"
+    GROUP BY s."id" ORDER BY s."updatedAt" DESC LIMIT ${MAX_LISTED}`;
+  return rows.map((r) => r.id);
 }
 
 function trackView(t: any, s: ReviewState) {
@@ -316,14 +327,15 @@ export async function listAll(req: AuthRequest, res: Response) {
   try {
     const status = String(req.query.status || '');
     const where: any = {};
-    if (status === 'PENDING') where.status = { in: ['DRAFT', 'SUBMITTED'] };
+    // A reviewed session with a new track waits for the professor again, and stays reviewed.
+    if (status === 'PENDING') where.OR = [{ status: { in: ['DRAFT', 'SUBMITTED'] } }, { id: { in: await reviewedWithNewTrack() } }];
     else if (status === 'REVIEWED') where.status = 'REVIEWED';
     where.tracks = { some: {} }; // nothing to listen to otherwise
     const rows = await prisma.practiceSession.findMany({
       where,
       orderBy: [{ updatedAt: 'desc' }],
       include: { tracks: tracksInclude, learner: { select: learnerSelect } },
-      take: 300,
+      take: MAX_LISTED,
     });
     return res.json({ sessions: rows.map(sessionView) });
   } catch (error: any) {
@@ -389,6 +401,7 @@ export async function removeAny(req: AuthRequest, res: Response) {
     if (!s) return res.status(404).json({ error: 'Session not found.' });
     await prisma.practiceSession.delete({ where: { id: s.id } });
     s.tracks.forEach((t) => removeFile(t.filePath));
+    emitTo('professors', 'practice:removed', { id: s.id }); // the list may be open on another staff screen
     if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:removed', { id: s.id });
     return res.json({ success: true });
   } catch (error: any) {

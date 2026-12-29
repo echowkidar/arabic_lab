@@ -40,6 +40,9 @@ export interface PracticeSession {
 
 export const MAX_PRACTICE_TRACKS = 12;
 
+/** Recorded after the review: the professor still has to listen to it. */
+export const isNewTake = (session: PracticeSession, track: PracticeTrack) => session.status === 'REVIEWED' && !track.locked;
+
 // Student (learner PIN session)
 export const createMyPracticeSession = (title: string, referenceMediaId?: string | null) =>
   request<{ session: PracticeSession }>('/practice/sessions/mine', { method: 'POST', learner: true, json: { title, referenceMediaId: referenceMediaId || undefined } }).then((d) => d.session);
