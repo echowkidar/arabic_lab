@@ -13,6 +13,7 @@ export interface PracticeTrack {
   sizeBytes: number;
   order: number;
   createdAt: string;
+  locked: boolean; // reviewed by the professor: the student can no longer change or delete it
 }
 
 export type PracticeStatus = 'DRAFT' | 'SUBMITTED' | 'REVIEWED';
