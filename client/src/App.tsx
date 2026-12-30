@@ -16,13 +16,15 @@ import { HelpModal } from './components/HelpModal';
 import { GridViewMenu, loadGridPrefs, saveGridPrefs, useEffectiveCols, GridPrefs } from './components/GridViewMenu';
 import { StudentCabinView } from './components/StudentCabinView';
 import { LoginView } from './components/LoginView';
-import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
+import { countPendingWork, fetchCabins, fetchRecordings, getMe, onAuthFailure, PendingWork, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { holdRefresh, startAutoRefresh } from './services/autoRefresh';
 import { askNotificationPermissionOnGesture, registerCallWorker } from './services/callNotify';
 import { Search, Video, Hand } from 'lucide-react';
+
+const NO_WORK: PendingWork = { recordings: 0, practice: 0 };
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -44,7 +46,8 @@ export function App() {
   const [mediaTargetCabins, setMediaTargetCabins] = useState<number[] | undefined>();
   const openMediaFor = (n?: number) => { setMediaTargetCabins(n != null ? [n] : undefined); setMediaOpen(true); };
   const [submissionsOpen, setSubmissionsOpen] = useState(false);
-  const [pendingSubmissions, setPendingSubmissions] = useState(0);
+  const [pendingWork, setPendingWork] = useState<PendingWork>(NO_WORK);
+  const pendingAskRef = useRef(0);
   const [submissionToast, setSubmissionToast] = useState<StudentRecording | null>(null);
   const [recordingsOpen, setRecordingsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -182,24 +185,35 @@ export function App() {
 
   useEffect(() => { if (user) loadLabData(); /* eslint-disable-next-line */ }, [user]);
 
-  // Pending student submissions (badge on the professor's navbar)
+  // Student work waiting for the professor, recordings and practice sessions (badge on the navbar)
   const refreshPending = async () => {
     if (!user || user.role === 'STUDENT') return;
-    try { setPendingSubmissions((await listSubmissions('PENDING')).length); } catch { /* noop */ }
+    const ask = ++pendingAskRef.current;
+    try {
+      const work = await countPendingWork();
+      if (ask === pendingAskRef.current) setPendingWork(work); // a slow older answer must not win
+    } catch { /* the last number stays */ }
   };
   useEffect(() => {
     if (!user || user.role === 'STUDENT') return;
     void refreshPending();
+    // A whole class records at the same time: one question to the server for all news of a moment.
+    let timer: number | undefined;
+    const refreshSoon = () => {
+      timer ??= window.setTimeout(() => { timer = undefined; void refreshPending(); }, 400);
+    };
     const onNew = (d: { recording: StudentRecording }) => {
-      setPendingSubmissions((n) => n + 1);
+      setPendingWork((w) => ({ ...w, recordings: w.recordings + 1 }));
+      refreshSoon();
       setSubmissionToast(d.recording);
       playChime();
       window.setTimeout(() => setSubmissionToast((cur) => (cur?.id === d.recording.id ? null : cur)), 8000);
     };
-    const onRemoved = () => { void refreshPending(); };
+    // 'connect': news during an outage never arrived.
+    const news = ['submission:removed', 'submissions:changed', 'practice:submitted', 'practice:updated', 'practice:removed', 'connect'];
     socket.on('submission:new', onNew);
-    socket.on('submission:removed', onRemoved);
-    return () => { socket.off('submission:new', onNew); socket.off('submission:removed', onRemoved); };
+    news.forEach((name) => socket.on(name, refreshSoon));
+    return () => { window.clearTimeout(timer); socket.off('submission:new', onNew); news.forEach((name) => socket.off(name, refreshSoon)); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -456,7 +470,7 @@ export function App() {
     // Reset everything so the next user starts clean.
     setActiveMonitorCabin(null); setIncomingCall(null);
     setRecordings([]); setCabins([]); setRaisedHandsAlert([]);
-    setPendingSubmissions(0); setSubmissionToast(null);
+    setPendingWork(NO_WORK); setSubmissionToast(null);
     setBroadcastOpen(false); setMediaOpen(false); setMediaTargetCabins(undefined); setSubmissionsOpen(false);
     setRecordingsOpen(false); setAdminOpen(false); setHelpOpen(false); setWatchingBroadcast(false);
     setCallNotice(null);
@@ -556,7 +570,7 @@ export function App() {
         onOpenBroadcast={user.role === 'PROFESSOR' ? () => setBroadcastOpen(true) : undefined}
         onOpenMedia={user.role !== 'STUDENT' ? () => openMediaFor() : undefined}
         onOpenSubmissions={user.role !== 'STUDENT' ? () => { setSubmissionsOpen(true); setSubmissionToast(null); } : undefined}
-        pendingSubmissions={pendingSubmissions}
+        pendingSubmissions={pendingWork.recordings + pendingWork.practice}
         onOpenRecordings={() => { setRecordingsOpen(true); void loadLabData(); }}
         onOpenAdmin={user.role !== 'STUDENT' ? () => setAdminOpen(true) : undefined}
         onOpenHelp={() => setHelpOpen(true)}
@@ -709,7 +723,7 @@ export function App() {
 
       {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal onRecording={(s) => onRecordingState(s, 'staff.bsRecSaving', 'staff.bsRecSaved')} studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
       {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} inCall={Boolean(activeCall)} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
-      {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
+      {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal pending={pendingWork} onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
       {user.role !== 'STUDENT' && <TeacherDocViewer language={language} />}
       {/* key: a new call always gets a fresh CallModal (new media + peer) */}
       {/* Fixed order: moving a call's elements in the page would stop its sound. */}

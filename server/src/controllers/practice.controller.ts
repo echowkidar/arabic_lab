@@ -6,7 +6,7 @@ import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { LearnerRequest } from './learner.controller.js';
 import { emitTo, cabinRoom } from '../realtime.js';
-import { studentRecDir } from './studentRecording.controller.js';
+import { studentRecDir, countWaitingRecordings, notifyPendingChanged } from './studentRecording.controller.js';
 import { shareModeForCabin } from './media.controller.js';
 
 const practiceDir = path.join(studentRecDir, 'practice');
@@ -323,16 +323,30 @@ export async function submit(req: LearnerRequest, res: Response) {
 
 // ---------- Professor / Admin ----------
 
+async function staffWhere(status: string) {
+  const where: any = {};
+  // A reviewed session with a new track waits for the professor again, and stays reviewed.
+  if (status === 'PENDING') where.OR = [{ status: { in: ['DRAFT', 'SUBMITTED'] } }, { id: { in: await reviewedWithNewTrack() } }];
+  else if (status === 'REVIEWED') where.status = 'REVIEWED';
+  where.tracks = { some: {} }; // nothing to listen to otherwise
+  return where;
+}
+
+/** For the number on the "Submissions" button: what the two lists show under "Pending". */
+export async function countPending(req: AuthRequest, res: Response) {
+  try {
+    const recordings = await countWaitingRecordings();
+    const practice = await prisma.practiceSession.count({ where: await staffWhere('PENDING') });
+    return res.json({ recordings, practice });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
 export async function listAll(req: AuthRequest, res: Response) {
   try {
-    const status = String(req.query.status || '');
-    const where: any = {};
-    // A reviewed session with a new track waits for the professor again, and stays reviewed.
-    if (status === 'PENDING') where.OR = [{ status: { in: ['DRAFT', 'SUBMITTED'] } }, { id: { in: await reviewedWithNewTrack() } }];
-    else if (status === 'REVIEWED') where.status = 'REVIEWED';
-    where.tracks = { some: {} }; // nothing to listen to otherwise
     const rows = await prisma.practiceSession.findMany({
-      where,
+      where: await staffWhere(String(req.query.status || '')),
       orderBy: [{ updatedAt: 'desc' }],
       include: { tracks: tracksInclude, learner: { select: learnerSelect } },
       take: MAX_LISTED,
@@ -389,6 +403,7 @@ export async function review(req: AuthRequest, res: Response) {
     });
     const v = sessionView(s);
     if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:reviewed', { session: v, learnerId: s.learnerId });
+    notifyPendingChanged();
     return res.json({ session: v });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

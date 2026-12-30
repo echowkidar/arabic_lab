@@ -117,11 +117,19 @@ export async function removeMine(req: LearnerRequest, res: Response) {
 
 // ---------- Professor / Admin ----------
 
+const WAITING = { in: ['DRAFT', 'SUBMITTED'] };
+export const countWaitingRecordings = () => prisma.studentRecording.count({ where: { status: WAITING } });
+
+/** Tells every open staff screen to look at the number on its "Submissions" button again. */
+export function notifyPendingChanged() {
+  emitTo('professors', 'submissions:changed', {});
+}
+
 export async function listAll(req: AuthRequest, res: Response) {
   try {
     const status = String(req.query.status || '');
     const where: any = {};
-    if (status === 'PENDING') where.status = { in: ['DRAFT', 'SUBMITTED'] };
+    if (status === 'PENDING') where.status = WAITING;
     else if (status === 'GRADED') where.status = 'GRADED';
     // ALL (default): everything, legacy DRAFTs included.
     const rows = await prisma.studentRecording.findMany({
@@ -158,6 +166,7 @@ export async function grade(req: AuthRequest, res: Response) {
       include: { learner: { select: learnerSelect } },
     });
     notifyStudent(rec);
+    notifyPendingChanged();
     return res.json({ recording: view(rec) });
   } catch (error: any) {
     return res.status(404).json({ error: 'Recording not found' });
@@ -183,6 +192,7 @@ export async function removeAny(req: AuthRequest, res: Response) {
     const rec = await prisma.studentRecording.delete({ where: { id: String(req.params.id) } });
     removeFile(rec.filePath);
     if (rec.cabinNumber) emitTo(cabinRoom(rec.cabinNumber), 'recording:removed', { id: rec.id });
+    notifyPendingChanged();
     return res.json({ success: true });
   } catch {
     return res.status(404).json({ error: 'Recording not found' });

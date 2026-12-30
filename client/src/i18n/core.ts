@@ -18,7 +18,7 @@ export const core = {
   'core.navMain': { en: 'Main navigation', ar: 'التنقل الرئيسي', ur: 'مرکزی نیویگیشن' },
   'core.broadcastToClass': { en: 'Broadcast to class', ar: 'بث للفصل', ur: 'کلاس کو براڈکاسٹ' },
   'core.broadcastTip': { en: 'Share your screen, voice and camera with all cabins', ar: 'شارك شاشتك وصوتك وكاميرتك مع جميع الكبائن', ur: 'اپنی اسکرین، آواز اور کیمرہ تمام کیبنوں کے ساتھ شیئر کریں' },
-  'core.submissionsTip': { en: 'Student voice recordings waiting to be graded', ar: 'تسجيلات الطلاب الصوتية بانتظار التقييم', ur: 'طلبہ کی آواز کی ریکارڈنگز جو گریڈنگ کی منتظر ہیں' },
+  'core.submissionsTip': { en: 'Voice recordings and practice sessions waiting for you', ar: 'تسجيلات صوتية وجلسات تدريب بانتظارك', ur: 'وائس ریکارڈنگز اور پریکٹس سیشنز جو آپ کے منتظر ہیں' },
   'core.mediaTip': { en: 'Upload, record and share audio, video and documents with students', ar: 'ارفع وسجّل وشارك الصوتيات والفيديو والمستندات مع الطلاب', ur: 'طلبہ کے ساتھ آڈیو، ویڈیو اور دستاویزات اپ لوڈ، ریکارڈ اور شیئر کریں' },
   'core.recordings': { en: 'Recordings', ar: 'التسجيلات', ur: 'ریکارڈنگز' },
   'core.recordingsTip': { en: 'Recorded class sessions', ar: 'جلسات الفصل المسجّلة', ur: 'ریکارڈ شدہ کلاس سیشنز' },
