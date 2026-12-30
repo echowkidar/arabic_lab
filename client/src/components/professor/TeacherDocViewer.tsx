@@ -126,6 +126,7 @@ export const TeacherDocViewer: React.FC<{ language: Language }> = ({ language })
         canUndo={marks.canUndo} canRedo={marks.canRedo} onUndo={undoMarks} onRedo={redoMarks}
         canClear={marks.marks.length > 0 || marks.scale !== 1} onClear={() => editMarks(() => NO_MARKS)}
         page={page.at} pages={page.all} onPage={(n) => pagesRef.current?.goPage(n)} />
+      {marks.full && <p role="alert" className="px-1 text-sm text-amber-300">{t(language, 'mark.full')}</p>}
       <DocumentPages key={doc.media.id} language={language} media={doc.media} zoom={zoom} onView={sendDocView} marks={marks} handle={pagesRef}
         editing={{
           tool: marks.ready ? tool : 'select', color, highlight, weight,

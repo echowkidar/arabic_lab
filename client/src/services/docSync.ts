@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 import type { MediaItem } from '../types';
 import { socket } from './socket';
-import { applyChange, changeBetween, DocMarks, LivePointer, Mark, MarksChange, NO_MARKS } from './docMarks';
+import { applyChange, changeBetween, DocMarks, LivePointer, Mark, MarksChange, NO_MARKS, tooMany } from './docMarks';
 
 /** Place in a document that means the same on every screen size: the paragraph or page at
- *  the top, how far it is scrolled past (unscaled pixels), sideways position (0..1), zoom. */
-export interface DocView { anchor: number; offset: number; left: number; zoom: number }
+ *  the top, how far it is scrolled past (unscaled pixels), sideways position (0..1), zoom, and
+ *  how much of the document is on the professor's screen from there on (unscaled pixels). */
+export interface DocView { anchor: number; offset: number; left: number; zoom: number; tall?: number }
 export const DOC_START: DocView = { anchor: 0, offset: 0, left: 0, zoom: 1 };
 
 export type DocMedia = Pick<MediaItem, 'id' | 'title' | 'mimeType' | 'originalName'>;
@@ -46,7 +47,8 @@ let sendTimer: number | null = null;
 
 export const useTeacherDoc = teacher.use;
 
-interface TeacherMarks extends DocMarks { ready: boolean; canUndo: boolean; canRedo: boolean }
+/** `full`: the last mark was refused, the document has too many. */
+interface TeacherMarks extends DocMarks { ready: boolean; canUndo: boolean; canRedo: boolean; full?: boolean }
 const NOT_READY: TeacherMarks = { ...NO_MARKS, ready: false, canUndo: false, canRedo: false };
 const teacherMarks = createStore<TeacherMarks>(NOT_READY);
 export const useTeacherMarks = teacherMarks.use;
@@ -80,6 +82,11 @@ export function editMarks(edit: (now: DocMarks) => DocMarks) {
   if (!ready) return;
   const now = { marks, scale }, next = edit(now);
   if (next.marks === marks && next.scale === scale) return;
+  if (next.marks.length > marks.length && tooMany(next.marks)) { // rather no mark than one the students do not get
+    teacherMarks.set({ ...teacherMarks.get(), full: true });
+    sendLive({ pointer: null, draft: null });
+    return;
+  }
   undoList = [...undoList.slice(1 - MAX_UNDO), now];
   redoList = [];
   showMarks(next);

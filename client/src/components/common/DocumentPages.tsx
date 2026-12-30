@@ -4,10 +4,10 @@ import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getPlaybackUrl } from '../../services/api';
 import { DOC_START, docFormat, DocMedia, DocView, LiveMarks } from '../../services/docSync';
-import { DocMarks, formatText, InkMark, Mark, markId, NO_MARKS, NoteMark, Picked, pickedQuads, pickedText, selectText, Shape } from '../../services/docMarks';
+import { DocMarks, formatText, InkMark, LivePointer, Mark, markId, NO_MARKS, NoteMark, Picked, pickedQuads, pickedText, selectText, Shape } from '../../services/docMarks';
 import { MarkLayer } from '../../services/markLayer';
 import { renderDocument, RenderedDocument } from '../../services/renderDocument';
-import { useWidth } from '../../services/useWidth';
+import { useHeight, useWidth } from '../../services/useWidth';
 
 export type DocTool = 'select' | 'highlight' | 'pen' | Shape | 'note' | 'erase' | 'point' | 'area';
 
@@ -62,7 +62,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
   const layerRef = useRef<MarkLayer | null>(null);
   const scaleRef = useRef(1);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const boxW = useWidth(scrollerRef);
+  const boxW = useWidth(scrollerRef), boxH = useHeight(scrollerRef);
   const followRef = useRef(follow);
   followRef.current = follow;
   const placeRef = useRef<DocView>(DOC_START); // the reader's place, kept when the size changes
@@ -137,14 +137,17 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [media.id]);
 
-  // Size: fit the width, then the zoom on top. The place in the text stays the same.
+  // Size: fit the width, then the zoom on top. The place in the text stays the same. A follower whose
+  // screen is lower than the professor's gets a smaller page, so nothing is missing at the bottom.
+  const most = follow?.tall ? boxH / follow.tall : Infinity;
   useEffect(() => {
     const doc = docRef.current, host = hostRef.current, frame = frameRef.current;
     if (state !== 'ready' || !doc || !host || !frame || boxW === 0) return;
     // Look where the reader is now: on a busy page the last scroll may not have been reported yet.
     if (frame.style.width && !chosenRef.current) placeRef.current = read() || placeRef.current;
     chosenRef.current = false;
-    const scale = (Math.max(200, boxW - 24) / doc.width) * zoom;
+    const wide = (Math.max(200, boxW - 24) / doc.width) * zoom;
+    const scale = Math.max(wide / 2, Math.min(wide, most)); // never too small to read
     scaleRef.current = scale;
     host.style.width = `${doc.width}px`;
     host.style.transform = `scale(${scale})`;
@@ -160,7 +163,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     const ro = new ResizeObserver(() => { fit(); layerRef.current?.draw(marksRef.current.marks); goTo(followRef.current || placeRef.current); });
     ro.observe(host);
     return () => ro.disconnect();
-  }, [state, boxW, zoom, read, goTo, tellPage]);
+  }, [state, boxW, most, zoom, read, goTo, tellPage]);
 
   // Marks: formatting goes into the text itself, the rest is drawn over the page.
   useEffect(() => {
@@ -191,12 +194,13 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     const v = read();
     if (!v) return;
     placeRef.current = v;
-    onView?.({ ...v, zoom });
+    tellView();
     tellPage();
   };
   const onViewRef = useRef(onView);
   onViewRef.current = onView;
-  useEffect(() => { if (state === 'ready') onViewRef.current?.({ ...placeRef.current, zoom }); }, [zoom, state]);
+  const tellView = useCallback(() => onViewRef.current?.({ ...placeRef.current, zoom, tall: boxH / scaleRef.current }), [zoom, boxH]);
+  useEffect(() => { if (state === 'ready') tellView(); }, [state, boxW, tellView]);
 
   // ---- The professor's tools ----
   const picked = useCallback((): Picked | null => {
@@ -243,12 +247,23 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     lastLive.current = performance.now();
     return true;
   };
+  const pointerTimer = useRef(0);
+  /** Not with every move of the mouse, but the place where it stops always arrives. */
+  const sendPointer = (pointer: LivePointer) => {
+    clearTimeout(pointerTimer.current);
+    if (liveNow()) { editing?.onLive({ pointer, draft: null }); return; }
+    pointerTimer.current = window.setTimeout(() => {
+      lastLive.current = performance.now();
+      editRef.current?.onLive({ pointer, draft: null });
+    }, LIVE_MS);
+  };
+  const hidePointer = useCallback(() => {
+    clearTimeout(pointerTimer.current);
+    layerRef.current?.point(null);
+    editRef.current?.onLive({ pointer: null, draft: null });
+  }, []);
   const tool = editing?.tool;
-  useEffect(() => { // another tool: the pointer goes away
-    if (tool !== 'point') return;
-    const layer = layerRef;
-    return () => { layer.current?.point(null); editRef.current?.onLive({ pointer: null, draft: null }); };
-  }, [tool]);
+  useEffect(() => (tool === 'point' ? hidePointer : undefined), [tool, hidePointer]); // another tool: the pointer goes away
 
   const eraseAt = (x: number, y: number) => {
     const m = layerRef.current?.hit(marksRef.current.marks, x, y);
@@ -260,7 +275,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     if (!editing || !layer || !tool || e.button !== 0 || (e.target as Element).closest('textarea')) return;
     if (tool === 'select' || tool === 'point') return;
     const target = e.target as Element;
-    if (tool === 'highlight' && target.tagName !== 'IMG'
+    if (tool === 'highlight' && e.pointerType !== 'touch' && target.tagName !== 'IMG' // a finger cannot select words: it draws
       && (docRef.current?.flows ? docRef.current.anchors.some((p) => p.contains(target)) : target.closest('.doc-text span'))) {
       window.addEventListener('pointerup', () => window.setTimeout(() => {
         const p = picked();
@@ -270,7 +285,12 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     }
     e.preventDefault();
     if (note) { saveNote(); return; }
-    if (tool === 'erase') { erasing.current = true; eraseAt(e.clientX, e.clientY); return; }
+    if (tool === 'erase') {
+      e.currentTarget.setPointerCapture(e.pointerId); // let go outside the page: that ends it too
+      erasing.current = true;
+      eraseAt(e.clientX, e.clientY);
+      return;
+    }
     const { a, x, y } = layer.locate(e.clientX, e.clientY);
     if (tool === 'note') {
       const old = layer.hit(marksRef.current.marks, e.clientX, e.clientY);
@@ -295,7 +315,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     if (tool === 'point') {
       const p = layer.locate(e.clientX, e.clientY);
       layer.point(p);
-      if (liveNow()) editing.onLive({ pointer: p, draft: null });
+      sendPointer(p);
       return;
     }
     if (erasing.current) { eraseAt(e.clientX, e.clientY); return; }
@@ -363,7 +383,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
           style={editing && { cursor: CURSOR[editing.tool] || 'crosshair', touchAction: drawTool ? 'none' : undefined, userSelect: tool === 'select' || tool === 'highlight' ? 'text' : 'none' }}
           onPointerDown={editing && onPointerDown} onPointerMove={editing && onPointerMove}
           onPointerUp={editing && onPointerUp} onPointerCancel={editing && onPointerUp}
-          onPointerLeave={editing && (() => { if (tool === 'point') { layerRef.current?.point(null); editing.onLive({ pointer: null, draft: null }); } })}>
+          onPointerLeave={editing && (() => { if (tool === 'point') hidePointer(); })}>
           <div ref={hostRef} style={{ transformOrigin: '0 0' }} />
           {note && (
             <textarea autoFocus dir="auto" value={note.text} maxLength={1000} rows={2} aria-label={t(language, 'mark.note')} placeholder={t(language, 'mark.notePlaceholder')}

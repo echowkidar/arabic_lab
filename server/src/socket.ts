@@ -115,8 +115,9 @@ function noteMediaControl(mediaId: string, targets: 'ALL' | number[], action: Le
 }
 
 // ---- Documents opened together: the professor scrolls, the cabins follow ----
-/** Place in the document: paragraph / page number, distance from its top, sideways position, zoom. */
-interface DocView { anchor: number; offset: number; left: number; zoom: number }
+/** Place in the document: paragraph / page number, distance from its top, sideways position, zoom, and how
+ *  much of it the professor sees from there on (0: not known). */
+interface DocView { anchor: number; offset: number; left: number; zoom: number; tall: number }
 interface DocSession {
   by: string; socketId: string; mediaId: string; title: string; mimeType: string; originalName: string | null;
   targets: 'ALL' | number[]; view: DocView; marks: DocMarks; at: number; closeTimer?: NodeJS.Timeout;
@@ -125,11 +126,12 @@ const docSessions = new Map<string, DocSession>(); // by professor
 const DOC_GRACE_MS = 20000; // a short network drop must not close the document in the cabins
 
 const roomsOf = (targets: 'ALL' | number[]) => (targets === 'ALL' ? ['students'] : targets.map((n) => `cabin-${n}`));
+const cabinsOf = (targets: 'ALL' | number[]) => (targets === 'ALL' ? Object.keys(cabinStates).map(Number) : targets);
 const cleanTargets = (t: unknown): 'ALL' | number[] =>
   (t === 'ALL' ? 'ALL' : (Array.isArray(t) ? t : []).map(Number).filter((n) => n >= 1 && n <= 25));
 function cleanView(v: any): DocView {
   const num = (x: unknown, min: number, max: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d);
-  return { anchor: Math.round(num(v?.anchor, 0, 1e6, 0)), offset: num(v?.offset, -1e5, 1e6, 0), left: num(v?.left, 0, 1, 0), zoom: num(v?.zoom, 0.5, 6, 1) };
+  return { anchor: Math.round(num(v?.anchor, 0, 1e6, 0)), offset: num(v?.offset, -1e5, 1e6, 0), left: num(v?.left, 0, 1, 0), zoom: num(v?.zoom, 0.5, 6, 1), tall: num(v?.tall, 0, 1e5, 0) };
 }
 const docPayload = ({ by, mediaId, title, mimeType, originalName, view, marks }: DocSession) => ({ by, mediaId, title, mimeType, originalName, view, ...marks });
 
@@ -145,7 +147,7 @@ function closeDocSession(by: string) {
   const rooms = roomsOf(s.targets);
   if (rooms.length) ioRef?.to(rooms).emit('doc:close', { by });
   // Another professor's document that was covered by this one comes back.
-  (s.targets === 'ALL' ? Object.keys(cabinStates).map(Number) : s.targets).forEach((n) => {
+  cabinsOf(s.targets).forEach((n) => {
     const d = docFor(n);
     if (d) ioRef?.to(`cabin-${n}`).emit('doc:open', docPayload(d));
   });
@@ -492,15 +494,19 @@ export function setupSocketServer(io: SocketIOServer) {
       if (Array.isArray(data.marks)) saveMarks(item.id, marks);
       const prev = docSessions.get(auth.id);
       // Same document again = the professor is back after a network drop: the cabins just go on.
-      if (prev && (prev.mediaId !== item.id || JSON.stringify(prev.targets) !== JSON.stringify(targets))) closeDocSession(auth.id);
+      const same = prev?.mediaId === item.id && JSON.stringify(prev.targets) === JSON.stringify(targets);
+      if (prev && !same) closeDocSession(auth.id);
       clearTimeout(prev?.closeTimer);
       const session: DocSession = {
         by: auth.id, socketId: socket.id, mediaId: item.id, title: item.title, mimeType: item.mimeType,
-        originalName: item.originalName, targets, view: cleanView(data.view), marks, at: Date.now(),
+        originalName: item.originalName, targets, view: cleanView(data.view), marks,
+        at: same && Array.isArray(data.marks) ? prev.at : Date.now(),
       };
       docSessions.set(auth.id, session);
       const rooms = roomsOf(targets);
-      if (rooms.length) io.to(rooms).emit('doc:open', docPayload(session));
+      // What another professor has opened in a cabin during the drop stays in front there.
+      const covered = cabinsOf(targets).filter((n) => docFor(n) !== session).map((n) => `cabin-${n}`);
+      if (rooms.length) io.to(rooms).except(covered).emit('doc:open', docPayload(session));
       if (typeof ack === 'function') ack(marks);
     });
 

@@ -16,6 +16,12 @@ export type Mark = TextMark | QuadsMark | InkMark | ShapeMark | NoteMark;
 /** All marks, and the text size of the whole document (1 = as in the file). */
 export interface DocMarks { marks: Mark[]; scale: number }
 export const NO_MARKS: DocMarks = { marks: [], scale: 1 };
+
+/** The server keeps no more marks, and takes no bigger message when they are all sent again after a network drop. */
+const MAX_MARKS = 2000, MAX_POINTS = 600_000;
+export const tooMany = (marks: Mark[]) =>
+  marks.length > MAX_MARKS || marks.reduce((n, m) => n + ('pts' in m ? m.pts.length : 0), 0) > MAX_POINTS;
+
 export interface MarksChange { set?: Mark[]; add?: Mark[]; remove?: string[]; scale?: number }
 export interface LivePointer { a: number; x: number; y: number }
 

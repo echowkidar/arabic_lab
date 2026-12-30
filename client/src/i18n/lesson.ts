@@ -60,6 +60,7 @@ export const lesson = {
   'mark.clearFormat': { en: 'Remove formatting from the selected text', ar: 'إزالة التنسيق من النص المحدد', ur: 'منتخب متن کی فارمیٹنگ ہٹائیں' },
   'mark.selectFirst': { en: 'Select some text first', ar: 'حدّد نصاً أولاً', ur: 'پہلے متن منتخب کریں' },
   'mark.pdfText': { en: 'The text of a PDF cannot change size. Use "Enlarge a part" or the zoom.', ar: 'لا يمكن تغيير حجم نص PDF. استخدم «تكبير جزء» أو التكبير.', ur: 'PDF کا متن چھوٹا بڑا نہیں ہو سکتا۔ "کسی حصے کو بڑا کریں" یا زوم استعمال کریں۔' },
+  'mark.full': { en: 'This document has too many marks. Remove some of them, then go on.', ar: 'في هذا المستند علامات كثيرة جداً. احذف بعضها ثم تابع.', ur: 'اس دستاویز پر نشان بہت زیادہ ہو گئے ہیں۔ پہلے کچھ نشان ہٹائیں۔' },
   'mark.undo': { en: 'Undo', ar: 'تراجع', ur: 'واپس' },
   'mark.redo': { en: 'Redo', ar: 'إعادة', ur: 'دوبارہ' },
   'mark.clearAll': { en: 'Remove all marks', ar: 'إزالة كل العلامات', ur: 'تمام نشان ہٹائیں' },
