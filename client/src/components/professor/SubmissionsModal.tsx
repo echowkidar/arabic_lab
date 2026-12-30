@@ -46,9 +46,10 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, pe
 
   useEffect(() => {
     const refresh = () => { void load(); };
-    socket.on('submission:new', refresh);
-    socket.on('submission:removed', refresh);
-    return () => { socket.off('submission:new', refresh); socket.off('submission:removed', refresh); };
+    // 'connect': news during an outage never arrived.
+    const news = ['submission:new', 'submission:removed', 'submissions:changed', 'connect'];
+    news.forEach((name) => socket.on(name, refresh));
+    return () => { news.forEach((name) => socket.off(name, refresh)); };
   }, [load]);
 
   const visible = useMemo(() => {

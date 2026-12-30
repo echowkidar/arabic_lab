@@ -120,8 +120,8 @@ export async function removeMine(req: LearnerRequest, res: Response) {
 const WAITING = { in: ['DRAFT', 'SUBMITTED'] };
 export const countWaitingRecordings = () => prisma.studentRecording.count({ where: { status: WAITING } });
 
-/** Tells every open staff screen to look at the number on its "Submissions" button again. */
-export function notifyPendingChanged() {
+/** Graded or deleted by the professor: every open staff screen asks for its list and its number again. */
+function notifyPendingChanged() {
   emitTo('professors', 'submissions:changed', {});
 }
 

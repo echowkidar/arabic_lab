@@ -210,8 +210,7 @@ export function App() {
       timer ??= window.setTimeout(() => { timer = undefined; void refreshPending(); }, 400);
     };
     const onNew = (d: { recording: StudentRecording }) => {
-      setPendingWork((w) => ({ ...w, recordings: w.recordings + 1 }));
-      refreshSoon();
+      refreshSoon(); // no "+ 1": the same recording is announced again when it is submitted
       setSubmissionToast(d.recording);
       playChime();
       window.setTimeout(() => setSubmissionToast((cur) => (cur?.id === d.recording.id ? null : cur)), 8000);
