@@ -65,6 +65,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     if (track) out.addTrack(track);
   };
   const camOnRef = useRef(true);
+  const micOnRef = useRef(true);
   const metaFor = () => ({
     main: outRef.current.id,
     cam: camOutRef.current.id,
@@ -139,7 +140,8 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     savePart(last, last.part > 1);
   };
 
-  // Acquire mic + webcam on mount
+  // Acquire mic + webcam on mount. A slow camera can open after "Start broadcast" was pressed: what
+  // opens late still goes to the students who are already watching, on or off as the buttons say.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -149,14 +151,22 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
         if (mic) {
           micStreamRef.current = mic;
           const at = mic.getAudioTracks()[0];
-          if (at) setOutTrack('audio', at);
+          if (at) {
+            at.enabled = micOnRef.current;
+            if (mixedRef.current) mixedRef.current.replaceInput(null, at);
+            else { setOutTrack('audio', at); applyToPeers(); }
+          }
         }
         const cam = await getWebcamStream().catch(() => null);
         if (cancelled) { stopStream(cam); return; }
         if (cam) {
           webcamStreamRef.current = cam;
           const vt = cam.getVideoTracks()[0];
-          if (vt) camOutRef.current.addTrack(vt);
+          if (vt) {
+            vt.enabled = camOnRef.current;
+            camOutRef.current.addTrack(vt);
+            peersRef.current.forEach((p) => addMediaTrack(p.sessionId, vt, camOutRef.current));
+          }
           if (webcamVideoRef.current) webcamVideoRef.current.srcObject = cam;
         }
       } catch (e: any) { setError(e?.message || t(language, 'staff.bsErrDevice')); }
@@ -320,6 +330,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
 
   const toggleMic = () => {
     const next = !shareMic; setShareMic(next);
+    micOnRef.current = next;
     micStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = next));
   };
   const toggleWebcam = () => {
