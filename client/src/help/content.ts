@@ -135,9 +135,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'کیبن کارڈ پر "ویڈیو کال" یا "وائس کال" دبائیں۔ طالب علم کی طرف کال خود بخود کھل جاتی ہے۔',
       },
       {
-        en: 'During the call you can mute your microphone, turn your camera on or off and share your screen.',
-        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها ومشاركة شاشتك.',
-        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔',
+        en: 'During the call you can mute your microphone, turn your camera on or off and share your screen. The student sees your screen large with your camera in the corner. Sharing works in a voice call too.',
+        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها ومشاركة شاشتك. يرى الطالب شاشتك كبيرة وكاميرتك في الزاوية. تعمل المشاركة في المكالمة الصوتية أيضًا.',
+        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔ طالب علم کو آپ کی اسکرین بڑی اور آپ کا کیمرہ کونے میں نظر آتا ہے۔ وائس کال میں بھی اسکرین شیئر ہوتی ہے۔',
       },
       {
         en: 'Press "Lab Materials" in the call window to see every audio and video file you sent to this student. Press one to play it: you hear it together with the student, can pause it and give instructions.',
@@ -165,14 +165,19 @@ export const professorHelp: HelpSection[] = [
         ur: 'آپ ریکارڈنگ کرتے ہوئے طالب علم کو بھی کال کر سکتے ہیں: ریکارڈنگ جاری رہتی ہے۔ اگر آپ کی ہدایات ریکارڈ نہ ہوں تو کال ونڈو میں "ریکارڈنگ وقفہ" دبائیں، پھر "ریکارڈنگ جاری رکھیں"۔',
       },
       {
+        en: 'Press "Record" in the call window to record the call: both voices, the cameras and a shared screen. The student sees that the call is being recorded. Press "Stop" or end the call, and the video is saved under Recordings.',
+        ar: 'اضغط «تسجيل» في نافذة المكالمة لتسجيلها: الصوتان والكاميرتان والشاشة المشتركة. يرى الطالب أن المكالمة تُسجَّل. اضغط «إيقاف» أو أنهِ المكالمة فيُحفظ الفيديو في «التسجيلات».',
+        ur: 'کال ریکارڈ کرنے کے لیے کال ونڈو میں "ریکارڈ کریں" دبائیں: دونوں آوازیں، کیمرے اور شیئر کی گئی اسکرین۔ طالب علم کو نظر آتا ہے کہ کال ریکارڈ ہو رہی ہے۔ "روکیں" دبائیں یا کال ختم کریں، ویڈیو ریکارڈنگز میں محفوظ ہو جاتی ہے۔',
+      },
+      {
         en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',
         ar: 'اضغط «إنهاء المكالمة» للانتهاء. إذا لم يُجب أحد خلال 45 ثانية تتوقف المكالمة تلقائيًا.',
         ur: 'ختم کرنے کے لیے "کال ختم کریں" دبائیں۔ اگر 45 سیکنڈ میں جواب نہ ملے تو کال خود رک جاتی ہے۔',
       },
       {
-        en: 'When a student calls you, a small notice appears at the top of the screen. Press "Accept" or "Decline".',
-        ar: 'عندما يتصل بك طالب يظهر إشعار صغير أعلى الشاشة. اضغط «قبول» أو «رفض».',
-        ur: 'جب کوئی طالب علم آپ کو کال کرے تو اسکرین کے اوپر ایک چھوٹی اطلاع آتی ہے۔ "قبول کریں" یا "مسترد کریں" دبائیں۔',
+        en: 'When a student calls you, a green notice appears in the bottom corner of the screen. Press "Accept" or "Decline".',
+        ar: 'عندما يتصل بك طالب يظهر إشعار أخضر في زاوية الشاشة السفلية. اضغط «قبول» أو «رفض».',
+        ur: 'جب کوئی طالب علم آپ کو کال کرے تو اسکرین کے نیچے کونے میں سبز رنگ کی اطلاع آتی ہے۔ "قبول کریں" یا "مسترد کریں" دبائیں۔',
       },
     ],
   },
@@ -205,6 +210,11 @@ export const professorHelp: HelpSection[] = [
         en: 'Press "Start broadcast". It opens on the students\' screens automatically. Press "Stop broadcast" when you finish.',
         ar: 'اضغط «بدء البث» فيظهر على شاشات الطلاب تلقائيًا، واضغط «إيقاف البث» عند الانتهاء.',
         ur: '"براڈکاسٹ شروع کریں" دبائیں۔ یہ طلبہ کی اسکرین پر خود کھل جاتا ہے۔ ختم ہونے پر "براڈکاسٹ روکیں" دبائیں۔',
+      },
+      {
+        en: 'To keep the lecture, press "Record lecture". Your screen, camera and voice are recorded. Press "Stop recording", or stop the broadcast, and the lecture is saved under Recordings. A lecture longer than about 70 minutes is saved in parts.',
+        ar: 'للاحتفاظ بالمحاضرة اضغط «تسجيل المحاضرة»، فتُسجَّل شاشتك وكاميرتك وصوتك. اضغط «إيقاف التسجيل» أو أنهِ البث فتُحفظ المحاضرة في «التسجيلات». المحاضرة الأطول من نحو 70 دقيقة تُحفظ في أجزاء.',
+        ur: 'لیکچر محفوظ رکھنے کے لیے "لیکچر ریکارڈ کریں" دبائیں۔ آپ کی اسکرین، کیمرہ اور آواز ریکارڈ ہوتی ہے۔ "ریکارڈنگ روکیں" دبائیں یا براڈکاسٹ ختم کریں، لیکچر ریکارڈنگز میں محفوظ ہو جاتا ہے۔ تقریباً 70 منٹ سے لمبا لیکچر حصوں میں محفوظ ہوتا ہے۔',
       },
     ],
   },
@@ -312,9 +322,9 @@ export const professorHelp: HelpSection[] = [
     icon: Clapperboard,
     title: { en: 'Saved class recordings', ar: 'تسجيلات الفصل المحفوظة', ur: 'محفوظ کلاس ریکارڈنگز' },
     summary: {
-      en: 'Videos you recorded from the live view are kept here.',
-      ar: 'تُحفظ هنا الفيديوهات التي سجّلتها من العرض المباشر.',
-      ur: 'لائیو ویو سے ریکارڈ کی گئی ویڈیوز یہاں محفوظ رہتی ہیں۔',
+      en: 'Lectures, calls and live views you recorded are kept here. Students cannot open them; other professors can.',
+      ar: 'تُحفظ هنا المحاضرات والمكالمات والعروض المباشرة التي سجّلتها. لا يستطيع الطلاب فتحها، ويستطيع الأساتذة الآخرون ذلك.',
+      ur: 'ریکارڈ کیے گئے لیکچر، کالیں اور لائیو ویو یہاں محفوظ رہتے ہیں۔ طلبہ انہیں نہیں کھول سکتے، دوسرے پروفیسر کھول سکتے ہیں۔',
     },
     steps: [
       {
@@ -432,9 +442,9 @@ export const studentHelp: HelpSection[] = [
         ur: 'ویڈیو کال کے لیے "پروفیسر کو کال کریں" دبائیں، یا صرف آواز والی کال کے لیے اس کے ساتھ والا فون بٹن دبائیں۔',
       },
       {
-        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. You can keep working; use its buttons to mute, open the app or end the call.',
-        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. يمكنك مواصلة عملك، واستخدم أزرارها لكتم الصوت أو فتح التطبيق أو إنهاء المكالمة.',
-        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ اس کے بٹنوں سے آواز بند کریں، ایپ کھولیں یا کال ختم کریں۔',
+        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. If the professor shares a screen, the call opens large by itself. You can keep working; use its buttons to mute, open the app or end the call.',
+        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. وإذا شارك الأستاذ شاشته تُفتح المكالمة كبيرة تلقائيًا. يمكنك مواصلة عملك، واستخدم أزرارها لكتم الصوت أو فتح التطبيق أو إنهاء المكالمة.',
+        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ اگر پروفیسر اسکرین شیئر کریں تو کال خود بڑی ہو جاتی ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ اس کے بٹنوں سے آواز بند کریں، ایپ کھولیں یا کال ختم کریں۔',
       },
     ],
   },

@@ -271,6 +271,9 @@ export const deleteMyRecording = (id: string) =>
 
 export const listSubmissions = (status: 'PENDING' | 'GRADED' | 'ALL') =>
   request<{ recordings: StudentRecording[] }>(`/student-recordings?status=${status}`).then((d) => d.recordings);
+/** How much student work waits for the professor: as many as the two lists show under "Pending". */
+export interface PendingWork { recordings: number; practice: number }
+export const countPendingWork = () => request<PendingWork>('/submissions/pending');
 export const gradeRecording = (id: string, marks: number, maxMarks: number, remark: string) =>
   request<{ recording: StudentRecording }>(`/student-recordings/${id}/grade`, { method: 'PATCH', json: { marks, maxMarks, remark } }).then((d) => d.recording);
 export const setRecordingLock = (id: string, locked: boolean) =>

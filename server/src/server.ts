@@ -353,6 +353,7 @@ app.post('/api/practice/sessions/mine/:id/tracks', ...learnerStudent, practiceCo
 app.post('/api/practice/sessions/mine/:id/submit', ...learnerStudent, practiceController.submit);
 app.patch('/api/practice/tracks/mine/:trackId', ...learnerStudent, practiceController.updateTrack);
 app.delete('/api/practice/tracks/mine/:trackId', ...learnerStudent, practiceController.removeTrack);
+app.get('/api/submissions/pending', ...staff, practiceController.countPending);
 app.get('/api/practice/sessions', ...staff, practiceController.listAll);
 app.get('/api/practice/sessions/:id', ...staff, practiceController.getAny);
 app.patch('/api/practice/sessions/:id/review', ...staff, practiceController.review);

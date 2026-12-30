@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Inbox, Search, Lock, LockOpen, Trash2, Save, Loader2, ClipboardCheck, CalendarDays, Clock, Timer, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Language, StudentRecording } from '../../types';
 import { t } from '../../i18n';
-import { listSubmissions, gradeRecording, setRecordingLock, deleteSubmission } from '../../services/api';
+import { listSubmissions, gradeRecording, setRecordingLock, deleteSubmission, PendingWork } from '../../services/api';
 import { formatDuration, formatDateTime } from '../../services/recorder';
 import { socket } from '../../services/socket';
 import { SignedAudio } from '../common/SignedAudio';
@@ -12,13 +12,15 @@ import { PracticeReview } from './PracticeReview';
 
 interface SubmissionsModalProps {
   language: Language;
+  pending: PendingWork;
   onClose: () => void;
 }
 
 type Filter = 'PENDING' | 'GRADED' | 'ALL';
 
-export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, onClose }) => {
-  const [section, setSection] = useState<'recordings' | 'practice'>('recordings');
+export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, pending, onClose }) => {
+  // Opens where the work is.
+  const [section, setSection] = useState<'recordings' | 'practice'>(pending.practice && !pending.recordings ? 'practice' : 'recordings');
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [items, setItems] = useState<StudentRecording[]>([]);
   const [loading, setLoading] = useState(false);
@@ -154,6 +156,7 @@ export const SubmissionsModal: React.FC<SubmissionsModalProps> = ({ language, on
             {(['recordings', 'practice'] as const).map((s) => (
               <button key={s} onClick={() => setSection(s)} aria-pressed={section === s}>
                 {t(language, s === 'recordings' ? 'psVoiceRecordings' : 'psPracticeSessions')}
+                {pending[s] > 0 && <span className="count-chip is-alert">{pending[s]}</span>}
               </button>
             ))}
           </div>
