@@ -636,7 +636,14 @@ export function App() {
       )}
 
       {submissionToast && !submissionsOpen && (
-        <button onClick={() => { setSubmissionsOpen(true); setSubmissionToast(null); }}
+        <button
+          onClick={() => {
+            // Its number may still be on the way: the voice recordings open all the same.
+            setPendingWork((w) => ({ ...w, recordings: w.recordings || 1 }));
+            void refreshPending();
+            setSubmissionsOpen(true);
+            setSubmissionToast(null);
+          }}
           className="fixed top-5 right-5 z-[70] w-80 text-left glass-panel-elevated p-4 hover:bg-[var(--bg-surface-hover)] transition-colors border-l-4 !border-l-emerald-400">
           <div className="text-xs font-semibold text-emerald-300">{t(language, 'newSubmission')}</div>
           <div className="text-sm font-bold text-white mt-1 truncate">
