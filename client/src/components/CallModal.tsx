@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language, MediaShare } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, CircleDot, Square } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, CircleDot, Square, PictureInPicture2 } from 'lucide-react';
 import { popupSupported, resizeCallPopup, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
+import { closeCallFloat, floatKind, openCallFloat, toggleVideoFloat, useCallFloat } from '../services/callFloat';
+import { useDrag } from '../services/useDrag';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
@@ -30,6 +32,10 @@ interface CallModalProps {
   onRecording?: (state: 'saving' | 'saved' | 'failed') => void;
   language: Language;
 }
+
+// Desktop app: its frameless popup is moved by dragging anything but the buttons.
+const dragRegion = { WebkitAppRegion: 'drag' } as React.CSSProperties;
+const noDragRegion = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 
 export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, held = false, heldCalls = [], onSwitchCall, onRecording, language }) => {
   const [isMuted, setIsMuted] = useState(false);
@@ -79,21 +85,37 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   useEffect(() => { setExpanded(!docOpen && (!studentWithProf || watchingScreen)); }, [docOpen, studentWithProf, watchingScreen]);
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
-  const showPopup = studentWithProf && popupSupported() && !appInFront;
+  // Working in Word or another program: the call goes on in a small window on top of it.
+  const showPopup = popupSupported() && !appInFront && !held;
   const isRtlLang = language === 'ar' || language === 'ur';
   const isVideoCall = call.callType === 'VIDEO';
   // A voice call has a picture too while a screen is shared.
   const hasStage = isVideoCall || hasRemoteScreen;
   const popupSize = hasRemoteScreen ? { width: 560, height: 382 } : isVideoCall ? { width: 360, height: 262 } : { width: 340, height: 76 };
-  const popupRoot = usePopupWindow(showPopup, {
+  const popupOpts = {
     ...popupSize,
     title: `${call.peerName} — ${t(language, isVideoCall ? 'core.videoCall' : 'core.voiceCall')}`,
     lang: language,
     dir: isRtlLang ? 'rtl' : 'ltr',
-  });
+  };
+  const appPopupRoot = usePopupWindow(showPopup, popupOpts);
   useEffect(() => {
-    if (popupRoot) resizeCallPopup(popupSize.width, popupSize.height);
-  }, [popupRoot, popupSize.width, popupSize.height]);
+    if (appPopupRoot) resizeCallPopup(popupSize.width, popupSize.height);
+  }, [appPopupRoot, popupSize.width, popupSize.height]);
+  // The same in a browser, opened with a button.
+  const floatRoot = useCallFloat();
+  const popupRoot = appPopupRoot ?? floatRoot;
+  const popupOptsRef = useRef(popupOpts);
+  popupOptsRef.current = popupOpts;
+  // Chrome and Edge can open it by themselves when the professor goes to another tab.
+  useEffect(() => {
+    if (held || popupSupported() || floatKind() !== 'window' || !navigator.mediaSession) return;
+    const set = (cb: (() => void) | null) => {
+      try { navigator.mediaSession.setActionHandler('enterpictureinpicture' as MediaSessionAction, cb); } catch { /* not in this browser */ }
+    };
+    set(() => { openCallFloat(popupOptsRef.current).catch(() => {}); });
+    return () => set(null);
+  }, [held]);
 
   // Remote audio always plays from this element, whatever layout is on screen.
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -548,7 +570,30 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
 
   const screenMain = hasRemoteScreen && (screenIsMain || !showRemoteVideo);
   const mainCls = 'w-full h-full object-contain';
-  const pipCls = 'absolute top-4 left-4 w-56 h-36 rounded-xl border border-white/20 bg-black object-cover shadow-lg z-20';
+  const pipCls = 'absolute top-4 left-4 w-56 h-36 rounded-xl border border-white/20 bg-black object-cover shadow-lg z-20 cursor-move touch-none';
+  // Everything that lies over a file or a shared screen can be dragged out of the way.
+  const smallRef = useRef<HTMLDivElement | null>(null);
+  const ownTileRef = useRef<HTMLDivElement | null>(null);
+  const layoutKey = `${expanded}|${held}`;
+  const smallDrag = useDrag(smallRef, layoutKey);
+  const ownDrag = useDrag(ownTileRef, layoutKey, true);
+  const pipDrag = useDrag(screenMain ? remoteVideoRef : remoteScreenRef, `${layoutKey}|${screenMain}|${hasRemoteScreen}|${showRemoteVideo}`, true);
+
+  const handleFloat = () => {
+    if (floatKind() === 'window') {
+      if (floatRoot) closeCallFloat();
+      else openCallFloat(popupOpts).catch((e) => console.warn('Floating window failed:', e));
+    } else {
+      toggleVideoFloat(hasRemoteScreen ? remoteScreenRef.current : remoteVideoRef.current).catch((e) => console.warn('Floating video failed:', e));
+    }
+  };
+  // Older browsers float only a picture: nothing to show in a voice call.
+  const canFloat = !popupSupported() && (floatKind() === 'window' || (floatKind() === 'video' && (showRemoteVideo || hasRemoteScreen)));
+  const openApp = () => {
+    if (popupSupported()) { showMainWindow(); return; }
+    window.focus();
+    closeCallFloat();
+  };
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -580,7 +625,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         <div className="text-[13px] font-semibold text-white truncate">{studentWithProf ? t(language, 'core.roleProfessor') : call.peerName}</div>
         <div className="text-[11px] text-slate-400 truncate tabular-nums">{statusText} · {fmt(duration)}</div>
       </div>
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0" style={noDragRegion}>
         {muteBtn}
         {extra}
         {canHangUp && endBtn}
@@ -611,10 +656,10 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
 
   // Floating popup outside the app (desktop app hidden, minimised or behind other windows).
   const popup = popupRoot && createPortal(
-    <div className="h-screen w-screen flex flex-col overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)' }}>
+    <div className="h-screen w-screen flex flex-col overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)', ...dragRegion }}>
       {hasStage && <div className="relative flex-1 bg-black min-h-0">{smallStage(popupVideoRef, popupScreenRef)}</div>}
       {callBar(
-        <button onClick={showMainWindow} className="btn-icon btn-sm" title={t(language, 'core.openApp')} aria-label={t(language, 'core.openApp')}>
+        <button onClick={openApp} className="btn-icon btn-sm" title={t(language, 'core.openApp')} aria-label={t(language, 'core.openApp')}>
           <AppWindow className="w-3.5 h-3.5" />
         </button>,
       )}
@@ -627,17 +672,26 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       <>
         {remoteAudio}
         {popup}
-        <div className="fixed bottom-4 end-4 z-[1090] w-[22rem] glass-panel-elevated" role="status" aria-live="polite">
-          {hasStage && <div className="relative aspect-video bg-black rounded-t-xl overflow-hidden">{smallStage(remoteVideoRef, remoteScreenRef)}</div>}
-          {recordedNote && <div className="px-3 pt-2 text-[11px]">{recordedNote}</div>}
-          {callBar(
-            <button onClick={() => setExpanded(true)} className="btn-icon btn-sm" title={t(language, 'core.expandCall')} aria-label={t(language, 'core.expandCall')}>
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>,
-          )}
+        <div ref={smallRef} style={smallDrag.style} className="fixed bottom-4 end-4 z-[1090] w-[22rem] max-w-[calc(100vw-1rem)] glass-panel-elevated" role="status" aria-live="polite">
+          <div {...smallDrag.handlers} className="cursor-move select-none touch-none" title={t(language, 'core.dragCall')}>
+            {hasStage && <div className="relative aspect-video bg-black rounded-t-xl overflow-hidden">{smallStage(remoteVideoRef, remoteScreenRef)}</div>}
+            {recordedNote && <div className="px-3 pt-2 text-[11px]">{recordedNote}</div>}
+            {callBar(
+              <>
+                {canFloat && (
+                  <button onClick={handleFloat} aria-pressed={Boolean(floatRoot)} className="btn-icon btn-sm" title={t(language, 'core.floatCallTip')} aria-label={t(language, 'core.floatCall')}>
+                    <PictureInPicture2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button onClick={() => setExpanded(true)} className="btn-icon btn-sm" title={t(language, 'core.expandCall')} aria-label={t(language, 'core.expandCall')}>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              </>,
+            )}
+          </div>
           {profWithStudent && call.peerCabin && (
-            <div className="px-3 pb-2.5 flex justify-end">
-              <CallMediaPanel cabin={call.peerCabin} language={language} openRef={filesOpenRef} onPlayingChange={onLabFilePlaying} onLead={onLead} />
+            <div className="px-3 pb-2.5">
+              <CallMediaPanel inline cabin={call.peerCabin} language={language} openRef={filesOpenRef} onPlayingChange={onLabFilePlaying} onLead={onLead} />
             </div>
           )}
         </div>
@@ -670,11 +724,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             <span className="status-badge status-online">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden /> <span>{t(language, 'core.privateConnection')}</span>
             </span>
-            {(studentWithProf || docOpen) && (
-              <button onClick={() => setExpanded(false)} className="btn-icon" title={t(language, 'core.collapseCall')} aria-label={t(language, 'core.collapseCall')}>
-                <Minimize2 className="w-4 h-4" />
+            {canFloat && (
+              <button onClick={handleFloat} aria-pressed={Boolean(floatRoot)} title={t(language, 'core.floatCallTip')} className="btn-outline btn-sm">
+                <PictureInPicture2 className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'core.floatCall')}</span>
               </button>
             )}
+            <button onClick={() => setExpanded(false)} className="btn-icon" title={t(language, 'core.collapseCall')} aria-label={t(language, 'core.collapseCall')}>
+              <Minimize2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
@@ -706,12 +763,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           <video
             ref={remoteVideoRef}
             autoPlay playsInline muted
+            {...(screenMain ? pipDrag.handlers : {})} style={screenMain ? pipDrag.style : undefined}
             className={`${screenMain ? pipCls : mainCls} ${showRemoteVideo ? 'block' : 'hidden'}`}
           />
           {/* Shared screen */}
           <video
             ref={remoteScreenRef}
             autoPlay playsInline muted
+            {...(screenMain ? {} : pipDrag.handlers)} style={screenMain ? undefined : pipDrag.style}
             className={hasRemoteScreen ? (screenMain ? mainCls : pipCls) : 'hidden'}
           />
           {screenUnavailable && (
@@ -742,7 +801,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               </p>
             </div>
           )}
-          <div className="absolute bottom-4 end-4 w-44 h-32 rounded-xl media-empty ring-1 ring-white/20 overflow-hidden shadow-lg z-10">
+          <div ref={ownTileRef} {...ownDrag.handlers} style={ownDrag.style} title={t(language, 'core.dragCall')}
+            className="absolute bottom-4 end-4 w-44 h-32 rounded-xl media-empty ring-1 ring-white/20 overflow-hidden shadow-lg z-10 cursor-move select-none touch-none">
             {(isVideoOff || call.callType === 'AUDIO') && !isScreenSharing && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
                 <span className="media-empty-icon is-sm is-muted"><VideoOff className="w-4 h-4" aria-hidden /></span>

@@ -155,6 +155,16 @@ export const professorHelp: HelpSection[] = [
         ur: 'اسی فہرست میں بھیجی ہوئی دستاویزات بھی ہیں۔ کسی کو دبائیں تو وہ طالب علم کی اسکرین پر کھل جائے گی: آپ جہاں اسکرول کریں گے اسے وہی نظر آئے گا، اور کال چھوٹی ونڈو میں جاری رہے گی۔',
       },
       {
+        en: 'If the picture covers a file, press the small arrows at the top of the call window to make the call small, then drag it to another place. The small pictures inside the call window can be dragged too.',
+        ar: 'إذا غطّت الصورة ملفًا فاضغط السهمين الصغيرين أعلى نافذة المكالمة لتصغيرها، ثم اسحبها إلى مكان آخر. يمكن أيضًا سحب الصور الصغيرة داخل نافذة المكالمة.',
+        ur: 'اگر ویڈیو کسی فائل کو ڈھک لے تو کال ونڈو کے اوپر چھوٹے تیر دبا کر کال کو چھوٹا کریں، پھر اسے پکڑ کر دوسری جگہ لے جائیں۔ کال ونڈو کے اندر کی چھوٹی تصویریں بھی کھسکائی جا سکتی ہیں۔',
+      },
+      {
+        en: 'To work in Word or another program during a call: in Chrome or Edge press "Keep on top", then minimise the browser. The student stays in a small window in the corner and you go on talking. The desktop app opens this window by itself.',
+        ar: 'للعمل في وورد أو برنامج آخر أثناء المكالمة: في كروم أو إيدج اضغط «إبقاء في المقدمة» ثم صغّر المتصفح. يبقى الطالب في نافذة صغيرة في الزاوية وتواصل الحديث. أما تطبيق سطح المكتب فيفتح هذه النافذة تلقائيًا.',
+        ur: 'کال کے دوران ورڈ یا کسی اور پروگرام میں کام کرنے کے لیے: کروم یا ایج میں "سب سے اوپر رکھیں" دبائیں، پھر براؤزر کو چھوٹا (minimise) کر دیں۔ طالب علم کونے میں چھوٹی ونڈو میں نظر آتا رہے گا اور بات جاری رہے گی۔ ڈیسک ٹاپ ایپ یہ ونڈو خود کھول دیتی ہے۔',
+      },
+      {
         en: 'If another student calls while you are talking, press "Accept": the first call goes on hold. When the second call ends, the first one comes back by itself. You can also press "Switch to this call".',
         ar: 'إذا اتصل طالب آخر أثناء حديثك فاضغط «قبول»: توضع المكالمة الأولى في الانتظار. عند انتهاء الثانية تعود الأولى تلقائيًا، ويمكنك أيضًا الضغط على «الانتقال إلى هذه المكالمة».',
         ur: 'اگر بات کے دوران کوئی دوسرا طالب علم کال کرے تو "قبول کریں" دبائیں: پہلی کال ہولڈ پر چلی جائے گی۔ دوسری کال ختم ہوتے ہی پہلی خود واپس آ جائے گی۔ آپ "اس کال پر جائیں" بھی دبا سکتے ہیں۔',
@@ -442,9 +452,9 @@ export const studentHelp: HelpSection[] = [
         ur: 'ویڈیو کال کے لیے "پروفیسر کو کال کریں" دبائیں، یا صرف آواز والی کال کے لیے اس کے ساتھ والا فون بٹن دبائیں۔',
       },
       {
-        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. If the professor shares a screen, the call opens large by itself. You can keep working; use its buttons to mute, open the app or end the call.',
-        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. وإذا شارك الأستاذ شاشته تُفتح المكالمة كبيرة تلقائيًا. يمكنك مواصلة عملك، واستخدم أزرارها لكتم الصوت أو فتح التطبيق أو إنهاء المكالمة.',
-        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ اگر پروفیسر اسکرین شیئر کریں تو کال خود بڑی ہو جاتی ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ اس کے بٹنوں سے آواز بند کریں، ایپ کھولیں یا کال ختم کریں۔',
+        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. If the professor shares a screen, the call opens large by itself. You can keep working; drag the window if it covers something, and use its buttons to mute, open the app or end the call.',
+        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. وإذا شارك الأستاذ شاشته تُفتح المكالمة كبيرة تلقائيًا. يمكنك مواصلة عملك، واسحب النافذة إذا غطّت شيئًا، واستخدم أزرارها لكتم الصوت أو فتح التطبيق أو إنهاء المكالمة.',
+        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ اگر پروفیسر اسکرین شیئر کریں تو کال خود بڑی ہو جاتی ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ ونڈو کسی چیز کو ڈھک لے تو اسے پکڑ کر ہٹا دیں، اور اس کے بٹنوں سے آواز بند کریں، ایپ کھولیں یا کال ختم کریں۔',
       },
     ],
   },
