@@ -40,10 +40,10 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
 
   useEffect(() => {
     const refresh = () => { void load(); };
-    socket.on('practice:submitted', refresh);
-    socket.on('practice:removed', refresh);
-    socket.on('practice:updated', refresh);
-    return () => { socket.off('practice:submitted', refresh); socket.off('practice:removed', refresh); socket.off('practice:updated', refresh); };
+    // 'connect': news during an outage never arrived.
+    const news = ['practice:submitted', 'practice:removed', 'practice:updated', 'connect'];
+    news.forEach((name) => socket.on(name, refresh));
+    return () => { news.forEach((name) => socket.off(name, refresh)); };
   }, [load]);
 
   // The session that is currently open: reload it when the student added/removed a track, close it when it was deleted.

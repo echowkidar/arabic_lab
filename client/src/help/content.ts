@@ -287,13 +287,13 @@ export const professorHelp: HelpSection[] = [
     summary: {
       en: 'Student voice recordings and practice sessions arrive in Submissions.',
       ar: 'تصل تسجيلات الطلاب الصوتية وجلسات التدريب إلى «التسليمات».',
-      ur: 'طلبہ کی وائس ریکارڈنگز اور پریکٹس سیشن "جمع شدہ کام" میں آتے ہیں۔',
+      ur: 'طلبہ کی وائس ریکارڈنگز اور پریکٹس سیشن "جمع شدہ" میں آتے ہیں۔',
     },
     steps: [
       {
         en: 'The number on the "Submissions" button shows new work. A small notice also appears when a student saves a recording.',
         ar: 'يُظهر الرقم على زر «التسليمات» الأعمال الجديدة، ويظهر إشعار صغير عندما يحفظ طالب تسجيلًا.',
-        ur: '"جمع شدہ کام" بٹن پر لکھا نمبر نیا کام بتاتا ہے۔ جب کوئی طالب علم ریکارڈنگ محفوظ کرتا ہے تو ایک چھوٹی اطلاع بھی آتی ہے۔',
+        ur: '"جمع شدہ" بٹن پر لکھا نمبر نیا کام بتاتا ہے۔ جب کوئی طالب علم ریکارڈنگ محفوظ کرتا ہے تو ایک چھوٹی اطلاع بھی آتی ہے۔',
       },
       {
         en: 'Switch between "Voice recordings" and "Practice sessions", then select a student from the list and listen.',

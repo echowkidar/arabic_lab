@@ -6,7 +6,7 @@ import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { LearnerRequest } from './learner.controller.js';
 import { emitTo, cabinRoom } from '../realtime.js';
-import { studentRecDir, countWaitingRecordings, notifyPendingChanged } from './studentRecording.controller.js';
+import { studentRecDir, countWaitingRecordings } from './studentRecording.controller.js';
 import { shareModeForCabin } from './media.controller.js';
 
 const practiceDir = path.join(studentRecDir, 'practice');
@@ -403,7 +403,7 @@ export async function review(req: AuthRequest, res: Response) {
     });
     const v = sessionView(s);
     if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:reviewed', { session: v, learnerId: s.learnerId });
-    notifyPendingChanged();
+    notifyUpdated(s.id); // the list may be open on another staff screen
     return res.json({ session: v });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
