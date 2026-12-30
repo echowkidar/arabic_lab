@@ -25,6 +25,10 @@ export default defineConfig({
   ],
   build: {
     target: ['chrome108', 'es2020'],
+    // The cabin app is Chrome 108. Tailwind's colours are written in a way it does not know
+    // (oklch) and were missing there: this adds a plain version of each.
+    cssTarget: 'chrome108',
+    cssMinify: 'lightningcss',
   },
 })
 
