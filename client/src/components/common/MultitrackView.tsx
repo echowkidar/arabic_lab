@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, Pause, Square, Repeat, Mic, Trash2, Loader2, Headphones, RotateCcw, TriangleAlert, Lock } from 'lucide-react';
 import { Language } from '../../types';
-import { t } from '../../i18n';
+import { isRtl, t } from '../../i18n';
 import { MultitrackEngine, startTakeRecorder, TakeRecorder } from '../../services/multitrack';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { formatDuration } from '../../services/recorder';
@@ -128,6 +128,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   language, reference, tracks, readOnly, isNew, resolveReferenceUrl, resolveTrackUrl, uploadTake, onTrackAdded, onRename, onVolume, onMute, onDelete,
 }) => {
   const [theme] = useTheme();
+  // Time runs from left to right in every language, as in the other players. Only the texts follow the language.
+  const textDir = isRtl(language) ? 'rtl' : 'ltr';
   const engineRef = useRef<MultitrackEngine | null>(null);
   const eng = () => (engineRef.current ??= new MultitrackEngine());
   const known = useRef<Set<string>>(new Set());
@@ -303,7 +305,10 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     if (e.isPlaying()) { e.pause(); setPlaying(false); } else { e.setLoop(loop); e.play(); setPlaying(true); }
     paint();
   };
-  const stopAll = () => { eng().stop(); setPlaying(false); paint(); };
+  const stopAll = () => {
+    eng().stop(); setPlaying(false); paint();
+    if (scrollerRef.current) scrollerRef.current.scrollLeft = 0; // the red line is back at the start: show it
+  };
   const toggleLoop = () => { const v = !loop; setLoop(v); eng().setLoop(v); };
 
   const seekFromEvent = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -540,7 +545,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
 
       {/* Timeline */}
-      <div ref={scrollerRef} className="overflow-x-auto overflow-y-hidden glass-panel bg-black/30">
+      <div ref={scrollerRef} dir="ltr" className="overflow-x-auto overflow-y-hidden glass-panel bg-black/30">
         <div className="relative" style={{ width: HEAD_W + totalW }}>
           {/* Ruler */}
           <div className="flex h-7 border-b border-white/10">
@@ -553,7 +558,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           </div>
 
           {rows.length === 0 && !recording && (
-            <div className="p-6 text-center text-sm text-slate-500" style={{ marginLeft: 0 }}>{t(language, 'psNoTracks')}</div>
+            <div dir={textDir} className="p-6 text-center text-sm text-slate-500" style={{ marginLeft: 0 }}>{t(language, 'psNoTracks')}</div>
           )}
 
           {rows.map((row) => {
@@ -569,7 +574,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
             const canEdit = !readOnly && !isRef && !row.pend && !row.locked;
             return (
               <div key={row.id} className="flex border-b border-white/5" style={{ height: ROW_H }}>
-                <div className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
+                <div dir={textDir} className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
                   <div className="flex items-center gap-1 min-w-0">
                     {isRef && <Lock className="w-3 h-3 text-amber-400 shrink-0" aria-hidden />}
                     {canEdit ? (
@@ -607,7 +612,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                   </div>
                 </div>
                 <div className="relative" style={{ width: totalW }}>
-                  {st === 'loading' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" />{t(language, 'psLoadingAudio')}</div>}
+                  {st === 'loading' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" /><span dir={textDir}>{t(language, 'psLoadingAudio')}</span></div>}
                   {st === 'error' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-red-300"><TriangleAlert className="w-3.5 h-3.5" aria-hidden />{t(language, 'psLoadFail')}</div>}
                   {peaks && w > 0 && (
                     <div className={`absolute rounded border ${dim} ${accent === 'amber' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/40'}`}
@@ -619,7 +624,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                   {row.pend && (
                     <div className="absolute end-3 top-1.5 flex items-center gap-2 text-[11px] bg-[var(--bg-surface)]/90 rounded px-2 py-0.5">
                       {row.pend.state === 'uploading'
-                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /><span className="text-slate-300">{t(language, 'psUploading')}</span></>
+                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /><span dir={textDir} className="text-slate-300">{t(language, 'psUploading')}</span></>
                         : <><TriangleAlert className="w-3.5 h-3.5 text-red-400" /><span className="text-red-300 max-w-[14rem] truncate" title={row.pend.error}>{t(language, 'psUploadFailed')}</span>
                           <button onClick={() => void doUpload(row.pend!)} className="text-emerald-300 hover:text-white flex items-center gap-1"><RotateCcw className="w-3 h-3" />{t(language, 'psRetry')}</button></>}
                     </div>
@@ -631,7 +636,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
 
           {recording && (
             <div className="flex border-b border-white/5 bg-red-500/5" style={{ height: ROW_H }}>
-              <div className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
+              <div dir={textDir} className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
                 <div className={`flex items-center gap-2 text-xs font-bold ${recPaused ? 'text-amber-300' : 'text-red-400'}`}>{recPaused ? <Pause className="w-3.5 h-3.5" aria-hidden /> : <span className="rec-dot" />}{t(language, recPaused ? 'recPaused' : 'recording')}</div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-white tabular-nums">{formatDuration(recElapsed)}</span>
