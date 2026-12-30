@@ -64,6 +64,14 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
     logAudit(cabin.cabinNumber, 'SCREEN_VIEW').catch(() => {});
   }, [cabin.cabinNumber]);
 
+  // This page lost the server and is back: the cabin was told to stop sending, so ask again.
+  const [returns, setReturns] = useState(0);
+  useEffect(() => {
+    const onReturn = () => setReturns((n) => n + 1);
+    socket.on('connect', onReturn);
+    return () => { socket.off('connect', onReturn); };
+  }, []);
+
   // Subscribe to the cabin's live A/V over WebRTC
   useEffect(() => {
     setHasLiveVideo(false);
@@ -107,12 +115,14 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
     socket.emit('monitor:request', { cabinNumber: cabin.cabinNumber, sessionId });
 
     return () => {
+      // A running recording holds the picture of this session, which only freezes from here on: save it now.
+      if (mediaRecorderRef.current?.state === 'recording') stopRecording();
       socket.emit('monitor:stop', { cabinNumber: cabin.cabinNumber, sessionId });
       closePeer(sessionId);
       screenStreamInRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cabin.cabinNumber, cabin.socketId]);
+  }, [cabin.cabinNumber, cabin.socketId, returns]);
 
   // Keep thumbnail/presence fresh as fallback before live video connects
   useEffect(() => {
