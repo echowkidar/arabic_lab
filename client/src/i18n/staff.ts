@@ -160,4 +160,7 @@ export const staff = {
   'staff.monConnectingTitle': { en: 'Connecting to the cabin…', ar: 'جارٍ الاتصال بالكابينة…', ur: 'کیبن سے رابطہ ہو رہا ہے…' },
   'staff.monConnectingSub': { en: 'The student\'s screen will appear in a moment.', ar: 'ستظهر شاشة الطالب خلال لحظات.', ur: 'طالب علم کی اسکرین چند لمحوں میں نظر آئے گی۔' },
   'staff.bvWaitingTitle': { en: 'Waiting for the professor\'s picture…', ar: 'بانتظار صورة الأستاذ…', ur: 'پروفیسر کی تصویر کا انتظار…' },
+
+  // Professor's and admin's page, while the lab server cannot be reached
+  'staff.noConnection': { en: 'No connection to the server, trying again… The cabins shown may be out of date.', ar: 'انقطع الاتصال بالخادم، جارٍ إعادة المحاولة… قد لا تكون حالة الكبائن المعروضة محدّثة.', ur: 'سرور سے کنکشن نہیں ہے، دوبارہ کوشش ہو رہی ہے… دکھائے گئے کیبنز کی حالت پرانی ہو سکتی ہے۔' },
 } as const;

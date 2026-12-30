@@ -9,7 +9,7 @@ import { MyRecordings } from './student/MyRecordings';
 import { PracticeStudio } from './student/PracticeStudio';
 import { MaterialsPlayer } from './student/MaterialsPlayer';
 import { ProfessorDocViewer } from './student/ProfessorDocViewer';
-import { ConnectionBadge } from './student/ConnectionBadge';
+import { ConnectionBadge } from './common/ConnectionBadge';
 import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';

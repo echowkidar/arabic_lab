@@ -264,9 +264,11 @@ export function setupSocketServer(io: SocketIOServer) {
           if (doc) socket.emit('doc:open', docPayload(doc));
           else socket.emit('doc:close', {});
 
-          // Late joiner / reconnect: hand over any broadcast that targets this cabin.
-          activeBroadcasts.forEach((b, profSocketId) => {
-            if (!broadcastReaches(b, cabNum)) return;
+          // Late joiner / reconnect: hand over any broadcast that targets this cabin, or none (it may
+          // have ended while we were away). A professor who is back after us announces it again.
+          const running = [...activeBroadcasts].filter(([, b]) => broadcastReaches(b, cabNum));
+          if (!running.length) socket.emit('broadcast:ended', {});
+          running.forEach(([profSocketId, b]) => {
             socket.emit('broadcast:incoming', {
               professorSocketId: profSocketId,
               cabinNumber: cabNum,

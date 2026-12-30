@@ -20,6 +20,7 @@ import { fetchCabins, fetchRecordings, getMe, listSubmissions, onAuthFailure, re
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ConnectionBadge } from './components/common/ConnectionBadge';
 import { holdRefresh, startAutoRefresh } from './services/autoRefresh';
 import { askNotificationPermissionOnGesture, registerCallWorker } from './services/callNotify';
 import { Search, Video, Hand } from 'lucide-react';
@@ -95,8 +96,14 @@ export function App() {
     return () => clearTimeout(timer);
   }, [activeCall?.roomId, activeCall?.accepted]);
   const [raisedHandsAlert, setRaisedHandsAlert] = useState<{ cabinNumber: number; studentName: string }[]>([]);
+  // Dismissed from the banner while the hand is still up: a new snapshot must not bring it back.
+  const dismissedHandsRef = useRef(new Set<number>());
+  const dismissHands = () => {
+    raisedHandsAlert.forEach((h) => dismissedHandsRef.current.add(Number(h.cabinNumber)));
+    setRaisedHandsAlert([]);
+  };
 
-  const [filterType, setFilterType] = useState<'ALL' | 'ONLINE' | 'SPEAKING' | 'HANDS' | 'INCALL'>('ALL');
+  const [filterType, setFilterType] =useState<'ALL' | 'ONLINE' | 'SPEAKING' | 'HANDS' | 'INCALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   // Professor's dashboard layout: cards per row and which cabins are shown (saved per computer).
   const [gridPrefs, setGridPrefsState] = useState<GridPrefs>(() => loadGridPrefs());
@@ -343,6 +350,7 @@ export function App() {
       if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
       playChime();
+      dismissedHandsRef.current.delete(n);
       setRaisedHandsAlert((prev) => (prev.some((h) => Number(h.cabinNumber) === n) ? prev : [...prev, { ...data, cabinNumber: n }]));
       setCabins((prev) => prev.map((c) => (Number(c.cabinNumber) === n ? { ...c, handRaised: true } : c)));
     };
@@ -351,6 +359,7 @@ export function App() {
     const onHandLowered = (data: any) => {
       if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
+      dismissedHandsRef.current.delete(n);
       setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== n));
       setCabins((prev) => prev.map((c) => (Number(c.cabinNumber) === n ? { ...c, handRaised: false } : c)));
     };
@@ -358,10 +367,20 @@ export function App() {
 
     const onSnapshot = (snapshot: Record<number, any>) => {
       if (!snapshot || typeof snapshot !== 'object') return;
-      setRaisedHandsAlert((prev) => prev.filter((h) => {
-        const live = snapshot[h.cabinNumber];
-        return !live || (Boolean(live.online) && Boolean(live.handRaised));
-      }));
+      // A hand raised while this page was away from the server is known from the snapshot only.
+      const hands: { cabinNumber: number; studentName: string }[] = [];
+      Object.values(snapshot).forEach((live) => {
+        const n = Number(live.cabinNumber);
+        if (!live.online || !live.handRaised) dismissedHandsRef.current.delete(n);
+        else if (!dismissedHandsRef.current.has(n)) hands.push({ cabinNumber: n, studentName: live.studentName || '' });
+      });
+      setRaisedHandsAlert((prev) => {
+        const kept = prev.filter((h) => {
+          const live = snapshot[h.cabinNumber];
+          return !live || (Boolean(live.online) && Boolean(live.handRaised));
+        });
+        return [...kept, ...hands.filter((h) => !kept.some((k) => Number(k.cabinNumber) === h.cabinNumber))];
+      });
       setCabins((prev) => prev.map((c) => {
         const live = snapshot[c.cabinNumber];
         if (!live) return c;
@@ -381,6 +400,7 @@ export function App() {
     const onCabinUpdated = (u: any) => {
       if (!u || typeof u.cabinNumber !== 'number') return;
       if (u.online === false || u.handRaised === false) {
+        dismissedHandsRef.current.delete(u.cabinNumber);
         setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== Number(u.cabinNumber)));
       }
       setCabins((prev) => prev.map((c) => {
@@ -455,7 +475,7 @@ export function App() {
     setUser(null); setToken(null);
     // Reset everything so the next user starts clean.
     setActiveMonitorCabin(null); setIncomingCall(null);
-    setRecordings([]); setCabins([]); setRaisedHandsAlert([]);
+    setRecordings([]); setCabins([]); setRaisedHandsAlert([]); dismissedHandsRef.current.clear();
     setPendingSubmissions(0); setSubmissionToast(null);
     setBroadcastOpen(false); setMediaOpen(false); setMediaTargetCabins(undefined); setSubmissionsOpen(false);
     setRecordingsOpen(false); setAdminOpen(false); setHelpOpen(false); setWatchingBroadcast(false);
@@ -564,6 +584,8 @@ export function App() {
         language={language} onSelectLanguage={setLanguage}
       />
 
+      {user.role !== 'STUDENT' && <ConnectionBadge language={language} staff />}
+
       {raisedHandsAlert.length > 0 && user.role !== 'STUDENT' && (
         <div className="mb-4 px-4 py-3 rounded-xl bg-orange-500/10 ring-1 ring-orange-400/40 flex flex-wrap items-center justify-between gap-3" role="alert">
           <div className="flex items-center gap-3 flex-wrap">
@@ -582,7 +604,7 @@ export function App() {
               ))}
             </div>
           </div>
-          <button onClick={() => setRaisedHandsAlert([])} className="btn-ghost btn-sm">{t(language, 'core.dismiss')}</button>
+          <button onClick={dismissHands} className="btn-ghost btn-sm">{t(language, 'core.dismiss')}</button>
         </div>
       )}
 

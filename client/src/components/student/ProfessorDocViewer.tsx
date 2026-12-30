@@ -9,7 +9,7 @@ import { holdRefresh } from '../../services/autoRefresh';
 import { showMainWindow } from '../../services/callPopup';
 import { DocumentPages } from '../common/DocumentPages';
 import { FileKindIcon } from '../common/FileKindIcon';
-import { ConnectionBadge } from './ConnectionBadge';
+import { ConnectionBadge } from '../common/ConnectionBadge';
 
 /** The document the professor opened here. It follows the professor and closes with them. */
 export const ProfessorDocViewer: React.FC<{ language: Language }> = ({ language }) => {
