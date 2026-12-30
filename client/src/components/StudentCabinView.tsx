@@ -278,7 +278,10 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   // 4) Broadcast events + grade notifications
   useEffect(() => {
     const onBroadcast = (data: { professorSocketId: string; title: string }) => setBroadcast(data);
-    const onBroadcastEnd = () => setBroadcast(null);
+    // Only the one on screen: a professor who lost the network is back on a new connection, and the
+    // server can notice the end of the old one much later. Without an id: nothing is running.
+    const onBroadcastEnd = (d?: { professorSocketId?: string }) =>
+      setBroadcast((b) => (b && d?.professorSocketId && d.professorSocketId !== b.professorSocketId ? b : null));
     const onRecUpdated = (d: { recording: StudentRecording; learnerId?: string }) => {
       if (d?.recording?.status !== 'GRADED') return;
       const me = getLearnerSession()?.learner.id;

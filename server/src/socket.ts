@@ -666,8 +666,9 @@ export function setupSocketServer(io: SocketIOServer) {
       const live = liveCalls.get(roomId);
       if (live) {
         liveCalls.delete(roomId);
-        const other = live.sockets.find((s) => s !== socket.id);
-        if (other) io.to(other).emit('call-ended-by-peer', { roomId });
+        // Everybody but the sender. Someone who lost the network says it from a new connection while the
+        // old one is still listed here, so "the other one" could be that dead connection.
+        live.sockets.forEach((s) => { if (s !== socket.id) io.to(s).emit('call-ended-by-peer', { roomId }); });
         live.cabins.forEach((c) => setCabinInCall(io, c, false));
         return;
       }
@@ -727,8 +728,9 @@ export function setupSocketServer(io: SocketIOServer) {
         activeMonitors.delete(socket.id);
       }
       const session = socketSessionMap.get(socket.id);
-      // Student viewer gone: let the broadcasting professor drop that peer.
-      if (session?.role === 'STUDENT' && session.cabinNumber) {
+      // Student viewer gone: let the broadcasting professor drop that peer. Not when the cabin is already
+      // back on a new connection and only the end of its old one was noticed late.
+      if (session?.role === 'STUDENT' && session.cabinNumber && cabinStates[Number(session.cabinNumber)]?.socketId === socket.id) {
         const n = Number(session.cabinNumber);
         activeBroadcasts.forEach((b, profSocketId) => {
           if (!broadcastReaches(b, n)) return;
