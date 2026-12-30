@@ -4,15 +4,18 @@ import { Radio } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { followProfessorDocs, useStudentDoc, useStudentLive } from '../../services/docSync';
+import { useConnected } from '../../services/socket';
 import { holdRefresh } from '../../services/autoRefresh';
 import { showMainWindow } from '../../services/callPopup';
 import { DocumentPages } from '../common/DocumentPages';
 import { FileKindIcon } from '../common/FileKindIcon';
+import { ConnectionBadge } from './ConnectionBadge';
 
 /** The document the professor opened here. It follows the professor and closes with them. */
 export const ProfessorDocViewer: React.FC<{ language: Language }> = ({ language }) => {
   const doc = useStudentDoc();
   const live = useStudentLive();
+  const connected = useConnected();
   useEffect(() => followProfessorDocs(() => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     showMainWindow(); // desktop app: come forward if the student had minimised it
@@ -30,7 +33,9 @@ export const ProfessorDocViewer: React.FC<{ language: Language }> = ({ language 
         <FileKindIcon kind="DOCUMENT" mimeType={doc.media.mimeType} name={doc.media.originalName || doc.media.title} variant="tile" size="md" />
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold text-white truncate" dir="auto">{doc.media.title}</div>
-          <div className="text-[11px] text-amber-300 flex items-center gap-1.5"><Radio className="w-3 h-3" aria-hidden />{t(language, 'doc.byProfessor')}</div>
+          {connected
+            ? <div className="text-[11px] text-amber-300 flex items-center gap-1.5"><Radio className="w-3 h-3" aria-hidden />{t(language, 'doc.byProfessor')}</div>
+            : <ConnectionBadge language={language} />}
         </div>
       </div>
       <DocumentPages key={doc.media.id} language={language} media={doc.media} zoom={doc.view.zoom} follow={doc.view} marks={doc.marks} live={live} />

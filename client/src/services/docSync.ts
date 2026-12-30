@@ -128,7 +128,8 @@ export function sendDocView(next: DocView) {
   sendTimer = window.setTimeout(() => {
     sendTimer = null;
     const d = teacher.get();
-    if (d) socket.emit('doc:view', { mediaId: d.media.id, view });
+    // While offline the cabins are not told: opening it again after the return sends the place too.
+    if (d && socket.connected) socket.emit('doc:view', { mediaId: d.media.id, view });
   }, 80);
 }
 
@@ -149,6 +150,11 @@ export const useStudentDoc = student.use;
 const NOTHING_LIVE: LiveMarks = { pointer: null, draft: null };
 const studentLive = createStore<LiveMarks>(NOTHING_LIVE);
 export const useStudentLive = studentLive.use;
+
+/** Without a connection nobody can turn the pages or close the document, and it covers the student's
+ *  whole screen. So it goes away by itself, after the time the server also waits for a professor
+ *  who dropped out. After the return the server says at once whether it is (still) open. */
+const DOC_GRACE_MS = 20000;
 
 type OpenEvent = { by: string; mediaId: string; title: string; mimeType: string; originalName: string | null; view: DocView; marks: Mark[]; scale: number };
 
@@ -185,14 +191,21 @@ export function followProfessorDocs(onOpened: () => void): () => void {
     const cur = student.get();
     if (cur && (!d?.by || d.by === cur.by)) student.set(null);
   };
+  let graceTimer: number | undefined;
+  const onDisconnect = () => { graceTimer = window.setTimeout(() => student.set(null), DOC_GRACE_MS); };
+  const onConnect = () => window.clearTimeout(graceTimer);
   socket.on('doc:open', onOpen);
   socket.on('doc:view', onView);
   socket.on('doc:marks', onMarks);
   socket.on('doc:live', onLive);
   socket.on('doc:close', onClose);
+  socket.on('disconnect', onDisconnect);
+  socket.on('connect', onConnect);
   return () => {
     socket.off('doc:marks', onMarks); socket.off('doc:live', onLive);
     socket.off('doc:open', onOpen); socket.off('doc:view', onView); socket.off('doc:close', onClose);
+    socket.off('disconnect', onDisconnect); socket.off('connect', onConnect);
+    window.clearTimeout(graceTimer);
     student.set(null);
   };
 }
