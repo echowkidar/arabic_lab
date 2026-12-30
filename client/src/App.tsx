@@ -491,6 +491,12 @@ export function App() {
     if (activeMonitorCabin) setActiveMonitorCabin(null);
   };
 
+  // A call or lecture recording is on its way to Recordings.
+  const onRecordingState = (s: 'saving' | 'saved' | 'failed', saving: Parameters<typeof t>[1], saved: Parameters<typeof t>[1]) => {
+    showCallNotice(t(langRef.current, s === 'saving' ? saving : s === 'saved' ? saved : 'core.callRecFailed'));
+    if (s === 'saved') void loadLabData();
+  };
+
   const rejectIncoming = () => {
     if (!incomingCall) return;
     socket.emit('call-response', { accepted: false, callerSocketId: incomingCall.fromSocketId, roomId: incomingCall.roomId, responderName: user?.name || 'User' });
@@ -605,7 +611,7 @@ export function App() {
       )}
 
       {callNotice && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="status">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[1100] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="status">
           {callNotice}
         </div>
       )}
@@ -694,7 +700,7 @@ export function App() {
         </ErrorBoundary>
       )}
 
-      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
+      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal onRecording={(s) => onRecordingState(s, 'staff.bsRecSaving', 'staff.bsRecSaved')} studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
       {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} inCall={Boolean(activeCall)} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
       {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
       {user.role !== 'STUDENT' && <TeacherDocViewer language={language} />}
@@ -703,7 +709,8 @@ export function App() {
       {[...calls].sort((a, b) => a.roomId.localeCompare(b.roomId)).map((c) => (
         <ErrorBoundary key={`call-${c.roomId}`} variant="dialog" onReset={() => { sayEnded(c); dropCall(c.roomId); }}>
           <CallModal call={c} currentUser={user} onEndCall={() => dropCall(c.roomId)} language={language}
-            held={c !== activeCall} heldCalls={c === activeCall ? calls.slice(0, -1) : undefined} onSwitchCall={switchToCall} />
+            held={c !== activeCall} heldCalls={c === activeCall ? calls.slice(0, -1) : undefined} onSwitchCall={switchToCall}
+            onRecording={(s) => onRecordingState(s, 'core.callRecSaving', 'core.callRecSaved')} />
         </ErrorBoundary>
       ))}
       {recordingsOpen && <ErrorBoundary variant="dialog" onReset={() => setRecordingsOpen(false)}><RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} /></ErrorBoundary>}

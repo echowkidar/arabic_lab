@@ -526,6 +526,17 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
   to { opacity: 1; }
 }
 /* Incoming call: the green phone shakes like a ringing handset, then rests. */
+/* Incoming call: the same strong green in both themes, with a glow that keeps pulsing. */
+.incoming-call {
+  background: #047857;
+  border: 3px solid #34d399;
+  animation: incoming-glow 1.2s ease-in-out infinite;
+}
+@keyframes incoming-glow {
+  0%, 100% { box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45), 0 0 0 0 rgba(16, 185, 129, 0.75); }
+  50% { box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45), 0 0 0 14px rgba(16, 185, 129, 0.25); }
+}
+
 @keyframes ring-wiggle {
   0%, 50%, 100% { transform: rotate(0deg); }
   5%, 15%, 25%, 35% { transform: rotate(-14deg); }

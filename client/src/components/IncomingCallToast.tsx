@@ -86,8 +86,8 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
   const canPopup = desktop && (incomingPopupSupported() || !hasActiveCall);
   const showPopup = canPopup && (!appInFront || fsIsLeaf);
   const popupRoot = usePopupWindow(showPopup, {
-    width: 340,
-    height: 72,
+    width: 420,
+    height: 104,
     title: `${fromName} — ${t(language, callType === 'VIDEO' ? 'core.incomingVideo' : 'core.incomingVoice')}`,
     lang: language,
     dir,
@@ -162,26 +162,27 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
     </>
   );
   const icon = callType === 'VIDEO' ? <Video className="w-5 h-5" strokeWidth={2.75} aria-hidden /> : <PhoneIncoming className="w-5 h-5" strokeWidth={2.75} aria-hidden />;
-  // Phone-style round buttons: red decline, then green accept (pulsing while it rings).
-  const roundBtn = 'relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[#fff] shadow-lg transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-black/40';
+  // Fixed strong colours: a card in the theme's own surface colour is lost on a white page.
+  // Phone-style round buttons: red decline, then white accept (pulsing while it rings).
+  const roundBtn = 'relative w-13 h-13 rounded-full shrink-0 flex items-center justify-center shadow-lg transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-black/40';
   const acceptLabel = t(language, 'core.accept');
   const declineLabel = t(language, 'core.decline');
   const body = (
-    <div className="flex items-center gap-2.5">
-      <div className="w-10 h-10 rounded-full bg-emerald-700 ring-2 ring-emerald-500 text-[#fff] flex items-center justify-center shrink-0">
+    <div className="flex items-center gap-3 text-[#fff]">
+      <div className="w-12 h-12 rounded-full bg-[#fff]/20 ring-2 ring-[#fff]/70 flex items-center justify-center shrink-0">
         {icon}
       </div>
       <div className="min-w-0 flex-1 leading-tight">
-        <div className="text-[13px] font-semibold text-white truncate">{fromName}</div>
-        <div className="text-xs font-medium text-slate-200 truncate">{subtitle}</div>
-        {holdsCurrent && <div className="text-[11px] text-amber-300">{t(language, 'core.holdsCurrent')}</div>}
+        <div className="text-lg font-bold truncate">{fromName}</div>
+        <div className="text-sm font-semibold truncate mt-0.5">{subtitle}</div>
+        {holdsCurrent && <div className="text-xs font-medium text-[#fde68a] mt-0.5">{t(language, 'core.holdsCurrent')}</div>}
       </div>
-      <button onClick={onReject} className={`${roundBtn} bg-red-700 hover:bg-red-600`} title={declineLabel} aria-label={declineLabel}>
-        <PhoneOff className="w-4 h-4" aria-hidden />
+      <button onClick={onReject} className={`${roundBtn} bg-[#dc2626] hover:bg-[#b91c1c] ring-2 ring-[#fff]/80`} title={declineLabel} aria-label={declineLabel}>
+        <PhoneOff className="w-5 h-5" aria-hidden />
       </button>
-      <button onClick={accept} className={`${roundBtn} bg-emerald-700 hover:bg-emerald-600`} title={acceptLabel} aria-label={acceptLabel}>
-        <span className="absolute inset-0 rounded-full bg-emerald-500/60 animate-ping motion-reduce:hidden" aria-hidden />
-        <Phone className="relative w-4 h-4 animate-[ring-wiggle_1.2s_ease-in-out_infinite] motion-reduce:animate-none" aria-hidden />
+      <button onClick={accept} className={`${roundBtn} bg-[#fff] text-[#047857] hover:bg-[#d1fae5]`} title={acceptLabel} aria-label={acceptLabel}>
+        <span className="absolute inset-0 rounded-full bg-[#fff]/60 animate-ping motion-reduce:hidden" aria-hidden />
+        <Phone className="relative w-5 h-5 animate-[ring-wiggle_1.2s_ease-in-out_infinite] motion-reduce:animate-none" aria-hidden />
       </button>
     </div>
   );
@@ -195,7 +196,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
       role="alertdialog"
       aria-live="assertive"
       aria-label={fromName}
-      className="fixed bottom-5 right-5 w-[21rem] max-w-[calc(100vw-2.5rem)] glass-panel-elevated !rounded-2xl px-3 py-2.5 animate-in slide-in-from-bottom-4 ring-2 ring-emerald-600 shadow-2xl"
+      className="fixed bottom-5 right-5 w-[27rem] max-w-[calc(100vw-2.5rem)] rounded-2xl px-4 py-4 incoming-call"
       style={{ zIndex: TOP_Z }}
     >
       {body}
@@ -204,7 +205,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
   );
 
   const popup = popupRoot && createPortal(
-    <div dir={dir} className="h-screen w-screen px-3 flex flex-col justify-center overflow-hidden select-none" style={{ background: 'var(--bg-surface-elevated)' }}>
+    <div dir={dir} className="h-screen w-screen px-4 flex flex-col justify-center overflow-hidden select-none incoming-call">
       {body}
     </div>,
     popupRoot,

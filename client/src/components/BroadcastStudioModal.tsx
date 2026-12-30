@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Language, User } from '../types';
-import { X, RadioTower, ScreenShare, ScreenShareOff, Video, VideoOff, Mic, MicOff, Users, Square } from 'lucide-react';
+import { X, RadioTower, ScreenShare, ScreenShareOff, Video, VideoOff, Mic, MicOff, Users, Square, CircleDot } from 'lucide-react';
 import { t, tf } from '../i18n';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, closePeersByPurpose, addMediaTrack, getSender, setOutgoingTrack, sendMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
 import { useMicSwitch } from '../services/useMicSwitch';
+import { startCallRecording, saveCallRecording, CallRecording } from '../services/callRecorder';
+import { formatDuration } from '../services/recorder';
+import { holdRefresh } from '../services/autoRefresh';
 import { MicSettings } from './common/MicSettings';
 
 interface BroadcastStudioModalProps {
@@ -14,9 +17,11 @@ interface BroadcastStudioModalProps {
   currentUser?: User;
   /** A call or monitor is open: a student's voice is playing on our speakers. */
   studentAudioPlaying?: boolean;
+  /** The lecture recording: being saved, saved, or kept on this computer. */
+  onRecording?: (state: 'saving' | 'saved' | 'failed') => void;
 }
 
-export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, currentUser, studentAudioPlaying = false }) => {
+export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, currentUser, studentAudioPlaying = false, onRecording }) => {
   const professorName = currentUser?.name || t(language, 'psProfessor');
 
   const [isBroadcasting, setIsBroadcasting] = useState(false);
@@ -67,6 +72,73 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     camOn: camOnRef.current ? 'on' : 'off',
   });
 
+  // Lecture recording: what the class sees and hears, saved under Recordings (staff only).
+  const lectureRef = useRef<{ rec: CallRecording; name: string; part: number } | null>(null);
+  const [recStartedAt, setRecStartedAt] = useState<number | null>(null);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const onRecordingRef = useRef(onRecording);
+  onRecordingRef.current = onRecording;
+  useEffect(() => {
+    if (recStartedAt === null) return;
+    const tick = () => setRecSeconds(Math.floor((performance.now() - recStartedAt) / 1000));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [recStartedAt]);
+
+  const beginPart = (name: string, part: number) => {
+    const rec = startCallRecording(() => ({
+      audio: [currentAudio()],
+      screen: screenStreamRef.current,
+      cams: camOnRef.current && webcamStreamRef.current ? [webcamStreamRef.current] : [],
+      label: professorName,
+    }), () => nextPart());
+    lectureRef.current = { rec, name, part };
+  };
+  const savePart = ({ rec, name, part }: { rec: CallRecording; name: string; part: number }, split: boolean) => {
+    const hold = `lecture:${name}:${part}`;
+    holdRefresh(hold, true); // no automatic app refresh until the file is safe
+    onRecordingRef.current?.('saving');
+    void rec.stop()
+      .then((file) => saveCallRecording(file, split ? `${name} - Part ${part}` : name))
+      .then((ok) => onRecordingRef.current?.(ok ? 'saved' : 'failed'))
+      .finally(() => holdRefresh(hold, false));
+  };
+  // A long lecture goes on in a new file when one is full. The new one starts first, so no word is lost.
+  const nextPart = () => {
+    const full = lectureRef.current;
+    if (!full) return;
+    try {
+      beginPart(full.name, full.part + 1);
+    } catch (e) {
+      console.error('Lecture recording could not go on:', e);
+      lectureRef.current = null;
+      setRecStartedAt(null);
+      setError(t(language, 'staff.bsRecFailed'));
+    }
+    savePart(full, true);
+  };
+  const startLecture = () => {
+    if (lectureRef.current) return;
+    setError(null);
+    try {
+      const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      beginPart(`Lecture - ${when}`, 1);
+      setRecSeconds(0);
+      setRecStartedAt(performance.now());
+    } catch (e) {
+      console.error('Lecture recording failed:', e);
+      setError(t(language, 'staff.bsRecFailed'));
+    }
+  };
+  const stopLecture = () => {
+    const last = lectureRef.current;
+    if (!last) return;
+    lectureRef.current = null;
+    setRecStartedAt(null);
+    savePart(last, last.part > 1);
+  };
+
   // Acquire mic + webcam on mount
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +165,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       cancelled = true;
       // Closing the studio while on air must also end the students' viewers.
       if (isBroadcastingRef.current) socket.emit('broadcast:stop');
+      stopLecture(); // before the voice and pictures are gone
       closePeersByPurpose('broadcast');
       stopStream(micStreamRef.current); stopStream(webcamStreamRef.current); stopStream(screenStreamRef.current);
       mixedRef.current?.stop();
@@ -233,6 +306,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     socket.emit('broadcast:start', payload);
   };
   const stopBroadcast = () => {
+    stopLecture();
     isBroadcastingRef.current = false;
     setIsBroadcasting(false);
     socket.emit('broadcast:stop');
@@ -288,6 +362,11 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
               <button onClick={() => setTarget('ALL')} aria-pressed={target === 'ALL'}>{t(language, 'staff.bsAll')}</button>
               <button onClick={() => setTarget('SELECTED')} aria-pressed={target === 'SELECTED'}>{t(language, 'staff.bsChoose')}</button>
             </div>
+            <button onClick={recStartedAt === null ? startLecture : stopLecture} title={t(language, 'staff.bsRecordTip')} aria-pressed={recStartedAt !== null}
+              className={recStartedAt === null ? 'btn-outline' : 'btn-danger'}>
+              {recStartedAt === null ? <CircleDot className="w-4 h-4 text-red-400" aria-hidden="true" /> : <Square className="w-4 h-4" aria-hidden="true" />}
+              <span className="tabular-nums">{recStartedAt === null ? t(language, 'staff.bsRecord') : tf(language, 'staff.bsRecordStop', { time: formatDuration(recSeconds) })}</span>
+            </button>
             {!isBroadcasting ? (
               <button onClick={startBroadcast} disabled={nobodyChosen} className="btn-gold"><RadioTower className="w-4 h-4" aria-hidden="true" /><span>{t(language, 'staff.bsStart')}</span></button>
             ) : (
