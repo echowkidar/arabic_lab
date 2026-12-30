@@ -30,4 +30,7 @@ export const media = {
   'media.titleLabel': { en: 'Title', ar: 'العنوان', ur: 'عنوان' },
   'media.recTitlePlaceholder': { en: 'e.g. Lesson 4 – greetings', ar: 'مثال: الدرس 4 – التحيات', ur: 'مثال: سبق 4 – سلام دعا' },
   'media.recTitleHint': { en: 'Leave empty to use the default title.', ar: 'اتركه فارغًا لاستخدام العنوان الافتراضي.', ur: 'خالی چھوڑیں تو ڈیفالٹ عنوان استعمال ہوگا۔' },
+  'media.newTake': { en: 'New take', ar: 'محاولة جديدة', ur: 'نیا ٹیک' },
+  'media.newTakeHint': { en: 'Recorded after the review', ar: 'سُجّلت بعد المراجعة', ur: 'جائزے کے بعد ریکارڈ ہوا' },
+  'media.confirmDeletePractice': { en: 'Delete this practice session permanently? Its tracks and marks are removed for the student too.', ar: 'حذف جلسة التدريب هذه نهائيًا؟ ستُحذف مساراتها ودرجتها لدى الطالب أيضًا.', ur: 'یہ پریکٹس سیشن ہمیشہ کے لیے حذف کریں؟ اس کے ٹریکس اور نمبر طالب علم کے پاس سے بھی ہٹ جائیں گے۔' },
 } as const;

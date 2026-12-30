@@ -66,6 +66,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
   const followRef = useRef(follow);
   followRef.current = follow;
   const placeRef = useRef<DocView>(DOC_START); // the reader's place, kept when the size changes
+  const chosenRef = useRef(false); // the next size goes with a place that was chosen for it (zoomTo)
   const marksRef = useRef(marks);
   marksRef.current = marks;
   const shownMarks = useRef(NO_MARKS); // what the text on screen is formatted with
@@ -140,6 +141,9 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
   useEffect(() => {
     const doc = docRef.current, host = hostRef.current, frame = frameRef.current;
     if (state !== 'ready' || !doc || !host || !frame || boxW === 0) return;
+    // Look where the reader is now: on a busy page the last scroll may not have been reported yet.
+    if (frame.style.width && !chosenRef.current) placeRef.current = read() || placeRef.current;
+    chosenRef.current = false;
     const scale = (Math.max(200, boxW - 24) / doc.width) * zoom;
     scaleRef.current = scale;
     host.style.width = `${doc.width}px`;
@@ -156,7 +160,7 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     const ro = new ResizeObserver(() => { fit(); layerRef.current?.draw(marksRef.current.marks); goTo(followRef.current || placeRef.current); });
     ro.observe(host);
     return () => ro.disconnect();
-  }, [state, boxW, zoom, goTo, tellPage]);
+  }, [state, boxW, zoom, read, goTo, tellPage]);
 
   // Marks: formatting goes into the text itself, the rest is drawn over the page.
   useEffect(() => {
@@ -165,14 +169,14 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
     if (doc.flows) {
       const before = shownMarks.current;
       const picked = editRef.current && pickedText(host, doc.anchors);
-      const place = followRef.current || (before.scale !== marks.scale ? { ...placeRef.current } : null);
+      const place = followRef.current || (before.scale !== marks.scale ? read() : null);
       formatText(host, doc.anchors, before, marks);
       shownMarks.current = marks;
       if (picked?.k === 'text') selectText(doc.anchors, picked.range);
       if (place) goTo(place);
     }
     layer.draw(marks.marks);
-  }, [state, marks, goTo]);
+  }, [state, marks, read, goTo]);
 
   useEffect(() => { if (follow && state === 'ready') goTo(follow); }, [follow, state, goTo]);
 
@@ -330,8 +334,10 @@ export const DocumentPages: React.FC<DocumentPagesProps> = ({ language, media, z
       anchor: at.a, offset: at.y - (sc.clientHeight - h * grow) / 2 / scale,
       left: room > 0 ? Math.max(0, Math.min(1, left / room)) : 0, zoom: 1,
     };
-    editing?.onZoom(Math.round(next * 100) / 100);
-    if (Math.round(next * 100) / 100 === zoom) goTo(placeRef.current);
+    const rounded = Math.round(next * 100) / 100;
+    chosenRef.current = rounded !== zoom;
+    editing?.onZoom(rounded);
+    if (rounded === zoom) goTo(placeRef.current);
   };
 
   const onPointerUp = (e: React.PointerEvent) => {

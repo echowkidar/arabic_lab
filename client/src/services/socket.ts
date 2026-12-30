@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SERVER_URL, emitAuthFailure } from './api';
 
@@ -15,9 +16,13 @@ function authToken(): string {
 
 export const socket: Socket = io(SOCKET_URL, {
   autoConnect: false,
+  // Never give up: a page has to come back by itself, however long the server was away.
+  // The wait grows from 1 s to a longest one that every page draws for itself. The library
+  // stops being random once it gets there, and 25 cabins must not all knock at the same moment.
   reconnection: true,
-  reconnectionAttempts: 20,
+  reconnectionAttempts: Infinity,
   reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000 + Math.random() * 5000,
   // JWT is verified server-side (socket middleware). Role/cabin are taken from
   // the token, never trusted from the client - this protects monitoring data.
   auth: (cb) => cb({ token: authToken() }),
@@ -38,14 +43,23 @@ socket.on('connect', () => {
 socket.on('connect_error', (err) => {
   console.warn('Signaling socket connect error:', err?.message || err);
   const msg = String(err?.message || '');
+  // Refused, so the socket does not try again: back to the login page.
   if (msg.includes('AUTH_DISABLED')) emitAuthFailure('DISABLED');
-  else if (msg.includes('AUTH_INVALID')) emitAuthFailure('ENDED');
+  else if (msg.includes('AUTH_INVALID') || msg.includes('AUTH_REQUIRED')) emitAuthFailure('ENDED');
 });
 
 // Server kicked this session (account disabled, password changed or reset, cabin changed).
 socket.on('session:revoked', (d: { reason?: string }) => {
   emitAuthFailure(d?.reason === 'DISABLED' || d?.reason === 'PASSWORD_CHANGED' ? d.reason : 'ENDED');
 });
+
+const onConnectionChange = (changed: () => void) => {
+  socket.on('connect', changed);
+  socket.on('disconnect', changed);
+  return () => { socket.off('connect', changed); socket.off('disconnect', changed); };
+};
+/** Is this page connected to the lab server right now? If not, it is trying again. */
+export const useConnected = () => useSyncExternalStore(onConnectionChange, () => socket.connected);
 
 /** Use a freshly issued JWT for this and every future (re)connect. */
 export function updateSocketToken(token: string) {

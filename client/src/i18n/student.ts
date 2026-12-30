@@ -3,6 +3,7 @@ export const student = {
   'student.broadcastLive': { en: 'Your professor is broadcasting live', ar: 'الأستاذ يبث مباشرة الآن', ur: 'پروفیسر لائیو براڈکاسٹ کر رہے ہیں' },
   'student.cabinLabel': { en: 'Cabin', ar: 'الكابينة', ur: 'کیبن' },
   'student.connected': { en: 'Connected', ar: 'متصل', ur: 'منسلک' },
+  'student.reconnecting': { en: 'No connection, trying again…', ar: 'انقطع الاتصال، جارٍ إعادة المحاولة…', ur: 'کنکشن نہیں ہے، دوبارہ کوشش ہو رہی ہے…' },
   'student.university': { en: 'Aligarh Muslim University · Department of Arabic Language Lab', ar: 'جامعة عليغر الإسلامية · مختبر اللغة العربية', ur: 'علی گڑھ مسلم یونیورسٹی · شعبۂ عربی لینگویج لیب' },
   'student.handRaised': { en: 'Hand raised', ar: 'اليد مرفوعة', ur: 'ہاتھ اٹھا ہے' },
   'student.raiseHand': { en: 'Raise hand', ar: 'رفع اليد', ur: 'ہاتھ اٹھائیں' },
@@ -50,5 +51,7 @@ export const student = {
   'student.ledLocked': { en: 'Your professor is playing this file, so other files are locked until they pause or stop it.', ar: 'الأستاذ يشغّل هذا الملف حالياً، لذا تُقفل الملفات الأخرى حتى يوقفه مؤقتاً أو نهائياً.', ur: 'پروفیسر یہ فائل چلا رہے ہیں، اس لیے جب تک وہ اسے روک نہ دیں دوسری فائلیں بند رہیں گی۔' },
   'student.searchRecordings': { en: 'Search recordings', ar: 'ابحث في التسجيلات', ur: 'ریکارڈنگز تلاش کریں' },
   'student.unlockInRecordings': { en: 'Unlock with your Roll No and PIN in My Recordings above', ar: 'افتح بالرقم الجامعي والرمز السري في «تسجيلاتي» أعلاه', ur: 'اوپر «میری ریکارڈنگز» میں اپنے رول نمبر اور پن سے کھولیں' },
+  'student.reviewedNoDelete': { en: 'Reviewed by the professor — cannot be deleted', ar: 'تمت المراجعة من الأستاذ — لا يمكن الحذف', ur: 'پروفیسر جائزہ لے چکے ہیں — حذف نہیں ہو سکتا' },
+  'student.reviewedNote': { en: 'Your professor has reviewed this session. The session and the reviewed tracks can no longer be changed or deleted, but you can still record new tracks.', ar: 'راجع الأستاذ هذه الجلسة. لا يمكن بعد الآن تعديل الجلسة أو المسارات التي تمت مراجعتها أو حذفها، لكن ما زال بإمكانك تسجيل مسارات جديدة.', ur: 'پروفیسر اس سیشن کا جائزہ لے چکے ہیں۔ یہ سیشن اور جائزہ شدہ ٹریکس اب تبدیل یا حذف نہیں ہو سکتے، لیکن آپ نئے ٹریکس ریکارڈ کر سکتے ہیں۔' },
   'student.goToUnlock': { en: 'Go to unlock', ar: 'انتقل إلى الفتح', ur: 'کھولنے کی جگہ پر جائیں' },
 } as const;

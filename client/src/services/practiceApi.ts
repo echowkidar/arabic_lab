@@ -13,6 +13,7 @@ export interface PracticeTrack {
   sizeBytes: number;
   order: number;
   createdAt: string;
+  locked: boolean; // reviewed by the professor: the student can no longer change or delete it
 }
 
 export type PracticeStatus = 'DRAFT' | 'SUBMITTED' | 'REVIEWED';
@@ -38,6 +39,9 @@ export interface PracticeSession {
 }
 
 export const MAX_PRACTICE_TRACKS = 12;
+
+/** Recorded after the review: the professor still has to listen to it. */
+export const isNewTake = (session: PracticeSession, track: PracticeTrack) => session.status === 'REVIEWED' && !track.locked;
 
 // Student (learner PIN session)
 export const createMyPracticeSession = (title: string, referenceMediaId?: string | null) =>

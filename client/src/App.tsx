@@ -146,7 +146,8 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  // Keep the JWT fresh: on start if older than 12 h, then every 6 h.
+  // Keep the JWT fresh: on start if older than 12 h, then every 6 h. After an outage it is looked
+  // at again: a refresh may have been missed, and the login would end soon after the return.
   useEffect(() => {
     if (!user) return;
     const doRefresh = async () => {
@@ -156,10 +157,14 @@ export function App() {
         updateSocketToken(r.token);
       } catch { /* a real 401 is handled by the auth-failure bus; network errors retry next cycle */ }
     };
-    const iat = tokenIssuedAt(localStorage.getItem('arabic_lab_token'));
-    if (iat && Date.now() / 1000 - iat > 12 * 3600) void doRefresh();
+    const refreshIfOld = () => {
+      const iat = tokenIssuedAt(localStorage.getItem('arabic_lab_token'));
+      if (iat && Date.now() / 1000 - iat > 12 * 3600) void doRefresh();
+    };
+    refreshIfOld();
     const id = window.setInterval(doRefresh, 6 * 3600 * 1000);
-    return () => clearInterval(id);
+    socket.on('connect', refreshIfOld);
+    return () => { clearInterval(id); socket.off('connect', refreshIfOld); };
   }, [user?.id]);
 
   const loadLabData = async () => {
@@ -475,6 +480,8 @@ export function App() {
   useEffect(() => startAutoRefresh(), []);
 
   const handleStartCall = (target: Cabin | number | 'PROFESSOR', type: 'VIDEO' | 'AUDIO') => {
+    // Not kept for later either: it would ring after the return, when nobody is calling any more.
+    if (!socket.connected) { showCallNotice(t(langRef.current, 'core.callNoConnection')); return; }
     if (target === 'PROFESSOR') {
       const roomId = `prof-call-${user?.cabinNumber || 1}-${Date.now()}`;
       bringToFront({ roomId, peerSocketId: '', peerName: t(langRef.current, 'core.roleProfessor'), peerRole: 'PROFESSOR', callType: type, isCaller: true });

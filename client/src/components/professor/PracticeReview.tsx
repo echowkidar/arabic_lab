@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AudioWaveform, Search, Save, Loader2, ClipboardCheck, CheckCircle2, RefreshCw } from 'lucide-react';
+import { AudioWaveform, Search, Save, Loader2, ClipboardCheck, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { getPlaybackUrl } from '../../services/api';
-import { PracticeSession, listPracticeSessions, getPracticeSession, reviewPracticeSession, getTrackUrl } from '../../services/practiceApi';
+import { PracticeSession, listPracticeSessions, getPracticeSession, reviewPracticeSession, deletePracticeSession, getTrackUrl, isNewTake } from '../../services/practiceApi';
 import { formatDateTime } from '../../services/recorder';
 import { socket } from '../../services/socket';
-import { MultitrackView } from '../common/MultitrackView';
+import { MultitrackView, NewTakeChip } from '../common/MultitrackView';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PracticeStatusChip } from '../student/PracticeStudio';
 
 type Filter = 'PENDING' | 'REVIEWED' | 'ALL';
 
 // Professor side of the Practice Studio: list of submitted sessions + read-only
-// multitrack view (volume/mute/solo are local only) + review form.
+// multitrack view (volume/mute/solo are local only) + review form + delete.
 export const PracticeReview: React.FC<{ language: Language }> = ({ language }) => {
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [items, setItems] = useState<PracticeSession[]>([]);
@@ -26,6 +27,7 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<PracticeSession | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,14 +46,16 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
     return () => { socket.off('practice:submitted', refresh); socket.off('practice:removed', refresh); socket.off('practice:updated', refresh); };
   }, [load]);
 
-  // A student added/removed a track in the session that is currently open: reload it.
+  // The session that is currently open: reload it when the student added/removed a track, close it when it was deleted.
   useEffect(() => {
     const onUpdated = (p?: { sessionId?: string }) => {
       if (!selectedId || p?.sessionId !== selectedId) return;
       getPracticeSession(selectedId).then((s) => setDetail((d) => (d && d.id === s.id ? s : d))).catch(() => {});
     };
+    const onRemoved = (p?: { id?: string }) => { if (p?.id === selectedId) setSelectedId(null); };
     socket.on('practice:updated', onUpdated);
-    return () => { socket.off('practice:updated', onUpdated); };
+    socket.on('practice:removed', onRemoved);
+    return () => { socket.off('practice:updated', onUpdated); socket.off('practice:removed', onRemoved); };
   }, [selectedId]);
 
   // Fetch the full session (with tracks) whenever another one is picked
@@ -87,12 +91,23 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
     setError(null);
     try {
       const s = await reviewPracticeSession(detail.id, { remark, marks: marks === '' ? null : Number(marks), maxMarks: Number(maxMarks) || 10 });
-      setDetail((d) => (d ? { ...d, ...s, tracks: d.tracks } : d));
+      setDetail((d) => (d && d.id === s.id ? s : d)); // its tracks too: none of them is new any more
       setFlash(t(language, 'psReviewSaved'));
       setTimeout(() => setFlash(null), 3500);
       void load();
     } catch (err: any) { setError(err.message); }
     finally { setSaving(false); }
+  };
+
+  const remove = async () => {
+    const s = confirmDelete;
+    setConfirmDelete(null);
+    if (!s) return;
+    try {
+      await deletePracticeSession(s.id);
+      setSelectedId((id) => (id === s.id ? null : id));
+      void load();
+    } catch (e: any) { setError(e.message); }
   };
 
   const tab = (f: Filter, label: string) => (
@@ -138,6 +153,7 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
                   <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
                     <span className="font-mono text-emerald-300">{r.learner?.rollNo}</span>
                     {r.cabinNumber && <span className="font-mono">· C-{String(r.cabinNumber).padStart(2, '0')}</span>}
+                    {r.tracks?.some((tr) => isNewTake(r, tr)) && <NewTakeChip language={language} />}
                   </div>
                   <div className="text-xs text-slate-300 truncate mt-1">{r.title}</div>
                   {r.referenceTitle && <div className="text-[11px] text-slate-400 truncate">{t(language, 'psProfessor')}: {r.referenceTitle}</div>}
@@ -177,6 +193,7 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
                 reference={reference}
                 tracks={detail.tracks || []}
                 readOnly
+                isNew={(tr) => isNewTake(detail, tr)}
                 resolveReferenceUrl={(id) => getPlaybackUrl('media', id)}
                 resolveTrackUrl={(id) => getTrackUrl(id, false)}
               />
@@ -197,10 +214,19 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
                 </button>
                 {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
               </form>
+
+              <button onClick={() => setConfirmDelete(detail)} className="btn-danger-soft btn-sm">
+                <Trash2 className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'delete')}</span>
+              </button>
             </div>
           )}
         </div>
       </div>
+
+      {confirmDelete && (
+        <ConfirmDialog language={language} danger message={t(language, 'media.confirmDeletePractice')} confirmLabel={t(language, 'delete')}
+          onCancel={() => setConfirmDelete(null)} onConfirm={() => void remove()} />
+      )}
     </>
   );
 };

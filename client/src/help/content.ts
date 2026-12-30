@@ -286,9 +286,19 @@ export const professorHelp: HelpSection[] = [
         ur: 'نمبر اور تبصرہ لکھ کر "محفوظ کریں" دبائیں۔ طالب علم "میری ریکارڈنگز" میں اپنے نمبر دیکھتا ہے۔',
       },
       {
-        en: 'Press "Lock" to stop the student from deleting a recording, for example before an exam.',
-        ar: 'اضغط «قفل» لمنع الطالب من حذف التسجيل، مثلًا قبل الامتحان.',
-        ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔',
+        en: 'If a student records a new track after your review, the practice session comes back under "Pending" with the label "New take". Listen to it and press "Save review" again, even if the marks stay the same.',
+        ar: 'إذا سجّل الطالب مسارًا جديدًا بعد مراجعتك، تعود جلسة التدريب إلى «قيد الانتظار» مع علامة «محاولة جديدة». استمع إليها واضغط «حفظ المراجعة» مرة أخرى، حتى لو بقيت الدرجة كما هي.',
+        ur: 'اگر طالب علم آپ کے جائزے کے بعد نیا ٹریک ریکارڈ کرے تو پریکٹس سیشن "نیا ٹیک" کے نشان کے ساتھ دوبارہ "باقی" میں آ جاتا ہے۔ اسے سن کر "جائزہ محفوظ کریں" دوبارہ دبائیں، چاہے نمبر وہی رہیں۔',
+      },
+      {
+        en: 'Press "Lock" to stop the student from deleting a recording, for example before an exam. Graded recordings and reviewed practice sessions are locked automatically.',
+        ar: 'اضغط «قفل» لمنع الطالب من حذف التسجيل، مثلًا قبل الامتحان. أما التسجيلات المُقيَّمة وجلسات التدريب التي تمت مراجعتها فتُقفل تلقائيًا.',
+        ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔ نمبر ملنے کے بعد ریکارڈنگ اور جائزے کے بعد پریکٹس سیشن خود لاک ہو جاتے ہیں۔',
+      },
+      {
+        en: 'Press "Delete" to remove a recording or a practice session permanently, for the student too. You can still do this after grading or reviewing it.',
+        ar: 'اضغط «حذف» لإزالة تسجيل أو جلسة تدريب نهائيًا، لدى الطالب أيضًا. يمكنك ذلك حتى بعد التقييم أو المراجعة.',
+        ur: 'ریکارڈنگ یا پریکٹس سیشن ہمیشہ کے لیے ہٹانے کے لیے "حذف کریں" دبائیں، وہ طالب علم کے پاس سے بھی ہٹ جائے گا۔ یہ نمبر دینے یا جائزہ لینے کے بعد بھی ہو سکتا ہے۔',
       },
     ],
     tip: {
@@ -528,9 +538,9 @@ export const studentHelp: HelpSection[] = [
         ur: 'ٹریکس کے نیچے "پروفیسر سے موازنہ" میں آپ کی پچ کی لکیر پروفیسر کی لکیر کے اوپر بنتی ہے۔ دونوں کو باری باری سنیں اور لکیریں قریب آنے تک دوبارہ کوشش کریں۔ فیصد صرف مشق کے لیے ہے، نمبر نہیں۔',
       },
       {
-        en: 'When you are happy, press "Send to professor". After sending, the session can no longer be changed.',
-        ar: 'عندما تكون راضيًا اضغط «إرسال إلى الأستاذ». بعد الإرسال لا يمكن تعديل الجلسة.',
-        ur: 'مطمئن ہوں تو "پروفیسر کو بھیجیں" دبائیں۔ بھیجنے کے بعد سیشن میں تبدیلی نہیں ہو سکتی۔',
+        en: 'Your professor can listen to the session right away. After the professor has reviewed it, the session and the reviewed tracks can no longer be changed or deleted, but you can still record new tracks.',
+        ar: 'يستطيع الأستاذ الاستماع إلى الجلسة فورًا. وبعد أن يراجعها لا يمكن تعديل الجلسة أو المسارات التي تمت مراجعتها أو حذفها، لكن يمكنك تسجيل مسارات جديدة.',
+        ur: 'پروفیسر سیشن فوراً سن سکتے ہیں۔ جب وہ جائزہ لے لیں تو سیشن اور جائزہ شدہ ٹریکس تبدیل یا حذف نہیں ہو سکتے، لیکن آپ نئے ٹریکس ریکارڈ کر سکتے ہیں۔',
       },
     ],
   },
