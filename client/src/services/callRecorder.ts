@@ -2,6 +2,7 @@
 // (or the camera) as the big picture, the cameras in the corner, and both voices.
 import { withDuration } from './mediaDuration';
 import { uploadRecording } from './api';
+import { isElectron } from './mediaCapture';
 
 export interface CallRecorderInputs {
   /** Voices (and shared desktop sound) to mix. */
@@ -24,6 +25,16 @@ const FRAME_S = 1 / 15;
 const VIDEO_BPS = 900_000;
 // The server takes files up to 500 MB (about 70 minutes): save before that.
 const MAX_BYTES = 450 * 1024 * 1024;
+
+// Closing or reloading the page would throw a recording away: the browser asks first. The desktop
+// app cannot ask, and does not need to: closing its window leaves it running.
+let unsaved = 0;
+const askFirst = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+function countUnsaved(by: 1 | -1) {
+  unsaved += by;
+  if (unsaved > 0 && !isElectron()) window.addEventListener('beforeunload', askFirst);
+  else window.removeEventListener('beforeunload', askFirst);
+}
 
 /**
  * `getInputs` is asked for every picture, so a screen share, a camera switched off or
@@ -119,6 +130,7 @@ export function startCallRecording(getInputs: () => CallRecorderInputs, onFull: 
   silent.gain.value = 0;
   clock.connect(silent);
   silent.connect(ctx.destination);
+  silent.connect(dest); // the sound goes on, as silence, while there is no voice: no hole in the file
   const close = () => {
     clock.onaudioprocess = null;
     clock.disconnect();
@@ -148,6 +160,7 @@ export function startCallRecording(getInputs: () => CallRecorderInputs, onFull: 
     };
     const startedAt = performance.now();
     mr.start(1000);
+    countUnsaved(1);
 
     return {
       stop: () => new Promise((resolve) => {
@@ -188,5 +201,7 @@ export async function saveCallRecording(rec: { blob: Blob; durationSec: number }
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
     return false;
+  } finally {
+    countUnsaved(-1);
   }
 }

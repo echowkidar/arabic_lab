@@ -135,9 +135,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'کیبن کارڈ پر "ویڈیو کال" یا "وائس کال" دبائیں۔ طالب علم کی طرف کال خود بخود کھل جاتی ہے۔',
       },
       {
-        en: 'During the call you can mute your microphone, turn your camera on or off and share your screen. The student sees your screen large with your camera in the corner. Sharing works in a voice call too.',
-        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها ومشاركة شاشتك. يرى الطالب شاشتك كبيرة وكاميرتك في الزاوية. تعمل المشاركة في المكالمة الصوتية أيضًا.',
-        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔ طالب علم کو آپ کی اسکرین بڑی اور آپ کا کیمرہ کونے میں نظر آتا ہے۔ وائس کال میں بھی اسکرین شیئر ہوتی ہے۔',
+        en: 'During the call you can mute your microphone, turn your camera on or off (in a video call) and share your screen. The student sees your screen large with your camera in the corner. Sharing works in a voice call too.',
+        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها (في مكالمة الفيديو) ومشاركة شاشتك. يرى الطالب شاشتك كبيرة وكاميرتك في الزاوية. تعمل المشاركة في المكالمة الصوتية أيضًا.',
+        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، ویڈیو کال میں کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔ طالب علم کو آپ کی اسکرین بڑی اور آپ کا کیمرہ کونے میں نظر آتا ہے۔ وائس کال میں بھی اسکرین شیئر ہوتی ہے۔',
       },
       {
         en: 'Press "Lab Materials" in the call window to see every audio and video file you sent to this student. Press one to play it: you hear it together with the student, can pause it and give instructions.',

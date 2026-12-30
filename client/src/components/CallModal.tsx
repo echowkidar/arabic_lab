@@ -545,7 +545,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         if (v.remoteCam && remote) cams.push(remote);
         if (v.localCam && camStreamRef.current) cams.push(camStreamRef.current);
         return {
-          audio: [mixedRef.current?.track || micStreamRef.current?.getAudioTracks()[0], ...(remote?.getAudioTracks() || [])],
+          // On hold the student is not listened to, so they are not recorded either.
+          audio: heldRef.current ? [] : [mixedRef.current?.track || micStreamRef.current?.getAudioTracks()[0], ...(remote?.getAudioTracks() || [])],
           screen: (v.remoteScreen && remoteScreenStreamRef.current) || screenStreamRef.current,
           cams,
           label: callRef.current.peerName,
@@ -615,6 +616,10 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   );
 
   /** Small call bar: who, status and quick controls. */
+  const recordedNote = peerRecords && (
+    <span className="inline-flex items-center gap-1.5 text-red-300"><span className="rec-dot shrink-0" />{t(language, 'core.callBeingRecorded')}</span>
+  );
+
   const callBar = (extra: React.ReactNode) => (
     <div className="flex items-center gap-2.5 px-3 py-2.5 min-w-0">
       <div className="relative w-9 h-9 rounded-full bg-emerald-700 ring-1 ring-emerald-500 text-[#fff] flex items-center justify-center shrink-0">
@@ -624,6 +629,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       <div className="min-w-0 flex-1 leading-tight">
         <div className="text-[13px] font-semibold text-white truncate">{studentWithProf ? t(language, 'core.roleProfessor') : call.peerName}</div>
         <div className="text-[11px] text-slate-400 truncate tabular-nums">{statusText} · {fmt(duration)}</div>
+        {recordedNote && <div className="text-[11px] truncate">{recordedNote}</div>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0" style={noDragRegion}>
         {muteBtn}
@@ -645,9 +651,6 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         </div>
       )}
     </>
-  );
-  const recordedNote = peerRecords && (
-    <span className="inline-flex items-center gap-1.5 text-red-300"><span className="rec-dot shrink-0" />{t(language, 'core.callBeingRecorded')}</span>
   );
 
   const remoteAudio = <audio ref={remoteAudioRef} autoPlay muted={held} className="hidden" />;
@@ -675,7 +678,6 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         <div ref={smallRef} style={smallDrag.style} className="fixed bottom-4 end-4 z-[1090] w-[22rem] max-w-[calc(100vw-1rem)] glass-panel-elevated" role="status" aria-live="polite">
           <div {...smallDrag.handlers} className="cursor-move select-none touch-none" title={t(language, 'core.dragCall')}>
             {hasStage && <div className="relative aspect-video bg-black rounded-t-xl overflow-hidden">{smallStage(remoteVideoRef, remoteScreenRef)}</div>}
-            {recordedNote && <div className="px-3 pt-2 text-[11px]">{recordedNote}</div>}
             {callBar(
               <>
                 {canFloat && (
@@ -824,9 +826,11 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
           </button>
           <MicSettings language={language} className="btn-outline" panelClassName="start-0 bottom-full mb-2" />
-          <button onClick={handleToggleVideo} title={t(language, isVideoOff ? 'core.turnCameraOn' : 'core.turnCameraOff')} aria-pressed={isVideoOff} className="btn-outline">
-            {isVideoOff ? <VideoOff className="w-4 h-4 text-red-400" aria-hidden /> : <Video className="w-4 h-4" aria-hidden />}<span>{t(language, isVideoOff ? 'core.cameraOffLabel' : 'core.cameraOnLabel')}</span>
-          </button>
+          {isVideoCall && ( // a voice call has no camera to turn on
+            <button onClick={handleToggleVideo} title={t(language, isVideoOff ? 'core.turnCameraOn' : 'core.turnCameraOff')} aria-pressed={isVideoOff} className="btn-outline">
+              {isVideoOff ? <VideoOff className="w-4 h-4 text-red-400" aria-hidden /> : <Video className="w-4 h-4" aria-hidden />}<span>{t(language, isVideoOff ? 'core.cameraOffLabel' : 'core.cameraOnLabel')}</span>
+            </button>
+          )}
           <button onClick={handleToggleScreenShare} disabled={(!isScreenSharing && status !== 'connected') || sendingAutoScreen}
             title={t(language, 'core.shareScreenTip')} aria-pressed={isScreenSharing}
             className="btn-outline">
