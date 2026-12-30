@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
@@ -12,9 +12,13 @@ export const ConnectionBadge: React.FC<{ language: Language; staff?: boolean }> 
   const connected = useConnected();
   // Staff only: from a second after the server is lost until four seconds after it is back.
   const [outage, setOutage] = useState(false);
+  // Until the first connection the page is only loading, and a busy server (a whole class signing in)
+  // can take several seconds: wait longer before calling that a lost server.
+  const hadServer = useRef(false);
   useEffect(() => {
     if (!staff) return;
-    const id = window.setTimeout(() => setOutage(!connected), connected ? 4000 : 1000);
+    if (connected) hadServer.current = true;
+    const id = window.setTimeout(() => setOutage(!connected), connected ? 4000 : hadServer.current ? 1000 : 10000);
     return () => clearTimeout(id);
   }, [staff, connected]);
   if (staff && !outage) return null;
