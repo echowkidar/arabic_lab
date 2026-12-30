@@ -19,6 +19,8 @@ interface CallMediaPanelProps {
   /** This file is now played from the call, for the cabins in the given share.
    *  `running`: it was already on in the cabin. */
   onLead: (share: MediaShare, running: boolean) => void;
+  /** In the small call window: the list opens inside it, so it is on screen wherever the window is dragged. */
+  inline?: boolean;
 }
 
 interface Picked { id: string; share: MediaShare; state?: LedState; autoPlay: boolean }
@@ -32,7 +34,7 @@ function leadFrom(share: MediaShare, state: LedState | undefined, cabin: number)
 
 /** In a call: every audio / video file this student was given. The professor hears the
  *  playing one in step with the student, and can stop it and play another. */
-export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language, openRef, onPlayingChange, onLead }) => {
+export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language, openRef, onPlayingChange, onLead, inline = false }) => {
   const [shares, setShares] = useState<MediaShare[]>([]);
   const [docs, setDocs] = useState<MediaShare[]>([]);
   const [peer, setPeer] = useState<PeerControl | null>(null);
@@ -129,13 +131,13 @@ export const CallMediaPanel: React.FC<CallMediaPanelProps> = ({ cabin, language,
   const cabinName = (n: number) => tf(language, 'core.cabinN', { n: String(n).padStart(2, '0') });
 
   return (
-    <div className="relative">
+    <div className={inline ? 'w-full flex flex-col items-end' : 'relative'}>
       <button type="button" onClick={toggle} aria-expanded={open} className="btn-outline">
         <Library className="w-4 h-4" aria-hidden /><span>{t(language, 'labMaterials')} ({shares.length + docs.length})</span>
       </button>
       {/* Hidden, not removed, when closed: the professor keeps hearing the file. */}
       <div role="group" aria-label={t(language, 'labMaterials')}
-        className={`absolute end-0 bottom-full mb-2 z-40 w-[360px] max-w-[calc(100vw-2rem)] glass-panel-elevated p-3 space-y-2.5 text-start max-h-[calc(100vh-14rem)] overflow-y-auto ${open ? '' : 'hidden'}`}>
+        className={`${inline ? 'w-full mt-2 pt-2.5 border-t border-white/10 max-h-[calc(100vh-24rem)]' : 'absolute end-0 bottom-full mb-2 z-40 w-[360px] max-w-[calc(100vw-2rem)] glass-panel-elevated p-3 max-h-[calc(100vh-14rem)]'} space-y-2.5 text-start overflow-y-auto ${open ? '' : 'hidden'}`}>
         <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0 text-sm font-semibold text-slate-100 truncate" dir="auto">{picked ? picked.share.media.title : t(language, 'labMaterials')}</div>
           <button type="button" onClick={() => setOpen(false)} className="btn-icon btn-sm" title={t(language, 'close')} aria-label={t(language, 'close')}>

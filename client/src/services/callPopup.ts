@@ -53,6 +53,22 @@ export function useMainWindowState(): MainWindowState {
   return state;
 }
 
+/** When each popup was last closed, by name. */
+const closedAt = new Map<string, number>();
+
+/** Gives another window of the app the same look. */
+export function copyAppStyles(doc: Document) {
+  doc.documentElement.dataset.theme = document.documentElement.dataset.theme || 'dark';
+  document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+    const clone = node.cloneNode(true) as HTMLElement;
+    if (node instanceof HTMLLinkElement) (clone as HTMLLinkElement).href = node.href; // absolute URL
+    doc.head.appendChild(clone);
+  });
+  doc.body.style.margin = '0';
+  doc.body.style.overflow = 'hidden';
+  doc.body.style.background = 'var(--bg-surface-elevated)';
+}
+
 /**
  * Opens the frameless always-on-top call popup (handled by the Electron main
  * process for the window name `arabiclab-call`) and returns a node to portal into.
@@ -64,29 +80,32 @@ export function usePopupWindow(open: boolean, opts: { width: number; height: num
 
   useEffect(() => {
     if (!open) return;
-    const w = window.open('', name, `width=${width},height=${height}`);
-    if (!w) return;
-    const doc = w.document;
-    doc.title = title;
-    doc.documentElement.lang = lang;
-    doc.documentElement.dir = dir;
-    doc.documentElement.dataset.theme = document.documentElement.dataset.theme || 'dark';
-    doc.head.innerHTML = '';
-    document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
-      const clone = node.cloneNode(true) as HTMLElement;
-      if (node instanceof HTMLLinkElement) (clone as HTMLLinkElement).href = node.href; // absolute URL
-      doc.head.appendChild(clone);
-    });
-    doc.body.innerHTML = '';
-    doc.body.style.margin = '0';
-    doc.body.style.overflow = 'hidden';
-    doc.body.style.background = 'var(--bg-surface-elevated)';
-    const root = doc.createElement('div');
-    root.style.height = '100vh';
-    doc.body.appendChild(root);
-    setContainer(root);
+    let w: Window | null = null;
+    const start = () => {
+      w = window.open('', name, `width=${width},height=${height}`);
+      if (!w) return;
+      const doc = w.document;
+      doc.title = title;
+      doc.documentElement.lang = lang;
+      doc.documentElement.dir = dir;
+      doc.head.innerHTML = '';
+      doc.body.innerHTML = '';
+      copyAppStyles(doc);
+      const root = doc.createElement('div');
+      root.style.height = '100vh';
+      doc.body.appendChild(root);
+      setContainer(root);
+    };
+    // The next call takes over the popup of the one that just ended: let the old window go
+    // first, or window.open finds it by its name and it closes under the new call.
+    const wait = 300 - (performance.now() - (closedAt.get(name) ?? -300));
+    const timer = wait > 0 ? window.setTimeout(start, wait) : undefined;
+    if (wait <= 0) start();
     return () => {
+      clearTimeout(timer);
       setContainer(null);
+      if (!w) return;
+      closedAt.set(name, performance.now());
       try { w.close(); } catch { /* already closed */ }
     };
   // Size changes are applied with resizeCallPopup; don't reopen the window for them.
