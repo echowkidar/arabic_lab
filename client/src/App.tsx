@@ -106,7 +106,7 @@ export function App() {
     setRaisedHandsAlert([]);
   };
 
-  const [filterType, setFilterType] =useState<'ALL' | 'ONLINE' | 'SPEAKING' | 'HANDS' | 'INCALL'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'ONLINE' | 'SPEAKING' | 'HANDS' | 'INCALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   // Professor's dashboard layout: cards per row and which cabins are shown (saved per computer).
   const [gridPrefs, setGridPrefsState] = useState<GridPrefs>(() => loadGridPrefs());
