@@ -8,6 +8,8 @@ export const core = {
   'core.studentN': { en: 'Student {n}', ar: 'الطالب {n}', ur: 'طالب علم {n}' },
   'core.unassigned': { en: 'Unassigned', ar: 'غير معيّن', ur: 'غیر تفویض شدہ' },
   'core.appName': { en: 'Arabic Language Lab', ar: 'مختبر اللغة العربية', ur: 'عربی لینگویج لیب' },
+  'core.splashSkip': { en: 'Press any key or click to continue', ar: 'اضغط أي مفتاح أو انقر للمتابعة', ur: 'آگے بڑھنے کے لیے کوئی بھی بٹن دبائیں یا کلک کریں' },
+  'core.splashScene': { en: 'The Kaaba in Makkah, then the Prophet’s Mosque in Madina', ar: 'الكعبة المشرفة في مكة المكرمة ثم المسجد النبوي في المدينة المنورة', ur: 'مکہ مکرمہ میں خانۂ کعبہ، پھر مدینہ منورہ میں مسجدِ نبوی' },
   'core.institution': { en: 'Aligarh Muslim University · Department of Arabic', ar: 'جامعة عليكرة الإسلامية — قسم اللغة العربية', ur: 'علی گڑھ مسلم یونیورسٹی — شعبۂ عربی' },
   'core.developedBy': { en: 'Developed by Zafar Ali Khan', ar: 'تطوير: ظفر علي خان', ur: 'ڈیولپر: ظفر علی خان' },
   'core.language': { en: 'Language', ar: 'اللغة', ur: 'زبان' },

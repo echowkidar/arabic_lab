@@ -140,6 +140,14 @@ TypeScript dono taraf clean compile hota hai.)
 8. **Recording:** monitor me Record → ruk kar Recordings me screen+audio ke saath
    save hona chahiye (blank nahi).
 
+## Start screen (splash)
+- App khulte hi ~7 second ki animation: Khana Kaba (raat), phir Masjid-e-Nabawi
+  (subah), upar Bismillah aur app ka naam. Har start par ek baar; page reload par
+  nahi. Koi bhi key/click se aage. Video na chale to ek tasveer dikhti hai.
+- Code: `client/src/components/Splash.tsx`. Manzar (three.js, koi photo nahi):
+  `presentation/src/splash/`. Dobara banane ke liye `presentation` folder me
+  `npm ci`, phir `node tools/render-splash.mjs` (ffmpeg chahiye).
+
 ## Known limitations / recommendations
 - **Mesh scaling:** live WebRTC monitoring single-cabin focus ke liye hai (grid
   thumbnails se continuous overview). Agar aapko ek saath **25 cabins ka live HD
