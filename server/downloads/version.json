@@ -1,12 +1,10 @@
 {
-  "version": "1.7.5",
-  "releaseDate": "2026-12-31",
+  "version": "1.7.6",
+  "releaseDate": "2027-01-01",
   "name": "Arabic Language Lab Suite",
   "mandatory": false,
   "downloadUrl": "/api/download/setup",
   "changelog": [
-    "Calls: the professor can record both voices on the student's computer (MP3 in Downloads)",
-    "Calls: \"Keep on top\" button for the small call window",
-    "New versions of the screens load as soon as the app window is opened again"
+    "The start screen (Kaaba, Madina) is part of the app: it plays at once, also without a network"
   ]
 }

@@ -1,11 +1,11 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, Tray, Menu, nativeImage, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, desktopCapturer, session, Tray, Menu, nativeImage, globalShortcut, screen, net } = require('electron');
 const path = require('path');
 const https = require('https');
 const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 
 // Command line switches for WebRTC and Screen Capture
 const LAN_ORIGINS = process.env.LAB_LAN_ORIGINS ||
@@ -30,6 +30,71 @@ app.on('before-quit', () => {
   isQuitting = true;
 });
 
+// ---------------------------------------------------------------------------
+// The start screen (Kaaba, Madina), packed into the app so that it also plays without a network. It lies
+// over the window while the website, or the "connecting" page, loads underneath, and is taken away when it
+// is over. electron/start is built from the website's own start screen by `npm run build:start`.
+// ---------------------------------------------------------------------------
+const START_PAGE = path.join(__dirname, 'start', 'start.html');
+const hasStartFilm = fs.existsSync(START_PAGE);
+const languageFile = () => path.join(app.getPath('userData'), 'start-language');
+let startView = null;
+
+/** Resolves when the film covers the window: only then is anything loaded below it, so that nothing flashes up first. */
+function playStartFilm(win) {
+  if (!hasStartFilm) return Promise.resolve();
+  let covered;
+  const ready = new Promise((done) => { covered = done; });
+  setTimeout(covered, 1500);
+  let lang = 'en';
+  try { lang = fs.readFileSync(languageFile(), 'utf8'); } catch { /* first start */ }
+  const view = new BrowserView({ webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, backgroundThrottling: false } });
+  startView = view;
+  win.setBrowserView(view);
+  // Dark from the first moment. Clear once the page has been drawn, so that at its end it fades into the app.
+  view.setBackgroundColor('#04060b');
+  const cover = () => { const { width, height } = win.getContentBounds(); view.setBounds({ x: 0, y: 0, width, height }); };
+  cover();
+  view.setAutoResize({ width: true, height: true });
+  view.webContents.once('dom-ready', async () => {
+    // Any key ends it. Only when the window is in front: never take the keyboard from another program.
+    if (startView === view && win.isFocused()) view.webContents.focus();
+    // In the first moments of the app the size given above can get lost. The page then counts as hidden and its
+    // film never begins, so give it again until the page says that it is seen.
+    for (let i = 0; i < 30 && startView === view && !win.isDestroyed(); i++) {
+      cover();
+      const drawn = await view.webContents.executeJavaScript('innerWidth > 0 && !document.hidden && new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))').catch(() => false);
+      if (drawn) { if (startView === view) view.setBackgroundColor('#00000000'); covered(); return; }
+      await new Promise((done) => setTimeout(done, 60));
+    }
+  });
+  view.webContents.on('did-fail-load', endStartFilm);
+  view.webContents.on('render-process-gone', endStartFilm);
+  view.webContents.loadFile(START_PAGE, { query: { lang } }).catch(endStartFilm);
+  // It is over after twelve seconds at the latest by itself. Whatever happens to it, the app must be reachable.
+  setTimeout(() => { if (startView === view) endStartFilm(); }, 16000);
+  return ready;
+}
+
+function endStartFilm() {
+  const view = startView;
+  if (!view) return;
+  startView = null;
+  const win = mainWindow;
+  if (win && !win.isDestroyed()) {
+    win.removeBrowserView(view);
+    // The keyboard goes to the page below, to the sign-in box.
+    if (win.isFocused()) win.webContents.focus(); else win.once('focus', () => win.webContents.focus());
+  }
+  view.webContents.destroy();
+}
+
+ipcMain.on('START_FILM_OVER', (e) => { if (startView && e.sender === startView.webContents) endStartFilm(); });
+// The language chosen on the website, for the next start.
+ipcMain.on('SET_LANGUAGE', (_e, lang) => {
+  if (['en', 'ar', 'ur'].includes(lang)) fs.writeFile(languageFile(), lang, () => {});
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -45,9 +110,12 @@ function createWindow() {
       backgroundThrottling: false,
       // Teacher-led playback and incoming calls must start without a click.
       autoplayPolicy: 'no-user-gesture-required',
+      // Told to the website: it does not play its own start screen then.
+      additionalArguments: hasStartFilm ? ['--start-film'] : [],
     },
     autoHideMenuBar: true,
   });
+  const covered = playStartFilm(mainWindow);
 
   setupCallPopup(mainWindow);
 
@@ -95,21 +163,36 @@ function createWindow() {
     if (retryTimer || !mainWindow || mainWindow.isDestroyed()) return;
     retryTimer = setTimeout(() => { retryTimer = null; loadWithRetry(); }, Math.min(30000, 3000 + loadAttempt * 2000));
   };
+  // Asked first: a page that cannot be loaded would put an empty error page in place of the "connecting" page.
+  const reachable = (url) => new Promise((resolve) => {
+    const request = net.request({ method: 'HEAD', url });
+    const timer = setTimeout(() => { resolve(false); request.abort(); }, 8000);
+    const answer = (ok) => { clearTimeout(timer); resolve(ok); };
+    request.on('response', (res) => { res.on('data', () => {}); answer(res.statusCode < 500); });
+    request.on('error', () => answer(false));
+    request.end();
+  });
   const loadWithRetry = async () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     loadAttempt += 1;
-    for (const url of [defaultServerUrl, LAN_FALLBACK]) {
+    loadedUi = false;
+    const servers = [defaultServerUrl, LAN_FALLBACK].map((url) => ({ url, up: reachable(url) }));
+    await covered;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    await mainWindow.loadURL(connectingPage(loadAttempt)).catch(() => {});
+    for (const { url, up } of servers) {
+      if (!(await up)) { console.warn('Lab server not reachable:', url); continue; }
+      if (!mainWindow || mainWindow.isDestroyed()) return;
       try {
         await mainWindow.loadURL(url, { extraHeaders: 'pragma: no-cache\nCache-Control: no-cache\n' });
         loadedUi = true;
+        mainWindow.webContents.clearHistory(); // "Back" must not lead to the "connecting" page
         console.log('✅ Loaded lab UI from', url);
         return;
       } catch (err) {
-        console.warn('Lab server not reachable:', url, err && err.code);
+        console.warn('Lab UI did not load:', url, err && err.code);
       }
     }
-    loadedUi = false;
-    mainWindow.loadURL(connectingPage(loadAttempt)).catch(() => {});
     scheduleRetry();
   };
   // A later network drop that breaks a full page load (not in-page requests) also retries.

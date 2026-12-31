@@ -20,5 +20,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveRecording: (name, data) => ipcRenderer.invoke('SAVE_RECORDING', name, data),
   // Tell the app shell a call/monitoring/broadcast is running so updates wait.
   setBusy: (busy) => ipcRenderer.send('SET_BUSY', Boolean(busy)),
+  // This app plays the start screen itself, also without a network (v1.7.6+): the website leaves its own out.
+  startFilm: process.argv.includes('--start-film'),
+  startFilmOver: () => ipcRenderer.send('START_FILM_OVER'),
+  setLanguage: (lang) => ipcRenderer.send('SET_LANGUAGE', String(lang)),
   isElectron: true,
 });

@@ -1,0 +1,3 @@
+*, *::before, *::after { box-sizing: border-box; }
+body { font-family: 'Inter Variable', 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+[dir='rtl'] > .splash-skip { font-family: 'IBM Plex Sans Arabic', sans-serif; }

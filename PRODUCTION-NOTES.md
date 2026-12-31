@@ -119,6 +119,10 @@ cd client && npm run build
 cd ../server && npm run build
 npm run dist:win   # (root) Electron installer banane ke liye
 ```
+Start screen (Kaaba, Madina) exe ke andar bhi pack hota hai (`electron/start`, `dist:win` khud banata hai), isliye
+film ya us ka likha hua badalne par website ke sath naya installer bhi chahiye. Exe ka naya version: number paanch
+jagah badlein (`electron/main.cjs`, `installer.iss`, `client/src/constants/version.ts`, `server/src/server.ts`,
+`server/downloads/version.json`).
 (Is Linux bridge me vite ka `rollup` native binary missing tha, isliye yahan
 bundle verification alternate folder me chalayi — Windows par seedha chalega.
 TypeScript dono taraf clean compile hota hai.)

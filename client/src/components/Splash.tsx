@@ -19,7 +19,8 @@ const STILL = { words: 500, wordsEnd: 2700, name: 3100, leave: 6000 };
 const starting = document.documentElement.classList.contains('starting');
 const language = (): Language => { try { const v = localStorage.getItem('arabic_lab_lang'); return v === 'ar' || v === 'ur' ? v : 'en'; } catch { return 'en'; } };
 
-export const Splash: React.FC = () => {
+/** `onGone`: it is over and nothing of it is left on the screen (the desktop app then closes its own start screen). */
+export const Splash: React.FC<{ onGone?: () => void }> = ({ onGone }) => {
   const [state, setState] = useState<'open' | 'leaving' | 'gone'>(starting ? 'open' : 'gone');
   // One picture that moves slowly, where the film cannot play. The film also plays when Windows is set to "no
   // animations": that is common on lab PCs and over Remote Desktop, for speed, and nobody would ever see it there.
@@ -48,9 +49,9 @@ export const Splash: React.FC = () => {
   useEffect(() => {
     if (state !== 'leaving') return;
     document.documentElement.classList.remove('starting');
-    const end = setTimeout(() => setState('gone'), FADE);
+    const end = setTimeout(() => { setState('gone'); onGone?.(); }, FADE);
     return () => clearTimeout(end);
-  }, [state]);
+  }, [state, onGone]);
 
   // The words follow the film itself, also on a slow computer.
   useEffect(() => {

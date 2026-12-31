@@ -2,7 +2,7 @@
 ; Creates a Single Standalone Setup.exe Installer
 
 #define MyAppName "Arabic Language Lab"
-#define MyAppVersion "1.7.5"
+#define MyAppVersion "1.7.6"
 #define MyAppPublisher "Department of Arabic, AMU"
 #define MyAppURL "https://arabic.echowkidar.in"
 #define MyAppExeName "ArabicLab.exe"
@@ -21,7 +21,7 @@ OutputBaseFilename=ArabicLab-Setup
 OutputDir=server\downloads
 Compression=lzma2/ultra64
 SolidCompression=yes
-LZMADictionarySize=1048576
+LZMADictionarySize=262144
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
 PrivilegesRequired=lowest

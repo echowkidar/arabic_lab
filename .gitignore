@@ -9,6 +9,7 @@ dist/
 build/
 */build/
 dist-electron/
+electron/start/
 *.zip
 server/downloads/*.zip
 !server/downloads/ArabicLab-Setup.exe

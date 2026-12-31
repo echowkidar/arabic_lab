@@ -39,6 +39,8 @@ export function App() {
   const [language, setLanguageState] = useState<Language>(() => {
     try { const v = localStorage.getItem('arabic_lab_lang'); return v === 'ar' || v === 'ur' ? v : 'en'; } catch { return 'en'; }
   });
+  // The desktop app shows its own start screen in this language, before this page is there.
+  useEffect(() => { try { (window as any).electronAPI?.setLanguage?.(language); } catch { /* browser or older desktop build */ } }, [language]);
   const setLanguage = (l: Language) => { setLanguageState(l); try { localStorage.setItem('arabic_lab_lang', l); } catch { /* noop */ } };
   useEffect(() => {
     document.documentElement.lang = language;
