@@ -142,8 +142,9 @@ TypeScript dono taraf clean compile hota hai.)
 
 ## Start screen (splash)
 - App khulte hi ~7 second ki animation: Khana Kaba (raat), phir Masjid-e-Nabawi
-  (subah), upar Bismillah aur app ka naam. Har start par ek baar; page reload par
-  nahi. Koi bhi key/click se aage. Video na chale to ek tasveer dikhti hai.
+  (subah), upar Bismillah aur app ka naam. App kholne
+  aur page refresh karne par har baar; jab app khud reload ho tab nahi
+  (`client/public/start.js`). Koi bhi key/click se aage. Video na chale to ek tasveer dikhti hai.
 - Code: `client/src/components/Splash.tsx`. Manzar (three.js, koi photo nahi):
   `presentation/src/splash/`. Dobara banane ke liye `presentation` folder me
   `npm ci`, phir `node tools/render-splash.mjs` (ffmpeg chahiye).

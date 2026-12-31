@@ -1,5 +1,6 @@
 import React from 'react';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { reloadQuietly } from '../../services/ownReload';
 
 const TEXT = {
   en: { title: 'Something went wrong on this screen', body: 'The rest of the lab keeps working. Reload to continue.', reload: 'Reload', back: 'Try again', close: 'Close' },
@@ -49,7 +50,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode; 
           <p className="text-sm text-slate-400 mt-1.5">{tx.body}</p>
           <div className="flex items-center justify-center gap-2 mt-5">
             <button type="button" className="btn-outline" onClick={() => this.setState((s) => ({ error: null, resetKey: s.resetKey + 1 }))}>{tx.back}</button>
-            <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
+            <button type="button" className="btn-primary" onClick={reloadQuietly}>
               <RefreshCw className="w-4 h-4" aria-hidden />{tx.reload}
             </button>
           </div>

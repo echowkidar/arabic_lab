@@ -5,6 +5,7 @@
 import { isElectron } from './mediaCapture';
 import { MainWindowState, watchMainWindow } from './callPopup';
 import { getLearnerSession } from './learnerSession';
+import { reloadQuietly } from './ownReload';
 
 const TICK_MS = 30 * 1000;
 const CHECK_EVERY_MS = 5 * 60 * 1000;
@@ -68,7 +69,9 @@ export function startAutoRefresh(): () => void {
     updateWaiting = latest !== current && sessionStorage.getItem(DONE_KEY) !== latest;
     if (!updateWaiting || (opened ? refreshBlocked() : !free())) return;
     sessionStorage.setItem(DONE_KEY, latest);
-    window.location.reload();
+    // Somebody has just opened the window: that is a start like any other.
+    if (opened) window.location.reload();
+    else reloadQuietly();
   };
   const timer = window.setInterval(() => { void tick(); }, TICK_MS);
 

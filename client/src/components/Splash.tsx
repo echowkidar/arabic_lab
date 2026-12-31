@@ -9,13 +9,12 @@ import './Splash.css';
 // It lies over the app, which loads and works underneath. The moving picture is drawn by code, see
 // presentation/src/splash; `node presentation/tools/render-splash.mjs` makes it again.
 
-const KEY = 'arabic_lab_started';
 /** Seconds of the film: the opening words, the app's name, and when it opens into the app. */
 const WORDS = [0.7, 3.2] as const, NAME = 4.7, LEAVE = 7.1;
 const FADE = 800;
 
-/** Once each time the app is started, not again when the page reloads itself. */
-const starting = (() => { try { return !sessionStorage.getItem(KEY); } catch { return false; } })();
+/** public/start.js has decided it: when the app is opened or refreshed, not when it reloads itself. */
+const starting = document.documentElement.classList.contains('starting');
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const language = (): Language => { try { const v = localStorage.getItem('arabic_lab_lang'); return v === 'ar' || v === 'ur' ? v : 'en'; } catch { return 'en'; } };
 
@@ -27,11 +26,6 @@ export const Splash: React.FC = () => {
   const video = useRef<HTMLVideoElement>(null), bar = useRef<HTMLDivElement>(null);
   const [lang] = useState(language);
   const leave = useCallback(() => setState((s) => (s === 'open' ? 'leaving' : s)), []);
-
-  useEffect(() => {
-    if (!starting) return;
-    try { sessionStorage.setItem(KEY, '1'); } catch { /* private window */ }
-  }, []);
 
   // It never holds anybody up: whatever happens to the film, it is over after eleven seconds.
   useEffect(() => {
