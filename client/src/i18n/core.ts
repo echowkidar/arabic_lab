@@ -182,13 +182,22 @@ export const core = {
   'core.gridAuto': { en: 'Auto', ar: 'تلقائي', ur: 'خودکار' },
   'core.gridColsHint': { en: '2 or 3 per row makes cards large and easy to read.', ar: 'بطاقتان أو ثلاث في الصف تجعل البطاقات كبيرة وسهلة القراءة.', ur: 'ہر قطار میں 2 یا 3 کارڈ رکھنے سے وہ بڑے اور پڑھنے میں آسان ہو جاتے ہیں۔' },
   'core.gridShowCabins': { en: 'Cabins to show', ar: 'الكبائن المعروضة', ur: 'دکھائے جانے والے کیبن' },
-  'core.gridShowing': { en: '{n} of 25 shown', ar: 'معروض {n} من 25', ur: '25 میں سے {n} دکھائے گئے' },
+  'core.gridShowing': { en: '{n} of {total} shown', ar: 'معروض {n} من {total}', ur: '{total} میں سے {n} دکھائے گئے' },
   'core.gridAll': { en: 'All', ar: 'الكل', ur: 'سب' },
-  'core.grid1to10': { en: '1–10', ar: '1–10', ur: '1–10' },
-  'core.grid11to20': { en: '11–20', ar: '11–20', ur: '11–20' },
-  'core.grid21to25': { en: '21–25', ar: '21–25', ur: '21–25' },
+  'core.gridActive': { en: 'Active only', ar: 'المفعّلة فقط', ur: 'صرف فعال' },
   'core.gridReset': { en: 'Reset', ar: 'إعادة الضبط', ur: 'ری سیٹ' },
   'core.gridDone': { en: 'Done', ar: 'تم', ur: 'ٹھیک ہے' },
+
+  // Licence: active and inactive cabins
+  'core.licence': { en: 'Licence', ar: 'الترخيص', ur: 'لائسنس' },
+  'core.licenceTip': { en: 'Licence keys and active cabins', ar: 'مفاتيح الترخيص والكبائن المفعّلة', ur: 'لائسنس کیز اور فعال کیبن' },
+  'core.noLicence': { en: 'No cabin is active. Enter a licence key to switch cabins on.', ar: 'لا توجد كابينة مفعّلة. أدخل مفتاح ترخيص لتفعيل الكبائن.', ur: 'کوئی کیبن فعال نہیں۔ کیبن چالو کرنے کے لیے لائسنس کی درج کریں۔' },
+  'core.enterLicenceKey': { en: 'Enter licence key', ar: 'أدخل مفتاح الترخيص', ur: 'لائسنس کی درج کریں' },
+  'core.notActive': { en: 'Not active', ar: 'غير مفعّلة', ur: 'فعال نہیں' },
+  'core.cabinNotCovered': { en: 'No licence key covers this cabin.', ar: 'لا يشمل أي مفتاح ترخيص هذه الكابينة.', ur: 'یہ کیبن کسی لائسنس کی میں شامل نہیں۔' },
+  'core.activateWithKey': { en: 'Activate with a key', ar: 'فعّل بمفتاح', ur: 'کی سے فعال کریں' },
+  'core.lockedTitle': { en: 'This cabin is not active yet', ar: 'هذه الكابينة غير مفعّلة بعد', ur: 'یہ کیبن ابھی فعال نہیں ہے' },
+  'core.lockedHint': { en: 'It starts by itself as soon as your professor enters a licence key.', ar: 'تبدأ من تلقاء نفسها فور إدخال الأستاذ مفتاح الترخيص.', ur: 'جیسے ہی آپ کے پروفیسر لائسنس کی درج کریں گے، یہ خود چالو ہو جائے گا۔' },
 
   // Microphone settings
   'core.mic': { en: 'Microphone', ar: 'الميكروفون', ur: 'مائیکروفون' },

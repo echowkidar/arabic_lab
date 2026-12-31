@@ -3,9 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 import { LearnerRequest } from './learner.controller.js';
-import { emitTo, cabinRoom } from '../realtime.js';
+import { emitTo, cabinRoom, staffRoom } from '../realtime.js';
 
 // Stored outside any static route: files are only reachable through the
 // signed /api/files/stream endpoint (owner learner or professor).
@@ -58,7 +58,7 @@ export async function create(req: LearnerRequest, res: Response) {
       },
       include: { learner: { select: learnerSelect } },
     });
-    emitTo('professors', 'submission:new', { recording: view(rec) });
+    emitTo(staffRoom(labOf(req)), 'submission:new', { recording: view(rec) });
     return res.status(201).json({ recording: view(rec) });
   } catch (error: any) {
     if (req.file) removeFile(req.file.path);
@@ -89,7 +89,7 @@ export async function submit(req: LearnerRequest, res: Response) {
       data: { status: 'SUBMITTED', submittedAt: new Date(), cabinNumber: req.user?.cabinNumber ?? rec.cabinNumber },
       include: { learner: { select: learnerSelect } },
     });
-    emitTo('professors', 'submission:new', { recording: view(updated) });
+    emitTo(staffRoom(labOf(req)), 'submission:new', { recording: view(updated) });
     return res.json({ recording: view(updated) });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -108,7 +108,7 @@ export async function removeMine(req: LearnerRequest, res: Response) {
     }
     await prisma.studentRecording.delete({ where: { id: rec.id } });
     removeFile(rec.filePath);
-    if (rec.status !== 'GRADED') emitTo('professors', 'submission:removed', { id: rec.id });
+    if (rec.status !== 'GRADED') emitTo(staffRoom(labOf(req)), 'submission:removed', { id: rec.id });
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -118,17 +118,19 @@ export async function removeMine(req: LearnerRequest, res: Response) {
 // ---------- Professor / Admin ----------
 
 const WAITING = { in: ['DRAFT', 'SUBMITTED'] };
-export const countWaitingRecordings = () => prisma.studentRecording.count({ where: { status: WAITING } });
+/** A recording belongs to the lab of the student who made it. */
+const ofLab = (labId: string) => ({ learner: { labId } });
+export const countWaitingRecordings = (labId: string) => prisma.studentRecording.count({ where: { status: WAITING, ...ofLab(labId) } });
 
 /** Graded or deleted by the professor: every open staff screen asks for its list and its number again. */
-function notifyPendingChanged() {
-  emitTo('professors', 'submissions:changed', {});
+function notifyPendingChanged(labId: string) {
+  emitTo(staffRoom(labId), 'submissions:changed', {});
 }
 
 export async function listAll(req: AuthRequest, res: Response) {
   try {
     const status = String(req.query.status || '');
-    const where: any = {};
+    const where: any = ofLab(labOf(req));
     if (status === 'PENDING') where.status = WAITING;
     else if (status === 'GRADED') where.status = 'GRADED';
     // ALL (default): everything, legacy DRAFTs included.
@@ -144,8 +146,8 @@ export async function listAll(req: AuthRequest, res: Response) {
   }
 }
 
-async function notifyStudent(rec: any) {
-  if (rec.cabinNumber) emitTo(cabinRoom(rec.cabinNumber), 'recording:updated', { recording: view(rec), learnerId: rec.learnerId });
+async function notifyStudent(labId: string, rec: any) {
+  if (rec.cabinNumber) emitTo(cabinRoom(labId, rec.cabinNumber), 'recording:updated', { recording: view(rec), learnerId: rec.learnerId });
 }
 
 export async function grade(req: AuthRequest, res: Response) {
@@ -157,7 +159,7 @@ export async function grade(req: AuthRequest, res: Response) {
     }
     const remark = req.body?.remark ? String(req.body.remark).slice(0, 500) : null;
     const rec = await prisma.studentRecording.update({
-      where: { id: String(req.params.id) },
+      where: { id: String(req.params.id), ...ofLab(labOf(req)) },
       data: {
         marks: Math.round(marks * 10) / 10, maxMarks, remark,
         status: 'GRADED', gradedAt: new Date(), gradedById: req.user!.id,
@@ -165,8 +167,8 @@ export async function grade(req: AuthRequest, res: Response) {
       },
       include: { learner: { select: learnerSelect } },
     });
-    notifyStudent(rec);
-    notifyPendingChanged();
+    notifyStudent(labOf(req), rec);
+    notifyPendingChanged(labOf(req));
     return res.json({ recording: view(rec) });
   } catch (error: any) {
     return res.status(404).json({ error: 'Recording not found' });
@@ -176,11 +178,11 @@ export async function grade(req: AuthRequest, res: Response) {
 export async function setLock(req: AuthRequest, res: Response) {
   try {
     const rec = await prisma.studentRecording.update({
-      where: { id: String(req.params.id) },
+      where: { id: String(req.params.id), ...ofLab(labOf(req)) },
       data: { locked: Boolean(req.body?.locked) },
       include: { learner: { select: learnerSelect } },
     });
-    notifyStudent(rec);
+    notifyStudent(labOf(req), rec);
     return res.json({ recording: view(rec) });
   } catch {
     return res.status(404).json({ error: 'Recording not found' });
@@ -189,10 +191,10 @@ export async function setLock(req: AuthRequest, res: Response) {
 
 export async function removeAny(req: AuthRequest, res: Response) {
   try {
-    const rec = await prisma.studentRecording.delete({ where: { id: String(req.params.id) } });
+    const rec = await prisma.studentRecording.delete({ where: { id: String(req.params.id), ...ofLab(labOf(req)) } });
     removeFile(rec.filePath);
-    if (rec.cabinNumber) emitTo(cabinRoom(rec.cabinNumber), 'recording:removed', { id: rec.id });
-    notifyPendingChanged();
+    if (rec.cabinNumber) emitTo(cabinRoom(labOf(req), rec.cabinNumber), 'recording:removed', { id: rec.id });
+    notifyPendingChanged(labOf(req));
     return res.json({ success: true });
   } catch {
     return res.status(404).json({ error: 'Recording not found' });

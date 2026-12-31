@@ -18,7 +18,7 @@ export const socket: Socket = io(SOCKET_URL, {
   autoConnect: false,
   // Never give up: a page has to come back by itself, however long the server was away.
   // The wait grows from 1 s to a longest one that every page draws for itself. The library
-  // stops being random once it gets there, and 25 cabins must not all knock at the same moment.
+  // stops being random once it gets there, and all the cabins must not knock at the same moment.
   reconnection: true,
   reconnectionAttempts: Infinity,
   reconnectionDelay: 1000,
@@ -38,6 +38,13 @@ socket.on('connect', () => {
       name: activeUserSession.name,
     });
   }
+});
+
+// The server hangs up on a cabin that loses its licence, and socket.io then stays away by itself:
+// come back, to wait there for the next key. (A revoked session has signed out by now.)
+socket.on('disconnect', (reason) => {
+  if (reason !== 'io server disconnect') return;
+  window.setTimeout(() => { if (activeUserSession && !socket.connected) socket.connect(); }, 1000 + Math.random() * 2000);
 });
 
 socket.on('connect_error', (err) => {

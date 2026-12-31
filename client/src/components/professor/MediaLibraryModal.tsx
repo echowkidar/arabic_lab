@@ -465,11 +465,15 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
 
   const toggle = (n: number) => setPicked((p) => { const s = new Set(p); if (s.has(n)) s.delete(n); else s.add(n); return s; });
   const allDocs = items.every((i) => i.kind === 'DOCUMENT');
-  const onlineNums = cabins.filter((c) => c.online).map((c) => c.cabinNumber);
+  // Only active cabins can receive files.
+  const active = cabins.filter((c) => c.licensed !== false);
+  const activeNums = active.map((c) => c.cabinNumber);
+  const chosen = [...picked].filter((n) => activeNums.includes(n));
+  const onlineNums = active.filter((c) => c.online).map((c) => c.cabinNumber);
 
   const share = async () => {
     setBusy(true); setError(null);
-    try { await shareMediaItems(items.map((i) => i.id), target, [...picked], allDocs ? 'student' : mode); onShared(); }
+    try { await shareMediaItems(items.map((i) => i.id), target, chosen, allDocs ? 'student' : mode); onShared(); }
     catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   };
@@ -494,29 +498,29 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
         <div className="flex flex-wrap gap-3">
           <button onClick={() => setTarget('ALL')} aria-pressed={target === 'ALL'} className={card(target === 'ALL')}>
             <div className="text-sm font-semibold text-slate-100 flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" />{t(language, 'allCabins')}</div>
-            <div className="text-xs text-slate-400 mt-0.5">25 · {onlineNums.length} {t(language, 'online')}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{active.length} · {onlineNums.length} {t(language, 'online')}</div>
           </button>
           <button onClick={() => setTarget('CABINS')} aria-pressed={target === 'CABINS'} className={card(target === 'CABINS')}>
             <div className="text-sm font-semibold text-slate-100 flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" />{t(language, 'selectedCabins')}</div>
-            <div className="text-xs text-slate-400 mt-0.5">{picked.size} / 25</div>
+            <div className="text-xs text-slate-400 mt-0.5"><bdi dir="ltr">{chosen.length} / {active.length}</bdi></div>
           </button>
         </div>
         {target === 'CABINS' && (
           <div className="mt-3 space-y-2">
             <div className="flex flex-wrap gap-2">
               <button onClick={() => setPicked(new Set(onlineNums))} className="btn-ghost btn-sm">{t(language, 'online')} ({onlineNums.length})</button>
-              <button onClick={() => setPicked(new Set(Array.from({ length: 25 }, (_, i) => i + 1)))} className="btn-ghost btn-sm">{t(language, 'selectAll')}</button>
+              <button onClick={() => setPicked(new Set(activeNums))} className="btn-ghost btn-sm">{t(language, 'selectAll')}</button>
               <button onClick={() => setPicked(new Set())} className="btn-ghost btn-sm">{t(language, 'clear')}</button>
             </div>
             <div className="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 gap-1.5">
-              {Array.from({ length: 25 }, (_, i) => i + 1).map((n) => {
-                const c = cabins.find((x) => x.cabinNumber === n);
+              {active.map((c) => {
+                const n = c.cabinNumber;
                 const on = picked.has(n);
                 return (
-                  <button key={n} onClick={() => toggle(n)} title={c?.student?.name || tf(language, 'media.cabinN', { n })} aria-pressed={on}
+                  <button key={n} onClick={() => toggle(n)} title={c.student?.name || tf(language, 'media.cabinN', { n })} aria-pressed={on}
                     className={`relative py-2 rounded-lg border text-xs font-mono font-semibold transition-colors ${on ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-100' : 'bg-white/[0.03] border-white/10 text-slate-400 hover:text-white hover:border-white/20'}`}>
                     C-{String(n).padStart(2, '0')}
-                    <span className={`absolute top-1 end-1 w-1.5 h-1.5 rounded-full ${c?.online ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                    <span className={`absolute top-1 end-1 w-1.5 h-1.5 rounded-full ${c.online ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                   </button>
                 );
               })}
@@ -541,9 +545,9 @@ const ShareTab: React.FC<{ language: Language; cabins: Cabin[]; initialCabins?: 
 
       {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2" role="alert">{error}</div>}
 
-      <button onClick={share} disabled={busy || (target === 'CABINS' && picked.size === 0)} className="btn-primary btn-lg w-full">
+      <button onClick={share} disabled={busy || (target === 'CABINS' && chosen.length === 0)} className="btn-primary btn-lg w-full">
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" aria-hidden />}
-        {tf(language, 'media.shareNowTo', { target: target === 'ALL' ? t(language, 'allCabins') : tf(language, 'media.nCabinsSelected', { n: picked.size }) })}
+        {tf(language, 'media.shareNowTo', { target: target === 'ALL' ? t(language, 'allCabins') : tf(language, 'media.nCabinsSelected', { n: chosen.length }) })}
       </button>
     </div>
   );

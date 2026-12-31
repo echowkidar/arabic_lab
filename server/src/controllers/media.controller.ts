@@ -3,8 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
-import { emitTo, cabinRoom } from '../realtime.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
+import { emitTo, cabinRoom, studentsRoom } from '../realtime.js';
+import { isCabinNumber } from '../labs.js';
 import { clearMediaState, closeDocSessions } from '../socket.js';
 import { deleteMarks } from '../docMarks.js';
 
@@ -59,7 +60,7 @@ function view(m: any) {
 function parseCabins(s: string): number[] {
   try {
     const v = JSON.parse(s);
-    return Array.isArray(v) ? v.map(Number).filter((n) => n >= 1 && n <= 25) : [];
+    return Array.isArray(v) ? v.map(Number).filter(isCabinNumber) : [];
   } catch {
     return [];
   }
@@ -76,8 +77,8 @@ function covers(newer: ShareReach, older: ShareReach): boolean {
   return parseCabins(older.cabins).every((n) => reach.includes(n));
 }
 
-function shareRooms(share: { targetType: string; cabins: string }): string[] {
-  return share.targetType === 'ALL' ? ['students'] : parseCabins(share.cabins).map(cabinRoom);
+function shareRooms(labId: string, share: { targetType: string; cabins: string }): string[] {
+  return share.targetType === 'ALL' ? [studentsRoom(labId)] : parseCabins(share.cabins).map((n) => cabinRoom(labId, n));
 }
 
 export async function uploadMedia(req: AuthRequest, res: Response) {
@@ -89,6 +90,7 @@ export async function uploadMedia(req: AuthRequest, res: Response) {
     const ext = path.extname(req.file.originalname || '').toLowerCase();
     const item = await prisma.mediaItem.create({
       data: {
+        labId: labOf(req),
         title,
         filePath: req.file.path,
         mimeType: kind === 'DOCUMENT' ? DOC_MIME[ext] : req.file.mimetype,
@@ -107,9 +109,10 @@ export async function uploadMedia(req: AuthRequest, res: Response) {
   }
 }
 
-export async function listMedia(_req: AuthRequest, res: Response) {
+export async function listMedia(req: AuthRequest, res: Response) {
   try {
     const items = await prisma.mediaItem.findMany({
+      where: { labId: labOf(req) },
       orderBy: { createdAt: 'desc' },
       include: { _count: { select: { shares: { where: { active: true } } } } },
     });
@@ -123,7 +126,7 @@ export async function renameMedia(req: AuthRequest, res: Response) {
   try {
     const title = String(req.body?.title || '').trim().slice(0, 120);
     if (!title) return res.status(400).json({ error: 'Title is required.' });
-    const item = await prisma.mediaItem.update({ where: { id: String(req.params.id) }, data: { title } });
+    const item = await prisma.mediaItem.update({ where: { id: String(req.params.id), labId: labOf(req) }, data: { title } });
     return res.json({ media: view(item) });
   } catch {
     return res.status(404).json({ error: 'Not found' });
@@ -132,14 +135,14 @@ export async function renameMedia(req: AuthRequest, res: Response) {
 
 export async function deleteMedia(req: AuthRequest, res: Response) {
   try {
-    const item = await prisma.mediaItem.findUnique({ where: { id: String(req.params.id) }, include: { shares: true } });
+    const item = await prisma.mediaItem.findUnique({ where: { id: String(req.params.id), labId: labOf(req) }, include: { shares: true } });
     if (!item) return res.status(404).json({ error: 'Not found' });
     await prisma.mediaItem.delete({ where: { id: item.id } }); // cascades shares
     try { if (fs.existsSync(item.filePath)) fs.unlinkSync(item.filePath); } catch { /* noop */ }
     closeDocSessions(item.id);
     deleteMarks(item.id);
     const rooms = new Set<string>();
-    item.shares.filter((s) => s.active).forEach((s) => shareRooms(s).forEach((r) => rooms.add(r)));
+    item.shares.filter((s) => s.active).forEach((s) => shareRooms(item.labId, s).forEach((r) => rooms.add(r)));
     if (rooms.size) emitTo([...rooms], 'media:shares-updated', {});
     return res.json({ success: true });
   } catch (error: any) {
@@ -152,13 +155,14 @@ export async function shareMedia(req: AuthRequest, res: Response) {
     const mediaIds: string[] = Array.isArray(req.body?.mediaIds) ? req.body.mediaIds.map(String) : [];
     const targetType = req.body?.targetType === 'CABINS' ? 'CABINS' : 'ALL';
     const cabins = targetType === 'CABINS'
-      ? [...new Set((Array.isArray(req.body?.cabins) ? req.body.cabins : []).map(Number).filter((n: number) => n >= 1 && n <= 25))]
+      ? [...new Set((Array.isArray(req.body?.cabins) ? req.body.cabins : []).map(Number).filter(isCabinNumber))] as number[]
       : [];
     const wantSynced = req.body?.mode === 'synced';
     if (!mediaIds.length) return res.status(400).json({ error: 'Select at least one file.' });
     if (targetType === 'CABINS' && !cabins.length) return res.status(400).json({ error: 'Select at least one cabin.' });
 
-    const existing = await prisma.mediaItem.findMany({ where: { id: { in: mediaIds } }, select: { id: true, kind: true } });
+    const labId = labOf(req);
+    const existing = await prisma.mediaItem.findMany({ where: { labId, id: { in: mediaIds } }, select: { id: true, kind: true } });
     const created = await prisma.$transaction(existing.map((m) => prisma.mediaShare.create({
       data: { mediaId: m.id, targetType, cabins: JSON.stringify(cabins), mode: wantSynced && m.kind !== 'DOCUMENT' ? 'synced' : 'student', createdById: req.user!.id },
     })));
@@ -172,18 +176,17 @@ export async function shareMedia(req: AuthRequest, res: Response) {
       await prisma.mediaShare.updateMany({ where: { id: { in: replaced.map((s) => s.id) } }, data: { active: false } });
       replaced.forEach((s) => clearMediaState(s.mediaId));
     }
-    const rooms = targetType === 'ALL' ? ['students'] : cabins.map((n) => cabinRoom(n as number));
-    emitTo(rooms, 'media:shares-updated', { added: created.length });
+    emitTo(shareRooms(labId, { targetType, cabins: JSON.stringify(cabins) }), 'media:shares-updated', { added: created.length });
     return res.status(201).json({ shares: created });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
 }
 
-export async function listShares(_req: AuthRequest, res: Response) {
+export async function listShares(req: AuthRequest, res: Response) {
   try {
     const shares = await prisma.mediaShare.findMany({
-      where: { active: true },
+      where: { active: true, media: { labId: labOf(req) } },
       orderBy: { createdAt: 'desc' },
       include: { media: true },
     });
@@ -199,10 +202,10 @@ export async function listShares(_req: AuthRequest, res: Response) {
 
 export async function revokeShare(req: AuthRequest, res: Response) {
   try {
-    const share = await prisma.mediaShare.update({ where: { id: String(req.params.id) }, data: { active: false } });
+    const share = await prisma.mediaShare.update({ where: { id: String(req.params.id), media: { labId: labOf(req) } }, data: { active: false } });
     clearMediaState(share.mediaId);
     closeDocSessions(share.mediaId);
-    emitTo(shareRooms(share), 'media:shares-updated', {});
+    emitTo(shareRooms(labOf(req), share), 'media:shares-updated', {});
     return res.json({ success: true });
   } catch {
     return res.status(404).json({ error: 'Not found' });
@@ -214,7 +217,7 @@ export async function mySharedMedia(req: AuthRequest, res: Response) {
   try {
     const cabin = Number(req.user?.cabinNumber || 0);
     const shares = await prisma.mediaShare.findMany({
-      where: { active: true },
+      where: { active: true, media: { labId: labOf(req) } },
       orderBy: { createdAt: 'asc' },
       include: { media: true },
     });
@@ -237,13 +240,13 @@ export async function mySharedMedia(req: AuthRequest, res: Response) {
 }
 
 // Used by the stream controller to decide if a student may play an item.
-export async function isSharedWithCabin(mediaId: string, cabin: number): Promise<boolean> {
-  const shares = await prisma.mediaShare.findMany({ where: { mediaId, active: true } });
+export async function isSharedWithCabin(labId: string, mediaId: string, cabin: number): Promise<boolean> {
+  const shares = await prisma.mediaShare.findMany({ where: { mediaId, active: true, media: { labId } } });
   return shares.some((s) => s.targetType === 'ALL' || parseCabins(s.cabins).includes(cabin));
 }
 
 // Who controls a file in a cabin: the newest share that reaches it decides.
-export async function shareModeForCabin(mediaId: string, cabin: number): Promise<string | null> {
-  const shares = await prisma.mediaShare.findMany({ where: { mediaId, active: true }, orderBy: { createdAt: 'desc' } });
+export async function shareModeForCabin(labId: string, mediaId: string, cabin: number): Promise<string | null> {
+  const shares = await prisma.mediaShare.findMany({ where: { mediaId, active: true, media: { labId } }, orderBy: { createdAt: 'desc' } });
   return shares.find((s) => s.targetType === 'ALL' || parseCabins(s.cabins).includes(cabin))?.mode ?? null;
 }

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutGrid, Eye, Phone, RadioTower, Library, Inbox, Clapperboard, Users,
-  LogIn, Hand, Mic, Lock, AudioWaveform, BookOpen, Video,
+  LogIn, Hand, Mic, Lock, AudioWaveform, BookOpen, Video, BadgeCheck,
 } from 'lucide-react';
 import type { Language } from '../types';
 
@@ -98,9 +98,9 @@ export const professorHelp: HelpSection[] = [
         ur: '"سن رہے ہیں" بٹن سے طالب علم کا مائیکروفون سنیں یا بند کریں، اور کیمرہ بٹن سے اس کا ویب کیم دکھائیں یا چھپائیں۔',
       },
       {
-        en: 'Use the arrows next to "1 / 25" to move to the previous or next cabin without closing the window.',
-        ar: 'استخدم الأسهم بجانب «1 / 25» للانتقال إلى الكابينة السابقة أو التالية دون إغلاق النافذة.',
-        ur: '"1 / 25" کے ساتھ والے تیروں سے ونڈو بند کیے بغیر پچھلے یا اگلے کیبن پر جائیں۔',
+        en: 'Use the arrows next to "1 / 40" to move to the previous or next cabin without closing the window.',
+        ar: 'استخدم الأسهم بجانب «1 / 40» للانتقال إلى الكابينة السابقة أو التالية دون إغلاق النافذة.',
+        ur: '"1 / 40" کے ساتھ والے تیروں سے ونڈو بند کیے بغیر پچھلے یا اگلے کیبن پر جائیں۔',
       },
       {
         en: 'Press "Record" to save what you are watching. Press it again to stop; the video is saved under Recordings.',
@@ -400,6 +400,48 @@ export const professorHelp: HelpSection[] = [
         ur: '"کیبن کمپیوٹرز پر انسٹال" میں طلبہ کے نئے کمپیوٹرز کے لیے ونڈوز انسٹالر اور سیٹ اپ فائل ملتی ہے۔',
       },
     ],
+  },
+  {
+    id: 'license',
+    icon: BadgeCheck,
+    title: { en: 'Licence and cabins', ar: 'الترخيص والكبائن', ur: 'لائسنس اور کیبن' },
+    summary: {
+      en: 'Your licence key decides how many cabins are active.',
+      ar: 'مفتاح الترخيص يحدد عدد الكبائن المفعّلة.',
+      ur: 'آپ کی لائسنس کی طے کرتی ہے کہ کتنے کیبن فعال ہوں۔',
+    },
+    steps: [
+      {
+        en: 'A licence says how many cabins your lab can use. It is valid for a lifetime. The app owner issues the licence key.',
+        ar: 'يحدد الترخيص عدد الكبائن التي يمكن لمختبرك استخدامها، وصلاحيته مدى الحياة. مالك التطبيق هو من يصدر مفتاح الترخيص.',
+        ur: 'لائسنس بتاتا ہے کہ آپ کی لیب کتنے کیبن استعمال کر سکتی ہے۔ یہ تاحیات ہوتا ہے۔ لائسنس کی ایپ کا مالک جاری کرتا ہے۔',
+      },
+      {
+        en: 'Open "Licence", type or paste the key, press "Check key" to see what it gives, then press "Activate".',
+        ar: 'افتح «الترخيص»، واكتب المفتاح أو الصقه، واضغط «تحقق من المفتاح» لترى ما يمنحه، ثم اضغط «تفعيل».',
+        ur: '"لائسنس" کھولیں، کی لکھیں یا پیسٹ کریں، "کی چیک کریں" سے دیکھیں کہ اس سے کیا ملے گا، پھر "فعال کریں" دبائیں۔',
+      },
+      {
+        en: 'Keys add up: a key for 10 cabins and then a key for 20 cabins give you 30. Cabins are active from cabin 1 upwards.',
+        ar: 'المفاتيح تتجمع: مفتاح لعشر كبائن ثم مفتاح لعشرين يمنحانك 30. تُفعَّل الكبائن ابتداءً من الكابينة 1.',
+        ur: 'کیز جمع ہوتی ہیں: 10 کیبن کی ایک کی اور پھر 20 کی دوسری کی سے 30 کیبن ملتے ہیں۔ کیبن 1 سے آگے ترتیب سے فعال ہوتے ہیں۔',
+      },
+      {
+        en: 'Each cabin PC signs in with its cabin name (shown under "Licence") and the cabin password you chose.',
+        ar: 'يسجّل كل جهاز كابينة الدخول باسم الكابينة (الظاهر في «الترخيص») وكلمة مرور الكبائن التي اخترتها.',
+        ur: 'ہر کیبن پی سی اپنے کیبن کے نام ("لائسنس" میں لکھا ہوا) اور آپ کے رکھے ہوئے کیبن پاس ورڈ سے لاگ ان کرتا ہے۔',
+      },
+      {
+        en: '"Print licence" prints a one-page certificate with your licence details.',
+        ar: '«طباعة الترخيص» تطبع شهادة من صفحة واحدة بتفاصيل ترخيصك.',
+        ur: '"لائسنس پرنٹ کریں" سے آپ کے لائسنس کی تفصیل کا ایک صفحے کا سرٹیفکیٹ پرنٹ ہوتا ہے۔',
+      },
+    ],
+    tip: {
+      en: 'Inactive cabins that are already signed in become active by themselves after a key was entered.',
+      ar: 'الكبائن غير المفعّلة المسجَّلة الدخول تُفعَّل تلقائيًا بعد إدخال المفتاح.',
+      ur: 'جو غیر فعال کیبن پہلے سے لاگ ان ہیں وہ کی درج ہوتے ہی خود فعال ہو جاتے ہیں۔',
+    },
   },
 ];
 

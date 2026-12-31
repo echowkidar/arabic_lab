@@ -8,13 +8,60 @@ generator client {
   binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
 }
 
+// One laboratory. What a professor or a cabin sees always belongs to exactly one lab, although
+// all labs share this server and the university network.
+model Lab {
+  id          String     @id @default(uuid())
+  name        String
+  code        String     @unique // part of the cabins' sign-in names: "eng" -> "eng-cabin01"
+  department  String?
+  contact     String?
+  createdAt   DateTime   @default(now())
+
+  users       User[]
+  learners    Learner[]
+  media       MediaItem[]
+  licenses    License[]
+}
+
+// A licence key, made by the app owner and used once by one lab. It never expires. The active
+// keys of a lab add up: cabins 1 to the sum may be used.
+model License {
+  id           Int            @id @default(autoincrement()) // shown as "LIC-00012"
+  key          String         @unique // readable: the owner hands it out again, and it opens nothing twice
+  cabins       Int
+  labId        String?        // the lab that uses it or, before that, the only lab that may
+  lab          Lab?           @relation(fields: [labId], references: [id])
+  note         String?
+  issuedAt     DateTime       @default(now())
+  issuedBy     String
+  activatedAt  DateTime?
+  activatedBy  String?
+  blockedAt    DateTime?      // stopped by the owner, can be undone
+  blockReason  String?
+
+  events       LicenseEvent[]
+}
+
+model LicenseEvent {
+  id         String   @id @default(uuid())
+  licenseId  Int
+  license    License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  action     String   // "ISSUED" | "ACTIVATED" | "BLOCKED" | "UNBLOCKED"
+  actor      String   // name at that time
+  detail     String?
+  at         DateTime @default(now())
+}
+
 model User {
   id              String          @id @default(uuid())
+  labId           String?         // only the app owner has none; never changes
+  lab             Lab?            @relation(fields: [labId], references: [id], onDelete: Cascade)
   name            String
   username        String          @unique
   passwordHash    String
-  role            String          // "ADMIN" | "PROFESSOR" | "STUDENT"
-  cabinNumber     Int?            @unique
+  role            String          // "OWNER" | "ADMIN" | "PROFESSOR" | "STUDENT"
+  cabinNumber     Int?
   isActive        Boolean         @default(true)
   consentGivenAt  DateTime?
   allowPeerCalls  Boolean         @default(false) // professor lets this cabin call other cabins
@@ -27,6 +74,8 @@ model User {
   studentRecords  Recording[]     @relation("StudentRecord")
   monitoringLogsAsProf    MonitoringLog[] @relation("ProfLogs")
   monitoringLogsAsStudent MonitoringLog[] @relation("StudentLogs")
+
+  @@unique([labId, cabinNumber])
 }
 
 model Session {
@@ -69,10 +118,12 @@ model Recording {
 }
 
 // A student identity that is independent of the shared cabin login:
-// the same Roll No + PIN works from any cabin, on any day.
+// the same Roll No + PIN works from any cabin of the lab, on any day.
 model Learner {
   id              String             @id @default(uuid())
-  rollNo          String             @unique
+  labId           String
+  lab             Lab                @relation(fields: [labId], references: [id], onDelete: Cascade)
+  rollNo          String
   name            String
   pinHash         String
   failedAttempts  Int                @default(0)
@@ -81,6 +132,8 @@ model Learner {
 
   recordings      StudentRecording[]
   practiceSessions PracticeSession[]
+
+  @@unique([labId, rollNo])
 }
 
 model PracticeSession {
@@ -145,6 +198,8 @@ model StudentRecording {
 // Audio/video the professor uploads or records for the class.
 model MediaItem {
   id           String       @id @default(uuid())
+  labId        String
+  lab          Lab          @relation(fields: [labId], references: [id], onDelete: Cascade)
   title        String
   filePath     String       // absolute path on disk
   mimeType     String

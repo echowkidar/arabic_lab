@@ -3,9 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 import { LearnerRequest } from './learner.controller.js';
-import { emitTo, cabinRoom } from '../realtime.js';
+import { emitTo, cabinRoom, staffRoom } from '../realtime.js';
 import { studentRecDir, countWaitingRecordings } from './studentRecording.controller.js';
 import { shareModeForCabin } from './media.controller.js';
 
@@ -48,10 +48,11 @@ function isTrackLocked(t: { createdAt: Date }, s: ReviewState) {
 
 // The same rule over all sessions: reviewed ones with a track the professor has not heard yet.
 // Plain SQL because a Prisma filter cannot compare a track with its session.
-async function reviewedWithNewTrack() {
+async function reviewedWithNewTrack(labId: string) {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT s."id" FROM "PracticeSession" s JOIN "PracticeTrack" t ON t."sessionId" = s."id"
-    WHERE s."status" = 'REVIEWED' AND t."createdAt" > s."reviewedAt"
+      JOIN "Learner" l ON l."id" = s."learnerId"
+    WHERE l."labId" = ${labId} AND s."status" = 'REVIEWED' AND t."createdAt" > s."reviewedAt"
     GROUP BY s."id" ORDER BY s."updatedAt" DESC LIMIT ${MAX_LISTED}`;
   return rows.map((r) => r.id);
 }
@@ -65,8 +66,8 @@ function sessionView(s: any) {
   return { ...s, tracks: (s.tracks || []).map((t: any) => trackView(t, s)) };
 }
 
-function notifyUpdated(sessionId: string) {
-  emitTo('professors', 'practice:updated', { sessionId });
+function notifyUpdated(labId: string, sessionId: string) {
+  emitTo(staffRoom(labId), 'practice:updated', { sessionId });
 }
 
 function clamp(n: number, lo: number, hi: number) {
@@ -74,11 +75,11 @@ function clamp(n: number, lo: number, hi: number) {
 }
 
 // Validates a reference MediaItem for this student's cabin.
-async function resolveReference(id: string, cabin: number): Promise<{ ok: true; title: string; kind: string } | { ok: false; error: string }> {
-  const m = await prisma.mediaItem.findUnique({ where: { id }, select: { title: true, kind: true } });
+async function resolveReference(labId: string, id: string, cabin: number): Promise<{ ok: true; title: string; kind: string } | { ok: false; error: string }> {
+  const m = await prisma.mediaItem.findUnique({ where: { id, labId }, select: { title: true, kind: true } });
   if (!m) return { ok: false, error: 'Reference track not found.' };
   if (m.kind !== 'AUDIO' && m.kind !== 'VIDEO') return { ok: false, error: 'The reference must be an audio or video file.' };
-  const mode = await shareModeForCabin(id, cabin);
+  const mode = await shareModeForCabin(labId, id, cabin);
   if (!mode) return { ok: false, error: 'That file is not shared with your cabin.' };
   if (mode !== 'student') return { ok: false, error: 'Your professor controls this file. Choose a self-paced one.' };
   return { ok: true, title: m.title, kind: m.kind };
@@ -89,10 +90,11 @@ async function ownSession(req: LearnerRequest) {
   return s && s.learnerId === req.learnerId ? s : null;
 }
 
-async function fullSession(id: string, withLearner = false) {
+/** With `labId`: for the staff of that lab, and with the student's name. */
+async function fullSession(id: string, labId?: string) {
   return prisma.practiceSession.findUnique({
-    where: { id },
-    include: { tracks: tracksInclude, ...(withLearner ? { learner: { select: learnerSelect } } : {}) },
+    where: { id, ...(labId ? { learner: { labId } } : {}) },
+    include: { tracks: tracksInclude, ...(labId ? { learner: { select: learnerSelect } } : {}) },
   });
 }
 
@@ -112,7 +114,7 @@ export async function createSession(req: LearnerRequest, res: Response) {
     let ref: { referenceMediaId: string; referenceTitle: string; referenceKind: string } | null = null;
     if (req.body?.referenceMediaId) {
       const id = String(req.body.referenceMediaId);
-      const r = await resolveReference(id, cabin);
+      const r = await resolveReference(labOf(req), id, cabin);
       if (!r.ok) return res.status(400).json({ error: r.error });
       ref = { referenceMediaId: id, referenceTitle: r.title, referenceKind: r.kind };
     }
@@ -150,7 +152,7 @@ export async function createFromRecording(req: LearnerRequest, res: Response) {
       },
       include: { tracks: tracksInclude },
     });
-    notifyUpdated(s.id);
+    notifyUpdated(labOf(req), s.id);
     return res.status(201).json({ session: sessionView(s) });
   } catch (error: any) {
     if (copied) removeFile(copied);
@@ -197,13 +199,13 @@ export async function updateMine(req: LearnerRequest, res: Response) {
         Object.assign(data, { referenceMediaId: null, referenceTitle: null, referenceKind: null });
       } else {
         const id = String(req.body.referenceMediaId);
-        const r = await resolveReference(id, Number(req.user?.cabinNumber || 0));
+        const r = await resolveReference(labOf(req), id, Number(req.user?.cabinNumber || 0));
         if (!r.ok) return res.status(400).json({ error: r.error });
         Object.assign(data, { referenceMediaId: id, referenceTitle: r.title, referenceKind: r.kind });
       }
     }
     const s = await prisma.practiceSession.update({ where: { id: own.id }, data, include: { tracks: tracksInclude } });
-    notifyUpdated(s.id);
+    notifyUpdated(labOf(req), s.id);
     return res.json({ session: sessionView(s) });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -218,7 +220,7 @@ export async function removeMine(req: LearnerRequest, res: Response) {
     const tracks = await prisma.practiceTrack.findMany({ where: { sessionId: own.id }, select: { filePath: true } });
     await prisma.practiceSession.delete({ where: { id: own.id } });
     tracks.forEach((t) => removeFile(t.filePath));
-    emitTo('professors', 'practice:removed', { id: own.id });
+    emitTo(staffRoom(labOf(req)), 'practice:removed', { id: own.id });
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -253,7 +255,7 @@ export async function addTrack(req: LearnerRequest, res: Response) {
       },
     });
     await prisma.practiceSession.update({ where: { id: own.id }, data: { updatedAt: new Date() } });
-    notifyUpdated(own.id);
+    notifyUpdated(labOf(req), own.id);
     return res.status(201).json({ track: trackView(track, own) });
   } catch (error: any) {
     if (req.file) removeFile(req.file.path);
@@ -280,7 +282,7 @@ export async function updateTrack(req: LearnerRequest, res: Response) {
     if (b.offsetSec !== undefined && Number.isFinite(Number(b.offsetSec))) data.offsetSec = clamp(Number(b.offsetSec), 0, 36000);
     const updated = await prisma.practiceTrack.update({ where: { id: t.id }, data });
     await prisma.practiceSession.update({ where: { id: t.session.id }, data: { updatedAt: new Date() } });
-    notifyUpdated(t.session.id);
+    notifyUpdated(labOf(req), t.session.id);
     return res.json({ track: trackView(updated, t.session) });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -295,7 +297,7 @@ export async function removeTrack(req: LearnerRequest, res: Response) {
     await prisma.practiceTrack.delete({ where: { id: t.id } });
     removeFile(t.filePath);
     await prisma.practiceSession.update({ where: { id: t.session.id }, data: { updatedAt: new Date() } });
-    notifyUpdated(t.session.id);
+    notifyUpdated(labOf(req), t.session.id);
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -315,7 +317,7 @@ export async function submit(req: LearnerRequest, res: Response) {
       include: { tracks: tracksInclude, learner: { select: learnerSelect } },
     });
     const v = sessionView(s);
-    emitTo('professors', 'practice:submitted', { session: v });
+    emitTo(staffRoom(labOf(req)), 'practice:submitted', { session: v });
     return res.json({ session: v });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -324,10 +326,10 @@ export async function submit(req: LearnerRequest, res: Response) {
 
 // ---------- Professor / Admin ----------
 
-async function staffWhere(status: string) {
-  const where: any = {};
+async function staffWhere(labId: string, status: string) {
+  const where: any = { learner: { labId } };
   // A reviewed session with a new track waits for the professor again, and stays reviewed.
-  if (status === 'PENDING') where.OR = [{ status: { in: ['DRAFT', 'SUBMITTED'] } }, { id: { in: await reviewedWithNewTrack() } }];
+  if (status === 'PENDING') where.OR = [{ status: { in: ['DRAFT', 'SUBMITTED'] } }, { id: { in: await reviewedWithNewTrack(labId) } }];
   else if (status === 'REVIEWED') where.status = 'REVIEWED';
   where.tracks = { some: {} }; // nothing to listen to otherwise
   return where;
@@ -336,8 +338,8 @@ async function staffWhere(status: string) {
 /** For the number on the "Submissions" button: what the two lists show under "Pending". */
 export async function countPending(req: AuthRequest, res: Response) {
   try {
-    const recordings = await countWaitingRecordings();
-    const practice = await prisma.practiceSession.count({ where: await staffWhere('PENDING') });
+    const recordings = await countWaitingRecordings(labOf(req));
+    const practice = await prisma.practiceSession.count({ where: await staffWhere(labOf(req), 'PENDING') });
     return res.json({ recordings, practice });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -347,7 +349,7 @@ export async function countPending(req: AuthRequest, res: Response) {
 export async function listAll(req: AuthRequest, res: Response) {
   try {
     const rows = await prisma.practiceSession.findMany({
-      where: await staffWhere(String(req.query.status || '')),
+      where: await staffWhere(labOf(req), String(req.query.status || '')),
       orderBy: [{ updatedAt: 'desc' }],
       include: { tracks: tracksInclude, learner: { select: learnerSelect } },
       take: MAX_LISTED,
@@ -360,7 +362,7 @@ export async function listAll(req: AuthRequest, res: Response) {
 
 export async function getAny(req: AuthRequest, res: Response) {
   try {
-    const s = await fullSession(String(req.params.id), true);
+    const s = await fullSession(String(req.params.id), labOf(req));
     if (!s) return res.status(404).json({ error: 'Session not found.' });
     return res.json({ session: sessionView(s) });
   } catch (error: any) {
@@ -370,7 +372,7 @@ export async function getAny(req: AuthRequest, res: Response) {
 
 export async function review(req: AuthRequest, res: Response) {
   try {
-    const cur = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id) } });
+    const cur = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id), learner: { labId: labOf(req) } } });
     if (!cur) return res.status(404).json({ error: 'Session not found.' });
     const b = req.body || {};
     const data: any = { status: 'REVIEWED', reviewedAt: new Date() };
@@ -403,8 +405,8 @@ export async function review(req: AuthRequest, res: Response) {
       include: { tracks: tracksInclude, learner: { select: learnerSelect } },
     });
     const v = sessionView(s);
-    if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:reviewed', { session: v, learnerId: s.learnerId });
-    notifyUpdated(s.id); // the list may be open on another staff screen
+    if (s.cabinNumber) emitTo(cabinRoom(labOf(req), s.cabinNumber), 'practice:reviewed', { session: v, learnerId: s.learnerId });
+    notifyUpdated(labOf(req), s.id); // the list may be open on another staff screen
     return res.json({ session: v });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -413,12 +415,12 @@ export async function review(req: AuthRequest, res: Response) {
 
 export async function removeAny(req: AuthRequest, res: Response) {
   try {
-    const s = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id) }, include: { tracks: { select: { filePath: true } } } });
+    const s = await prisma.practiceSession.findUnique({ where: { id: String(req.params.id), learner: { labId: labOf(req) } }, include: { tracks: { select: { filePath: true } } } });
     if (!s) return res.status(404).json({ error: 'Session not found.' });
     await prisma.practiceSession.delete({ where: { id: s.id } });
     s.tracks.forEach((t) => removeFile(t.filePath));
-    emitTo('professors', 'practice:removed', { id: s.id }); // the list may be open on another staff screen
-    if (s.cabinNumber) emitTo(cabinRoom(s.cabinNumber), 'practice:removed', { id: s.id });
+    emitTo(staffRoom(labOf(req)), 'practice:removed', { id: s.id }); // the list may be open on another staff screen
+    if (s.cabinNumber) emitTo(cabinRoom(labOf(req), s.cabinNumber), 'practice:removed', { id: s.id });
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

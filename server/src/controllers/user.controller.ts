@@ -1,9 +1,10 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 import { revokeUserSessions } from '../socket.js';
 import { clearAttempts } from '../loginLimiter.js';
+import { MAX_CABINS_PER_LAB } from '../labs.js';
 
 /** A professor manages the cabin accounts; only an admin may change professors and admins. */
 function mayManage(actor: AuthRequest['user'], targetRole: string): boolean {
@@ -15,6 +16,7 @@ const STAFF_ONLY_ADMIN = 'Only an administrator can change this account.';
 export async function listUsers(req: AuthRequest, res: Response) {
   try {
     const users = await prisma.user.findMany({
+      where: { labId: labOf(req) },
       orderBy: [{ role: 'asc' }, { cabinNumber: 'asc' }],
       select: {
         id: true,
@@ -39,7 +41,7 @@ export async function resetPassword(req: AuthRequest, res: Response) {
     if (!userId || typeof newPassword !== 'string' || newPassword.length < 6) {
       return res.status(400).json({ error: 'User ID and minimum 6-character password required' });
     }
-    const target = await prisma.user.findUnique({ where: { id: String(userId) }, select: { role: true } });
+    const target = await prisma.user.findUnique({ where: { id: String(userId), labId: labOf(req) }, select: { role: true } });
     if (!target) return res.status(404).json({ error: 'User not found' });
     if (!mayManage(req.user, target.role)) return res.status(403).json({ error: STAFF_ONLY_ADMIN });
 
@@ -61,7 +63,7 @@ export async function resetPassword(req: AuthRequest, res: Response) {
 export async function toggleActive(req: AuthRequest, res: Response) {
   try {
     const { userId } = req.params;
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await prisma.user.findUnique({ where: { id: userId, labId: labOf(req) } });
     if (!user) return res.status(404).json({ error: 'User not found' });
     if (!mayManage(req.user, user.role)) return res.status(403).json({ error: STAFF_ONLY_ADMIN });
 
@@ -71,7 +73,7 @@ export async function toggleActive(req: AuthRequest, res: Response) {
       }
       if (user.role === 'ADMIN' || user.role === 'PROFESSOR') {
         const others = await prisma.user.count({
-          where: { id: { not: userId }, isActive: true, role: { in: ['ADMIN', 'PROFESSOR'] } },
+          where: { labId: user.labId, id: { not: userId }, isActive: true, role: { in: ['ADMIN', 'PROFESSOR'] } },
         });
         if (others === 0) {
           return res.status(409).json({ error: 'Cannot disable the last active admin/professor account.' });
@@ -95,17 +97,17 @@ export async function toggleActive(req: AuthRequest, res: Response) {
 export async function updateCabin(req: AuthRequest, res: Response) {
   try {
     const { userId, cabinNumber } = req.body || {};
-    const target = await prisma.user.findUnique({ where: { id: String(userId || '') }, select: { role: true } });
+    const target = await prisma.user.findUnique({ where: { id: String(userId || ''), labId: labOf(req) }, select: { role: true } });
     if (!target) return res.status(404).json({ error: 'User not found' });
     if (target.role !== 'STUDENT') return res.status(400).json({ error: 'Only cabin accounts can have a cabin number.' });
     let cabin: number | null = null;
     if (cabinNumber !== null && cabinNumber !== undefined && cabinNumber !== '') {
       cabin = Number(cabinNumber);
-      if (!Number.isInteger(cabin) || cabin < 1 || cabin > 25) {
-        return res.status(400).json({ error: 'Cabin number must be between 1 and 25.' });
+      if (!Number.isInteger(cabin) || cabin < 1 || cabin > MAX_CABINS_PER_LAB) {
+        return res.status(400).json({ error: `Cabin number must be between 1 and ${MAX_CABINS_PER_LAB}.` });
       }
       const holder = await prisma.user.findFirst({
-        where: { cabinNumber: cabin, id: { not: String(userId) } },
+        where: { labId: labOf(req), cabinNumber: cabin, id: { not: String(userId) } },
         select: { name: true },
       });
       if (holder) return res.status(409).json({ error: `Cabin ${cabin} is already assigned to ${holder.name}.` });

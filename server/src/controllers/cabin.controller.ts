@@ -1,24 +1,18 @@
 import { Response } from 'express';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 import { getConnectedCabinsState } from '../socket.js';
-import { emitTo, cabinRoom } from '../realtime.js';
+import { emitTo, cabinRoom, staffRoom } from '../realtime.js';
+import { cabinSlots, isCabinNumber } from '../labs.js';
 
 export async function updatePermissions(req: AuthRequest, res: Response) {
   try {
     const { cabins, allowPeerCalls, allowLogout } = req.body || {};
-    let nums: number[];
-    if (cabins === 'ALL') {
-      nums = Array.from({ length: 25 }, (_, i) => i + 1);
-    } else if (
-      Array.isArray(cabins) &&
-      cabins.length > 0 &&
-      cabins.every((n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 25)
-    ) {
-      nums = Array.from(new Set(cabins as number[]));
-    } else {
-      return res.status(400).json({ error: 'cabins must be "ALL" or an array of cabin numbers 1-25' });
+    if (cabins !== 'ALL' && !(Array.isArray(cabins) && cabins.length > 0 && cabins.every(isCabinNumber))) {
+      return res.status(400).json({ error: 'cabins must be "ALL" or an array of cabin numbers' });
     }
+    const labId = labOf(req);
+    const where = { labId, role: 'STUDENT', cabinNumber: cabins === 'ALL' ? { not: null } : { in: cabins as number[] } };
     const data: { allowPeerCalls?: boolean; allowLogout?: boolean } = {};
     if (allowPeerCalls !== undefined) {
       if (typeof allowPeerCalls !== 'boolean') return res.status(400).json({ error: 'allowPeerCalls must be boolean' });
@@ -32,23 +26,20 @@ export async function updatePermissions(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Nothing to update' });
     }
 
-    await prisma.user.updateMany({
-      where: { role: 'STUDENT', cabinNumber: { in: nums } },
-      data,
-    });
+    await prisma.user.updateMany({ where, data });
 
     const updated = await prisma.user.findMany({
-      where: { role: 'STUDENT', cabinNumber: { in: nums } },
+      where,
       orderBy: { cabinNumber: 'asc' },
       select: { cabinNumber: true, allowPeerCalls: true, allowLogout: true },
     });
     for (const u of updated) {
-      emitTo(cabinRoom(u.cabinNumber as number), 'cabin:permissions', {
+      emitTo(cabinRoom(labId, u.cabinNumber as number), 'cabin:permissions', {
         allowPeerCalls: u.allowPeerCalls,
         allowLogout: u.allowLogout,
       });
     }
-    emitTo('professors', 'cabin:permissions-updated', { cabins: updated });
+    emitTo(staffRoom(labId), 'cabin:permissions-updated', { cabins: updated });
     return res.json({ cabins: updated });
   } catch (error: any) {
     console.error('updatePermissions error:', error);
@@ -58,8 +49,10 @@ export async function updatePermissions(req: AuthRequest, res: Response) {
 
 export async function listCabins(req: AuthRequest, res: Response) {
   try {
+    const labId = labOf(req);
+    const limit = req.user!.cabinLimit;
     const students = await prisma.user.findMany({
-      where: { role: 'STUDENT', cabinNumber: { not: null } },
+      where: { labId, role: 'STUDENT', cabinNumber: { not: null } },
       orderBy: { cabinNumber: 'asc' },
       select: {
         id: true,
@@ -77,17 +70,18 @@ export async function listCabins(req: AuthRequest, res: Response) {
     // connection id or live status.
     if (req.user?.role === 'STUDENT') {
       return res.json({
-        cabins: students.map((s) => ({ cabinNumber: s.cabinNumber, student: { name: s.name, cabinNumber: s.cabinNumber } })),
+        cabins: students.filter((s) => s.cabinNumber! <= limit).map((s) => ({ cabinNumber: s.cabinNumber, student: { name: s.name, cabinNumber: s.cabinNumber } })),
       });
     }
 
-    const liveStates = getConnectedCabinsState();
+    const liveStates = getConnectedCabinsState(labId);
 
-    // Map 25 cabins
     const cabins = [];
-    for (let i = 1; i <= 25; i++) {
+    for (let i = 1; i <= cabinSlots(limit); i++) {
+      const licensed = i <= limit;
       const student = students.find((s) => s.cabinNumber === i);
-      const live = liveStates[i] || {
+      // A cabin that has just lost its licence is still being disconnected: not online any more.
+      const live = (licensed && liveStates[i]) || {
         online: false,
         socketId: null,
         audioLevel: 0,
@@ -95,13 +89,16 @@ export async function listCabins(req: AuthRequest, res: Response) {
         handRaised: false,
         isScreenShared: false,
         isWebcamActive: false,
-        lastActive: null,
+        screenData: null,
       };
 
       cabins.push({
         cabinNumber: i,
+        licensed,
         student: student || null,
-        status: !student?.isActive
+        status: !licensed
+          ? 'LOCKED'
+          : !student?.isActive
           ? 'DISABLED'
           : live.online
           ? live.inCall
@@ -115,7 +112,7 @@ export async function listCabins(req: AuthRequest, res: Response) {
         handRaised: live.handRaised,
         isScreenShared: live.isScreenShared,
         isWebcamActive: live.isWebcamActive,
-        screenData: live.screenData || null,
+        screenData: live.screenData,
       });
     }
 

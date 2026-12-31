@@ -2,7 +2,7 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
-import { signUserToken, signDeviceToken, knownDevice } from '../session.js';
+import { signUserToken, signDeviceToken, knownDevice, accountView, recordSignIn } from '../session.js';
 import { revokeUserSessions } from '../socket.js';
 import { startAttempt, clearAttempts, waitMessage } from '../loginLimiter.js';
 
@@ -15,6 +15,7 @@ export async function login(req: AuthRequest, res: Response) {
 
     const user = await prisma.user.findUnique({
       where: { username: username.toLowerCase().trim() },
+      include: { lab: true },
     });
 
     if (!user) {
@@ -50,28 +51,12 @@ export async function login(req: AuthRequest, res: Response) {
       });
     }
 
-    // Log session
-    await prisma.session.create({
-      data: {
-        userId: user.id,
-        deviceInfo: req.headers['user-agent'] || 'Web Client',
-        ipAddress: req.ip || req.socket.remoteAddress,
-      },
-    });
+    await recordSignIn(user.id, req);
 
     return res.json({
       token: signUserToken(user),
       deviceToken: device ? deviceToken : signDeviceToken(user.id),
-      user: {
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        role: user.role,
-        cabinNumber: user.cabinNumber,
-        hasConsented: Boolean(consentGivenAt),
-        allowPeerCalls: user.allowPeerCalls,
-        allowLogout: user.allowLogout,
-      },
+      user: await accountView({ ...user, consentGivenAt }),
     });
   } catch (error: any) {
     console.error('Login error:', error);
@@ -97,21 +82,10 @@ export async function me(req: AuthRequest, res: Response) {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
     const user = await prisma.user.findUnique({
       where: { id: req.user.id },
-      select: {
-        id: true,
-        name: true,
-        username: true,
-        role: true,
-        cabinNumber: true,
-        isActive: true,
-        consentGivenAt: true,
-        createdAt: true,
-        allowPeerCalls: true,
-        allowLogout: true,
-      },
+      include: { lab: true },
     });
     if (!user) return res.status(404).json({ error: 'User not found' });
-    return res.json({ user, hasConsented: Boolean(user.consentGivenAt) });
+    return res.json({ user: await accountView(user), hasConsented: Boolean(user.consentGivenAt) });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
@@ -153,20 +127,11 @@ export async function changePassword(req: AuthRequest, res: Response) {
 export async function refresh(req: AuthRequest, res: Response) {
   try {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id }, include: { lab: true } });
     if (!user || !user.isActive) return res.status(401).json({ error: 'ACCOUNT_DISABLED' });
     return res.json({
       token: signUserToken(user),
-      user: {
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        role: user.role,
-        cabinNumber: user.cabinNumber,
-        hasConsented: Boolean(user.consentGivenAt),
-        allowPeerCalls: user.allowPeerCalls,
-        allowLogout: user.allowLogout,
-      },
+      user: await accountView(user),
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

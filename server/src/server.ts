@@ -7,7 +7,7 @@ import { Server as SocketIOServer } from 'socket.io';
 
 import './config.js'; // first: loads .env and the login key
 import { setupSocketServer } from './socket.js';
-import { authenticateToken, requireRole } from './middleware/auth.js';
+import { authenticateAccount, authenticateToken, requireRole } from './middleware/auth.js';
 import * as authController from './controllers/auth.controller.js';
 import * as cabinController from './controllers/cabin.controller.js';
 import * as userController from './controllers/user.controller.js';
@@ -18,6 +18,8 @@ import * as learnerController from './controllers/learner.controller.js';
 import * as studentRecController from './controllers/studentRecording.controller.js';
 import * as practiceController from './controllers/practice.controller.js';
 import * as streamController from './controllers/stream.controller.js';
+import * as licenseController from './controllers/license.controller.js';
+import * as ownerController from './controllers/owner.controller.js';
 import { setRealtime } from './realtime.js';
 import { receiveTrack, sendTrack, uploadLiveTrack } from './liveTracks.js';
 
@@ -292,13 +294,33 @@ timeout /t 5
 
 // --- AUTH ROUTES ---
 app.post('/api/auth/login', authController.login);
-app.get('/api/auth/me', authenticateToken, authController.me);
-app.post('/api/auth/refresh', authenticateToken, authController.refresh);
-app.post('/api/auth/consent', authenticateToken, authController.giveConsent);
-app.post('/api/auth/change-password', authenticateToken, authController.changePassword);
+app.get('/api/auth/me', authenticateAccount, authController.me);
+app.post('/api/auth/refresh', authenticateAccount, authController.refresh);
+app.post('/api/auth/consent', authenticateAccount, authController.giveConsent);
+app.post('/api/auth/change-password', authenticateAccount, authController.changePassword);
+
+// --- APP OWNER: labs and licence keys ---
+const owner = [authenticateToken, requireRole('OWNER')];
+app.get('/api/owner/overview', ...owner, ownerController.overview);
+app.post('/api/owner/labs', ...owner, ownerController.createLab);
+app.patch('/api/owner/labs/:id', ...owner, ownerController.updateLab);
+app.delete('/api/owner/labs/:id', ...owner, ownerController.deleteLab);
+app.post('/api/owner/labs/:id/professors', ...owner, ownerController.addProfessor);
+app.post('/api/owner/users/:id/password', ...owner, ownerController.setPassword);
+app.patch('/api/owner/users/:id/active', ...owner, ownerController.setActive);
+app.post('/api/owner/licenses', ...owner, ownerController.issueLicense);
+app.patch('/api/owner/licenses/:id', ...owner, ownerController.blockLicense);
+
+// --- LICENCE OF A LAB (Professor / Admin) ---
+app.get('/api/license', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), licenseController.show);
+app.post('/api/license/check', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), licenseController.check);
+app.post('/api/license/activate', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), licenseController.activate);
+app.post('/api/license/register', licenseController.register); // a new lab, with its first key
 
 // --- CABIN ROUTES ---
-app.get('/api/cabins', authenticateToken, cabinController.listCabins);
+// The app owner belongs to no lab: every route below is for the people of a lab.
+const labMember = [authenticateToken, requireRole('PROFESSOR', 'ADMIN', 'STUDENT')];
+app.get('/api/cabins', ...labMember, cabinController.listCabins);
 
 // --- USER MANAGEMENT ROUTES (Professor / Admin) ---
 app.get('/api/users', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), userController.listUsers);
@@ -374,7 +396,7 @@ app.delete('/api/media-shares/:id', ...staff, mediaController.revokeShare);
 app.get('/api/media-shares/mine', ...student, mediaController.mySharedMedia);
 
 // --- SIGNED FILE STREAMING (audio/video players) ---
-app.get('/api/files/sign', authenticateToken, streamController.signFile);
+app.get('/api/files/sign', ...labMember, streamController.signFile);
 app.get('/api/files/stream/:type/:id', streamController.streamFile);
 
 // Last stop for errors: a short answer, never a stack trace with server paths.

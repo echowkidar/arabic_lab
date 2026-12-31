@@ -12,6 +12,7 @@ import { ProfessorDocViewer } from './student/ProfessorDocViewer';
 import { ConnectionBadge } from './common/ConnectionBadge';
 import { lockLearner, getLearnerSession } from '../services/learnerSession';
 import { t, tf } from '../i18n';
+import { labLine } from '../services/labLine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
 import { holdRefresh } from '../services/autoRefresh';
 import { useMicSwitch } from '../services/useMicSwitch';
@@ -35,6 +36,9 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   const [handRaised, setHandRaised] = useState(false);
   const [micVolume, setMicVolume] = useState(0);
   const [selectedPeerCabin, setSelectedPeerCabin] = useState<number>(cabinNumber === 1 ? 2 : 1);
+  // Classmates who can be called: the other active cabins.
+  const peers = Array.from({ length: user.lab?.cabinLimit ?? 0 }, (_, i) => i + 1).filter((n) => n !== cabinNumber);
+  const peerCabin = peers.includes(selectedPeerCabin) ? selectedPeerCabin : peers[0];
   const [activeExerciseTab, setActiveExerciseTab] = useState<'quran' | 'dialogue' | 'grammar'>('quran');
   const [hardwareOk, setHardwareOk] = useState(false);
   const [hardwareError, setHardwareError] = useState<string | null>(null);
@@ -391,7 +395,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
               <h2 className="text-xl font-semibold text-white font-arabic truncate">{user.name}</h2>
               <ConnectionBadge language={language} />
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">{t(language, 'student.university')}</p>
+            <p className="text-xs text-slate-400 mt-0.5">{labLine(language, user.lab)}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -457,7 +461,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           <div className={eyebrow}>{t(language, 'student.fromProfessor')}</div>
           <MaterialsPlayer language={language} professorInCall={professorInCall} onNewMaterial={() => showToast(t(language, 'newMaterial'))} />
 
-          {user.allowPeerCalls && (<>
+          {user.allowPeerCalls && peerCabin !== undefined && (<>
           <div className={eyebrow}>{t(language, 'student.withClassmate')}</div>
           <div className="glass-panel p-4">
             <div className="flex items-center gap-2 mb-1"><Users className="w-4 h-4 text-slate-400" aria-hidden /><h3 className="text-sm font-semibold text-white font-arabic">{t(language, 'student.talkCabin')}</h3></div>
@@ -465,12 +469,12 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
             <div className="space-y-3">
               <div>
                 <label className="field-label" htmlFor="peer-cabin">{t(language, 'student.cabinLabel')}</label>
-                <select id="peer-cabin" value={selectedPeerCabin} onChange={(e) => setSelectedPeerCabin(Number(e.target.value))} className="input">
-                  {Array.from({ length: 25 }).map((_, i) => { const n = i + 1; if (n === cabinNumber) return null; return <option key={n} value={n}>{tf(language, 'student.cabinN', { n: String(n).padStart(2, '0') })}</option>; })}
+                <select id="peer-cabin" value={peerCabin} onChange={(e) => setSelectedPeerCabin(Number(e.target.value))} className="input">
+                  {peers.map((n) => <option key={n} value={n}>{tf(language, 'student.cabinN', { n: String(n).padStart(2, '0') })}</option>)}
                 </select>
               </div>
-              <button onClick={() => onStartCall(selectedPeerCabin, 'VIDEO')} className="btn-call w-full">
-                <Video className="w-4 h-4" aria-hidden /><span>{tf(language, 'student.callCabinN', { n: String(selectedPeerCabin).padStart(2, '0') })}</span>
+              <button onClick={() => onStartCall(peerCabin, 'VIDEO')} className="btn-call w-full">
+                <Video className="w-4 h-4" aria-hidden /><span>{tf(language, 'student.callCabinN', { n: String(peerCabin).padStart(2, '0') })}</span>
               </button>
             </div>
           </div>

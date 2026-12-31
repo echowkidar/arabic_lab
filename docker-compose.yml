@@ -14,6 +14,7 @@ services:
       # Passwords and keys come from the .env file next to this one (see .env.example).
       # Never write them here: this file is in git.
       - JWT_SECRET=${JWT_SECRET:-}
+      - OWNER_PASSWORD=${OWNER_PASSWORD:-}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - PROFESSOR_PASSWORD=${PROFESSOR_PASSWORD:-}
       - CABIN_PASSWORD=${CABIN_PASSWORD:-}

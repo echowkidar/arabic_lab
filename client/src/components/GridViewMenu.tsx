@@ -7,13 +7,13 @@ export type GridCols = 'auto' | 2 | 3 | 4 | 5 | 6;
 export interface GridPrefs { cols: GridCols; cabins: number[] | null } // null = all cabins
 
 const KEY = 'arabic_lab_grid_v1';
-const ALL = Array.from({ length: 25 }, (_, i) => i + 1);
+const numbers = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
 
 export function loadGridPrefs(): GridPrefs {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || 'null');
     const cols: GridCols = [2, 3, 4, 5, 6].includes(v?.cols) ? v.cols : 'auto';
-    const cabins = Array.isArray(v?.cabins) ? v.cabins.map(Number).filter((n: number) => n >= 1 && n <= 25) : null;
+    const cabins = Array.isArray(v?.cabins) ? v.cabins.map(Number).filter((n: number) => Number.isInteger(n) && n >= 1) : null;
     return { cols, cabins: cabins && cabins.length ? cabins : null };
   } catch {
     return { cols: 'auto', cabins: null };
@@ -37,17 +37,32 @@ export function useEffectiveCols(cols: GridCols): number | null {
   return Math.min(cols, cap);
 }
 
-const PRESETS: { key: string; range: number[] | null }[] = [
-  { key: 'core.gridAll', range: null },
-  { key: 'core.grid1to10', range: ALL.slice(0, 10) },
-  { key: 'core.grid11to20', range: ALL.slice(10, 20) },
-  { key: 'core.grid21to25', range: ALL.slice(20) },
-];
+/** All, the active cabins (1..limit), then tens: 1–10, 11–20 … up to the last cabin. */
+function presets(language: Language, count: number, limit: number): { label: string; range: number[] | null }[] {
+  return [
+    { label: t(language, 'core.gridAll'), range: null },
+    ...(limit > 0 ? [{ label: t(language, 'core.gridActive'), range: numbers(1, limit) }] : []),
+    ...numbers(1, Math.ceil(count / 10)).map((i) => {
+      const from = i * 10 - 9, to = Math.min(i * 10, count);
+      return { label: `${from}–${to}`, range: numbers(from, to) };
+    }),
+  ];
+}
 
-export const GridViewMenu: React.FC<{ prefs: GridPrefs; onChange: (p: GridPrefs) => void; language: Language }> = ({ prefs, onChange, language }) => {
+interface GridViewMenuProps {
+  prefs: GridPrefs;
+  onChange: (p: GridPrefs) => void;
+  language: Language;
+  /** Cabins on the professor's screen, and how many of them (from 1) are active. */
+  count: number;
+  limit: number;
+}
+
+export const GridViewMenu: React.FC<GridViewMenuProps> = ({ prefs, onChange, language, count, limit }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
-  const shown = prefs.cabins ?? ALL;
+  const all = numbers(1, count);
+  const shown = prefs.cabins ? all.filter((n) => prefs.cabins!.includes(n)) : all;
   const customised = prefs.cols !== 'auto' || prefs.cabins !== null;
 
   useEffect(() => {
@@ -60,7 +75,7 @@ export const GridViewMenu: React.FC<{ prefs: GridPrefs; onChange: (p: GridPrefs)
   }, [open]);
 
   const setCabins = (list: number[] | null) => {
-    const clean = list && list.length && list.length < 25 ? [...new Set(list)].sort((a, b) => a - b) : null;
+    const clean = list && list.length && list.length < count ? [...new Set(list)].sort((a, b) => a - b) : null;
     onChange({ ...prefs, cabins: clean });
   };
   const toggle = (n: number) => {
@@ -77,7 +92,7 @@ export const GridViewMenu: React.FC<{ prefs: GridPrefs; onChange: (p: GridPrefs)
         className={`btn-outline ${customised ? '!border-emerald-400/50' : ''}`} title={t(language, 'core.gridTitle')}>
         <LayoutGrid className="w-4 h-4 text-slate-400" aria-hidden />
         <span>{t(language, 'core.gridView')}</span>
-        {prefs.cabins && <span className="count-chip is-alert">{prefs.cabins.length}</span>}
+        {prefs.cabins && <span className="count-chip is-alert">{shown.length}</span>}
       </button>
 
       {open && (
@@ -104,18 +119,18 @@ export const GridViewMenu: React.FC<{ prefs: GridPrefs; onChange: (p: GridPrefs)
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="field-label !mb-0">{t(language, 'core.gridShowCabins')}</span>
-              <span className="text-[11px] text-slate-500">{tf(language, 'core.gridShowing', { n: shown.length })}</span>
+              <span className="text-[11px] text-slate-500">{tf(language, 'core.gridShowing', { n: shown.length, total: count })}</span>
             </div>
             <div className="flex flex-wrap gap-1.5 mb-2.5">
-              {PRESETS.map((p) => (
-                <button key={p.key} type="button" onClick={() => setCabins(p.range)}
+              {presets(language, count, limit).map((p) => (
+                <button key={p.label} type="button" onClick={() => setCabins(p.range)}
                   className={`btn-outline btn-sm ${samePreset(p.range) ? '!border-emerald-400/60 !bg-emerald-500/10 !text-emerald-300' : ''}`}>
-                  {t(language, p.key as Parameters<typeof t>[1])}
+                  <bdi>{p.label}</bdi>
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {ALL.map((n) => {
+            <div className="grid grid-cols-5 gap-1.5 max-h-48 overflow-y-auto p-px">
+              {all.map((n) => {
                 const on = shown.includes(n);
                 return (
                   <button key={n} type="button" onClick={() => toggle(n)} aria-pressed={on}

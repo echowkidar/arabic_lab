@@ -1,4 +1,5 @@
-export type Role = 'ADMIN' | 'PROFESSOR' | 'STUDENT';
+/** OWNER runs the app itself: labs and licence keys, never a lab's own work. */
+export type Role = 'OWNER' | 'ADMIN' | 'PROFESSOR' | 'STUDENT';
 export type Language = 'en' | 'ar' | 'ur';
 
 export interface User {
@@ -13,10 +14,27 @@ export interface User {
   createdAt?: string;
   allowPeerCalls?: boolean;
   allowLogout?: boolean;
+  /** The lab this account belongs to; null for the owner. */
+  lab?: LabInfo | null;
+  /** false: a cabin that no licence key covers yet. It stays signed in and waits. */
+  licensed?: boolean;
+}
+
+export interface LabInfo {
+  id: string;
+  name: string;
+  code: string;
+  department: string | null;
+  /** Cabins 1..cabinLimit are active (sum of the lab's active keys, 0 without a key). */
+  cabinLimit: number;
+  /** Cabins shown on the professor's screen, active or not (at least 40). */
+  cabinSlots: number;
 }
 
 export interface Cabin {
   cabinNumber: number;
+  /** Covered by a licence key. Everything else about an unlicensed cabin is "off". */
+  licensed: boolean;
   student: {
     id: string;
     name: string;
@@ -27,7 +45,7 @@ export interface Cabin {
     allowPeerCalls?: boolean;
     allowLogout?: boolean;
   } | null;
-  status: 'ONLINE' | 'OFFLINE' | 'IN_CALL' | 'DISABLED';
+  status: 'ONLINE' | 'OFFLINE' | 'IN_CALL' | 'DISABLED' | 'LOCKED';
   online: boolean;
   socketId: string | null;
   audioLevel: number; // 0..100

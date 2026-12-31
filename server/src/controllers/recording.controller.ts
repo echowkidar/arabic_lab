@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 
 const uploadDir = path.resolve(process.cwd(), process.env.RECORDINGS_DIR || './uploads/recordings');
 if (!fs.existsSync(uploadDir)) {
@@ -26,6 +26,9 @@ export const uploadRecordingMiddleware = multer({
   limits: { fileSize: 500 * 1024 * 1024 }, // 500MB max
 }).single('video');
 
+/** A recording belongs to the lab of the professor who made it. */
+const ofLab = (req: AuthRequest) => ({ professor: { labId: labOf(req) } });
+
 export async function uploadRecording(req: AuthRequest, res: Response) {
   try {
     if (!req.file) {
@@ -39,14 +42,10 @@ export async function uploadRecording(req: AuthRequest, res: Response) {
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    // Resolve studentId from cabinNumber if not direct UUID
-    let resolvedStudentId = studentId;
-    if (!resolvedStudentId && cabinNumber) {
-      const student = await prisma.user.findFirst({
-        where: { cabinNumber: Number(cabinNumber) },
-      });
-      if (student) resolvedStudentId = student.id;
-    }
+    // The student by id or by cabin number, in this lab only
+    const student = studentId || cabinNumber
+      ? await prisma.user.findFirst({ where: { labId: labOf(req), ...(studentId ? { id: String(studentId) } : { cabinNumber: Number(cabinNumber) }) } })
+      : null;
 
     const recordingTitle =
       title ||
@@ -55,7 +54,7 @@ export async function uploadRecording(req: AuthRequest, res: Response) {
     const recording = await prisma.recording.create({
       data: {
         title: recordingTitle,
-        studentId: resolvedStudentId || null,
+        studentId: student?.id ?? null,
         recordedBy,
         filePath: `/uploads/recordings/${req.file.filename}`,
         durationSec: durationSec ? Number(durationSec) : 0,
@@ -78,6 +77,7 @@ export async function uploadRecording(req: AuthRequest, res: Response) {
 export async function listRecordings(req: AuthRequest, res: Response) {
   try {
     const recordings = await prisma.recording.findMany({
+      where: ofLab(req),
       orderBy: { createdAt: 'desc' },
       include: {
         student: { select: { id: true, name: true, cabinNumber: true, username: true } },
@@ -102,11 +102,11 @@ export async function updateRecording(req: AuthRequest, res: Response) {
     }
     const d = Number(req.body?.durationSec);
     if (Number.isFinite(d) && d > 0 && d < 24 * 3600) {
-      const current = await prisma.recording.findUnique({ where: { id }, select: { durationSec: true } });
+      const current = await prisma.recording.findUnique({ where: { id, ...ofLab(req) }, select: { durationSec: true } });
       if (current && !(current.durationSec > 0)) data.durationSec = Math.round(d);
     }
     if (!Object.keys(data).length) return res.status(400).json({ error: 'Nothing to update.' });
-    const recording = await prisma.recording.update({ where: { id }, data });
+    const recording = await prisma.recording.update({ where: { id, ...ofLab(req) }, data });
     return res.json({ recording });
   } catch {
     return res.status(404).json({ error: 'Recording not found' });
@@ -116,7 +116,7 @@ export async function updateRecording(req: AuthRequest, res: Response) {
 export async function deleteRecording(req: AuthRequest, res: Response) {
   try {
     const { id } = req.params;
-    const recording = await prisma.recording.findUnique({ where: { id } });
+    const recording = await prisma.recording.findUnique({ where: { id, ...ofLab(req) } });
     if (!recording) return res.status(404).json({ error: 'Recording not found' });
 
     // Remove local file if exists

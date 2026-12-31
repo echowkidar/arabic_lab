@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 import { JWT_SECRET } from '../config.js';
 import { isSharedWithCabin } from './media.controller.js';
 
@@ -32,26 +32,27 @@ export async function signFile(req: AuthRequest, res: Response) {
     const id = String(req.query.id || '');
     if (!id || (type !== 'student' && type !== 'media' && type !== 'track' && type !== 'recording')) return res.status(400).json({ error: 'Bad request' });
 
+    const labId = labOf(req); // a file of another lab does not exist for this one
     if (type === 'student') {
-      const rec = await prisma.studentRecording.findUnique({ where: { id }, select: { learnerId: true } });
+      const rec = await prisma.studentRecording.findUnique({ where: { id, learner: { labId } }, select: { learnerId: true } });
       if (!rec) return res.status(404).json({ error: 'Not found' });
       if (!isStaff(req.user?.role) && learnerIdFromHeader(req) !== rec.learnerId) {
         return res.status(403).json({ error: 'PIN_REQUIRED', message: 'Only the owner (with PIN) or the professor can play this.' });
       }
     } else if (type === 'recording') {
-      const r = await prisma.recording.findUnique({ where: { id }, select: { id: true } });
+      const r = await prisma.recording.findUnique({ where: { id, professor: { labId } }, select: { id: true } });
       if (!r) return res.status(404).json({ error: 'Not found' });
       if (!isStaff(req.user?.role)) return res.status(403).json({ error: 'Staff only.' });
     } else if (type === 'track') {
-      const tr = await prisma.practiceTrack.findUnique({ where: { id }, select: { session: { select: { learnerId: true } } } });
+      const tr = await prisma.practiceTrack.findUnique({ where: { id, session: { learner: { labId } } }, select: { session: { select: { learnerId: true } } } });
       if (!tr) return res.status(404).json({ error: 'Not found' });
       if (!isStaff(req.user?.role) && learnerIdFromHeader(req) !== tr.session.learnerId) {
         return res.status(403).json({ error: 'PIN_REQUIRED', message: 'Only the owner (with PIN) or the professor can play this.' });
       }
     } else {
-      const item = await prisma.mediaItem.findUnique({ where: { id }, select: { id: true } });
+      const item = await prisma.mediaItem.findUnique({ where: { id, labId }, select: { id: true } });
       if (!item) return res.status(404).json({ error: 'Not found' });
-      if (!isStaff(req.user?.role) && !(await isSharedWithCabin(id, Number(req.user?.cabinNumber || 0)))) {
+      if (!isStaff(req.user?.role) && !(await isSharedWithCabin(labId, id, Number(req.user?.cabinNumber || 0)))) {
         return res.status(403).json({ error: 'This file is not shared with your cabin.' });
       }
     }

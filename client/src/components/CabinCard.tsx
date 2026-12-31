@@ -1,6 +1,6 @@
 import React from 'react';
 import { Cabin, Language } from '../types';
-import { Eye, Video, Phone, Mic, Hand, Monitor, Camera, FileUp, Layers } from 'lucide-react';
+import { Eye, Video, Phone, Mic, Hand, Monitor, Camera, FileUp, Layers, Lock, KeyRound } from 'lucide-react';
 import { t, tf } from '../i18n';
 import { openCabinTracks, useCabinTracks } from '../services/liveTracks';
 
@@ -9,6 +9,8 @@ interface CabinCardProps {
   onMonitor: (cabin: Cabin) => void;
   onCall: (cabin: Cabin, type: 'VIDEO' | 'AUDIO') => void;
   onShareFiles?: (cabin: Cabin) => void;
+  /** Shown on a cabin that no licence key covers. */
+  onActivate?: () => void;
   /** 'lg' when the professor shows few cards per row: bigger text and buttons. */
   size?: 'md' | 'lg' | 'xl';
   /** Stretch to the grid cell's height (fit-to-screen layout): the screen preview takes the free space. */
@@ -16,7 +18,7 @@ interface CabinCardProps {
   language: Language;
 }
 
-export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, language, size = 'md', fill = false }) => {
+export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, onActivate, language, size = 'md', fill = false }) => {
   const tracks = useCabinTracks(cabin.cabinNumber);
   const isSpeaking = cabin.online && cabin.audioLevel > 20;
   const hasLiveScreen = Boolean(cabin.online && cabin.screenData);
@@ -35,6 +37,37 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
   const lg = size !== 'md';
   const xl = size === 'xl';
   const level = cabin.online ? Math.max(0, Math.min(100, cabin.audioLevel || 0)) : 0;
+
+  // Not covered by a licence key: the same shape as a live card (the grid stays even), but calm.
+  if (cabin.licensed === false) {
+    const btn = `${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`;
+    return (
+      <article className={`glass-card relative flex flex-col overflow-hidden ${fill ? 'h-full' : ''}`} aria-label={tf(language, 'core.cabinN', { n: cabinPad })}>
+        <div className={`flex items-center gap-3 opacity-60 ${lg ? 'px-4 pt-4 pb-3' : 'px-3 pt-3 pb-2.5'}`}>
+          <div className={`shrink-0 rounded-lg flex items-center justify-center ring-1 bg-white/[0.05] ring-white/10 text-slate-400 ${xl ? 'w-14 h-14' : lg ? 'w-12 h-12' : 'w-10 h-10'}`}>
+            <Lock className="w-4 h-4" aria-hidden />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className={`font-semibold text-slate-100 truncate leading-snug ${xl ? 'text-xl' : lg ? 'text-base' : 'text-[14px]'}`}>{tf(language, 'core.cabinN', { n: cabinPad })}</h3>
+            <span className="status-badge mt-1 status-offline">{t(language, 'core.notActive')}</span>
+          </div>
+        </div>
+        <div className={`${lg ? 'mx-4' : 'mx-3'} rounded-lg ring-1 ring-white/10 media-empty opacity-60 ${fill ? 'flex-1 min-h-0' : 'aspect-video'} flex flex-col items-center justify-center gap-1.5 px-3 text-center`}>
+          <span className={`media-empty-icon is-muted ${lg ? '' : 'is-sm'}`}><Lock className={lg ? 'w-6 h-6' : 'w-[18px] h-[18px]'} aria-hidden /></span>
+          <span className={`media-empty-sub leading-snug ${xl ? 'text-base' : lg ? 'text-[13px]' : 'text-xs'}`}>{t(language, 'core.cabinNotCovered')}</span>
+        </div>
+        {/* Invisible: keeps the height of the mic level row */}
+        <div className={`invisible ${lg ? 'px-4 pt-3' : 'px-3 pt-2.5'}`} aria-hidden><span className="text-[11px]">0%</span></div>
+        <div className={`grid mt-auto ${lg ? 'gap-2 p-4' : 'gap-1.5 p-3'}`}>
+          <button onClick={onActivate} className={`btn-outline ${btn}`}>
+            <KeyRound className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.activateWithKey')}</span>
+          </button>
+          {/* A live card has two rows of buttons here */}
+          {!xl && <span className={`btn-outline invisible ${btn}`} aria-hidden>&nbsp;</span>}
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article

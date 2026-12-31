@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { User, Language } from '../types';
-import { RadioTower, Clapperboard, Users, LogOut, Languages, Monitor, Library, Inbox, CircleHelp } from 'lucide-react';
+import { RadioTower, Clapperboard, Users, LogOut, Languages, Monitor, Library, Inbox, CircleHelp, BadgeCheck } from 'lucide-react';
 import { helpUi, pick } from '../help/content';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
 import { ThemeToggle } from './common/ThemeToggle';
 import { MicSettings } from './common/MicSettings';
 import { t, tf } from '../i18n';
+import { labLine } from '../services/labLine';
 
 interface NavbarProps {
   user: User;
@@ -17,6 +18,7 @@ interface NavbarProps {
   pendingSubmissions?: number;
   onOpenRecordings: () => void;
   onOpenAdmin?: () => void;
+  onOpenLicense?: () => void;
   onOpenHelp?: () => void;
   recordingsCount: number;
   language: Language;
@@ -24,7 +26,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  user, onLogout, onOpenBroadcast, onOpenMedia, onOpenSubmissions, pendingSubmissions = 0, onOpenRecordings, onOpenAdmin, onOpenHelp,
+  user, onLogout, onOpenBroadcast, onOpenMedia, onOpenSubmissions, pendingSubmissions = 0, onOpenRecordings, onOpenAdmin, onOpenLicense, onOpenHelp,
   recordingsCount, language, onSelectLanguage,
 }) => {
   const [appVersion, setAppVersion] = useState<string>(APP_VERSION);
@@ -56,7 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-400 truncate">
-            {t(language, 'core.institution')}
+            {labLine(language, user.lab)}
           </p>
           <p className="text-[10px] leading-tight text-slate-400 opacity-60 truncate">
             {t(language, 'core.developedBy')}
@@ -95,6 +97,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         {(user.role === 'PROFESSOR' || user.role === 'ADMIN') && onOpenAdmin && (
           <button onClick={onOpenAdmin} className="btn-outline" title={t(language, 'core.usersTip')}>
             <Users className="w-4 h-4 text-slate-400" aria-hidden /><span>{t(language, 'core.users')}</span>
+          </button>
+        )}
+
+        {onOpenLicense && (
+          <button onClick={onOpenLicense} className="btn-ghost" title={t(language, 'core.licenceTip')} aria-label={t(language, 'core.licence')}>
+            <BadgeCheck className="w-4 h-4" aria-hidden /><span className="hidden xl:inline">{t(language, 'core.licence')}</span>
           </button>
         )}
 

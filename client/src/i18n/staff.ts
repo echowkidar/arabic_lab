@@ -51,7 +51,7 @@ export const staff = {
   'staff.actAudio': { en: 'Listened to audio', ar: 'استمع إلى الصوت', ur: 'آڈیو سنی' },
   'staff.actWebcam': { en: 'Viewed webcam', ar: 'شاهد الكاميرا', ur: 'کیمرہ دیکھا' },
   'staff.newPin': { en: 'New PIN', ar: 'رمز سري جديد', ur: 'نیا PIN' },
-  'staff.depTitle': { en: 'Install on all 25 cabin PCs over your network', ar: 'التثبيت على أجهزة الكبائن الـ 25 عبر الشبكة المحلية', ur: 'نیٹ ورک کے ذریعے تمام 25 کیبن پی سیز پر انسٹال کریں' },
+  'staff.depTitle': { en: 'Install on all cabin PCs over your network', ar: 'التثبيت على جميع أجهزة الكبائن عبر الشبكة المحلية', ur: 'نیٹ ورک کے ذریعے تمام کیبن پی سیز پر انسٹال کریں' },
   'staff.depSub': { en: 'No USB drive needed. Each cabin PC can download and set up the Arabic Language Lab app directly from this server in a few seconds.', ar: 'لا حاجة إلى فلاش ميموري. يستطيع كل جهاز كابينة تنزيل تطبيق مختبر اللغة العربية وتثبيته مباشرة من هذا الخادم خلال ثوانٍ.', ur: 'یو ایس بی ڈرائیو کی ضرورت نہیں۔ ہر کیبن پی سی چند سیکنڈ میں اسی سرور سے عربک لینگویج لیب ایپ ڈاؤن لوڈ اور سیٹ اپ کر سکتا ہے۔' },
   'staff.batTitle': { en: 'Quick setup script (.bat)', ar: 'سكربت التثبيت السريع (.bat)', ur: 'فوری سیٹ اپ اسکرپٹ (.bat)' },
   'staff.batSub': { en: 'Recommended for setting up many PCs quickly', ar: 'مُوصى به لتجهيز عدة أجهزة بسرعة', ur: 'بہت سے پی سیز جلدی سیٹ اپ کرنے کے لیے تجویز کردہ' },

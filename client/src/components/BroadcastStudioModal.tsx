@@ -14,6 +14,8 @@ import { MicSettings } from './common/MicSettings';
 interface BroadcastStudioModalProps {
   onClose: () => void;
   language: Language;
+  /** Cabins 1..cabinLimit are active: only they can be chosen. */
+  cabinLimit: number;
   currentUser?: User;
   /** A call or monitor is open: a student's voice is playing on our speakers. */
   studentAudioPlaying?: boolean;
@@ -21,7 +23,7 @@ interface BroadcastStudioModalProps {
   onRecording?: (state: 'saving' | 'saved' | 'failed') => void;
 }
 
-export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, currentUser, studentAudioPlaying = false, onRecording }) => {
+export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onClose, language, cabinLimit, currentUser, studentAudioPlaying = false, onRecording }) => {
   const professorName = currentUser?.name || t(language, 'psProfessor');
 
   const [isBroadcasting, setIsBroadcasting] = useState(false);
@@ -392,7 +394,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
           <div className="px-5 py-3 border-b border-white/10 flex items-center gap-3 overflow-x-auto">
             <span className="text-sm text-slate-400 flex items-center gap-1.5 whitespace-nowrap"><Users className="w-4 h-4" aria-hidden="true" />{t(language, 'staff.bsChooseLabel')}</span>
             <div className="flex items-center gap-1.5 flex-wrap">
-              {Array.from({ length: 25 }).map((_, i) => { const n = i + 1; const sel = selectedCabins.includes(n); return (
+              {Array.from({ length: cabinLimit }).map((_, i) => { const n = i + 1; const sel = selectedCabins.includes(n); return (
                 <button key={n} onClick={() => toggleCabin(n)} aria-pressed={sel} className={`text-xs font-medium px-2 py-1 rounded-lg border ${sel ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200' : 'border-white/10 text-slate-400 hover:text-white hover:border-white/20'}`}>{String(n).padStart(2, '0')}</button>
               ); })}
             </div>

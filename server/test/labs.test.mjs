@@ -1,0 +1,364 @@
+// Licence keys and the separation of labs, tested against a running server with an empty database:
+//   npm test        (builds nothing itself: run "npm run build" first)
+// Everything happens in a temporary folder; the real database and files are not touched.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { io } from 'socket.io-client';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'labs-test-'));
+const PORT = 5600 + Math.floor(Math.random() * 300);
+const BASE = `http://127.0.0.1:${PORT}`;
+const env = {
+  ...process.env, PORT: String(PORT), DATABASE_URL: `file:${path.join(dir, 'test.db').replace(/\\/g, '/')}`,
+  JWT_SECRET: 'only-for-this-test-0123456789-0123456789',
+  OWNER_PASSWORD: 'owner-pass', ADMIN_PASSWORD: 'admin-pass', PROFESSOR_PASSWORD: 'prof-pass', CABIN_PASSWORD: 'cabin-pass',
+  RECORDINGS_DIR: path.join(dir, 'recordings'), MEDIA_DIR: path.join(dir, 'media'), STUDENT_REC_DIR: path.join(dir, 'student'),
+};
+let server;
+const sockets = [];
+
+async function api(token, method, url, body) {
+  const form = body instanceof FormData;
+  const res = await fetch(`${BASE}/api${url}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token.token ?? token}` } : {}), ...(token?.learner ? { 'X-Learner-Token': token.learner } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },
+    body: form ? body : body && JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+}
+async function ok(token, method, url, body) {
+  const r = await api(token, method, url, body);
+  assert.ok(r.status < 300, `${method} ${url} -> ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+}
+async function login(username, password) {
+  const { token, user } = await ok(null, 'POST', '/auth/login', { username, password });
+  return { token, user };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A page: signed in to the realtime connection, remembering everything it is sent. */
+async function page(who, register = true) {
+  const s = io(BASE, { auth: { token: who.token }, transports: ['websocket'], reconnection: false, forceNew: true });
+  sockets.push(s);
+  const got = [];
+  s.onAny((event, data) => got.push({ event, data }));
+  await new Promise((resolve, reject) => { s.once('connect', resolve); s.once('connect_error', reject); });
+  if (register) { s.emit('register-session', {}); await wait(80); }
+  return {
+    s, got, id: s.id,
+    send: (event, data) => s.emit(event, data),
+    all: (event) => got.filter((g) => g.event === event),
+    forget: () => { got.length = 0; },
+  };
+}
+
+// Lab A is the first lab of a new installation, lab B is made by the owner, lab C starts by itself.
+const A = {}, B = {};
+let owner;
+
+before(async () => {
+  const node = (...args) => execFileSync(process.execPath, args, { cwd: root, env, stdio: 'pipe' });
+  node('dist/migrate.js');
+  node(path.join(root, 'node_modules/prisma/build/index.js'), 'db', 'push', '--skip-generate');
+  node('dist/seed.js');
+  server = spawn(process.execPath, ['dist/server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  server.stdout.on('data', (d) => { log += d; });
+  server.stderr.on('data', (d) => { log += d; });
+  for (let i = 0; ; i++) {
+    if (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)) break;
+    if (i > 100) throw new Error(`The server did not start:\n${log}`);
+    await wait(100);
+  }
+  owner = await login('owner', 'owner-pass');
+  A.prof = await login('professor', 'prof-pass');
+});
+
+after(async () => {
+  sockets.forEach((s) => s.disconnect());
+  if (server) { server.kill(); await new Promise((r) => server.once('exit', r)); }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('without a key every cabin is shown and none is active', async () => {
+  const { cabins } = await ok(A.prof, 'GET', '/cabins');
+  assert.equal(cabins.length, 40);
+  assert.ok(cabins.every((c) => c.status === 'LOCKED' && !c.licensed));
+  assert.equal((await ok(A.prof, 'GET', '/license')).status, 'INACTIVE');
+  // The professor's own part works from the start.
+  await ok(A.prof, 'GET', '/media');
+  await ok(A.prof, 'GET', '/recordings');
+});
+
+test('a cabin without a licence can sign in and wait, and nothing else', async () => {
+  A.cabin1 = await login('cabin01', 'cabin-pass');
+  assert.equal(A.cabin1.user.licensed, false);
+  await ok(A.cabin1, 'GET', '/auth/me');
+  for (const url of ['/cabins', '/media-shares/mine', '/files/sign?type=media&id=x']) {
+    const r = await api(A.cabin1, 'GET', url);
+    assert.deepEqual([r.status, r.body.error], [403, 'CABIN_LOCKED'], url);
+  }
+  const prof = await page(A.prof);
+  const cabin = await page(A.cabin1);
+  prof.forget();
+  cabin.send('raise-hand', {});
+  cabin.send('call-user-request', { callType: 'VIDEO', roomId: 'locked-call' });
+  cabin.send('rtc:signal', { toSocketId: prof.id, sessionId: 'x', purpose: 'call' });
+  await wait(150);
+  assert.deepEqual(prof.got, []);
+});
+
+test('only the owner hands out keys', async () => {
+  for (const who of [A.prof, A.cabin1, null]) {
+    assert.ok([401, 403].includes((await api(who, 'POST', '/owner/licenses', { cabins: 10 })).status));
+    assert.ok([401, 403].includes((await api(who, 'GET', '/owner/overview')).status));
+  }
+  for (const cabins of [0, -5, 101, 2.5, '20', null]) assert.equal((await api(owner, 'POST', '/owner/licenses', { cabins })).status, 400);
+  for (const url of ['/cabins', '/media', '/recordings', '/users', '/license', '/learners', '/audit']) {
+    assert.equal((await api(owner, 'GET', url)).status, 403, `the owner sees nothing of a lab: ${url}`);
+  }
+});
+
+test('a key activates its cabins at once, a second one adds to them', async () => {
+  const waiting = await page(A.cabin1);
+  const { license } = await ok(owner, 'POST', '/owner/licenses', { cabins: 10, note: 'first' });
+  assert.match(license.key, /^ALAB(-[2-9A-HJ-NP-Z]{5}){4}$/);
+  assert.deepEqual(await ok(A.prof, 'POST', '/license/check', { key: license.key }), { cabins: 10, currentLimit: 0, newLimit: 10, newAccounts: 0 });
+  await ok(A.prof, 'POST', '/license/activate', { key: ` ${license.key.toLowerCase().replace(/-/g, ' ')} ` });
+  await wait(100);
+  assert.equal(waiting.all('license:changed').length, 1);
+  assert.equal((await ok(A.cabin1, 'GET', '/auth/me')).user.licensed, true);
+  waiting.send('register-session', {});
+  await wait(100);
+  let { cabins } = await ok(A.prof, 'GET', '/cabins');
+  assert.equal(cabins[0].status, 'ONLINE');
+  assert.equal(cabins[9].status, 'OFFLINE');
+  assert.equal(cabins[10].status, 'LOCKED');
+
+  // 10 + 20 = 30: cabins 26 to 30 have no account yet and need a password
+  const second = (await ok(owner, 'POST', '/owner/licenses', { cabins: 20, labId: 'main' })).license;
+  assert.equal((await ok(A.prof, 'POST', '/license/check', { key: second.key })).newAccounts, 5);
+  assert.equal((await api(A.prof, 'POST', '/license/activate', { key: second.key })).body.error, 'PASSWORD_NEEDED');
+  const done = await ok(A.prof, 'POST', '/license/activate', { key: second.key, cabinPassword: 'new-cabins' });
+  assert.deepEqual(done.createdAccounts, ['cabin26', 'cabin27', 'cabin28', 'cabin29', 'cabin30']);
+  assert.equal(done.license.cabinLimit, 30);
+  assert.equal(done.license.licenses.length, 2);
+  assert.ok(!JSON.stringify(done).includes(second.key), 'the professor gets the key masked');
+  assert.equal((await login('cabin30', 'new-cabins')).user.licensed, true);
+  A.license = second;
+});
+
+test('wrong, used, stopped and foreign keys are refused', async () => {
+  const refused = async (key, code) => assert.equal((await api(A.prof, 'POST', '/license/activate', { key, cabinPassword: 'secret1' })).body.error, code);
+  await refused('hello', 'KEY_INVALID');
+  await refused(A.license.key.slice(0, -1) + (A.license.key.endsWith('A') ? 'B' : 'A'), 'KEY_INVALID');
+  await refused({ $ne: null }, 'KEY_INVALID');
+  await refused(A.license.key, 'KEY_USED');
+  const { license } = await ok(owner, 'POST', '/owner/licenses', { cabins: 5 });
+  await ok(owner, 'PATCH', `/owner/licenses/${license.id}`, { blocked: true, reason: 'mistake' });
+  await refused(license.key, 'KEY_BLOCKED');
+  // Two people with the same key at the same moment: one of them gets it.
+  await ok(owner, 'PATCH', `/owner/licenses/${license.id}`, { blocked: false });
+  const both = await Promise.all([1, 2].map(() => api(A.prof, 'POST', '/license/activate', { key: license.key, cabinPassword: 'secret1' })));
+  assert.equal(both.filter((r) => r.status === 200).length, 1);
+  assert.equal((await ok(A.prof, 'GET', '/license')).cabinLimit, 35);
+  await ok(owner, 'PATCH', `/owner/licenses/${license.id}`, { blocked: true });
+});
+
+test('the owner makes a second lab', async () => {
+  const form = { name: 'English Language Lab', code: 'eng', professorName: 'Prof. B', username: 'prof.b', password: 'prof-b-pass' };
+  const { lab } = await ok(owner, 'POST', '/owner/labs', form);
+  B.id = lab.id;
+  assert.equal((await api(owner, 'POST', '/owner/labs', { ...form, username: 'other' })).body.error, 'CODE_TAKEN');
+  assert.equal((await api(owner, 'POST', '/owner/labs', { ...form, code: 'eng2' })).body.error, 'USERNAME_TAKEN');
+  assert.equal((await api(owner, 'POST', '/owner/labs', { ...form, code: 'eng2', username: 'cabin77' })).body.error, 'USERNAME_INVALID');
+  B.prof = await login('prof.b', 'prof-b-pass');
+  // A key made for lab B is of no use in lab A.
+  const { license } = await ok(owner, 'POST', '/owner/licenses', { cabins: 3, labId: B.id });
+  assert.equal((await api(A.prof, 'POST', '/license/check', { key: license.key })).body.error, 'KEY_OTHER_LAB');
+  assert.equal((await api(null, 'POST', '/license/register', { key: license.key })).body.error, 'KEY_OTHER_LAB');
+  const { createdAccounts } = await ok(B.prof, 'POST', '/license/activate', { key: license.key, cabinPassword: 'eng-cabins' });
+  assert.deepEqual(createdAccounts, ['eng-cabin01', 'eng-cabin02', 'eng-cabin03']);
+  B.cabin1 = await login('eng-cabin01', 'eng-cabins');
+});
+
+test('files, students and accounts of a lab do not exist for another lab', async () => {
+  // Lab A fills everything there is.
+  const upload = (field, name, type, more = {}) => {
+    const f = new FormData();
+    Object.entries(more).forEach(([k, v]) => f.set(k, v));
+    f.set(field, new Blob(['x'.repeat(2000)], { type }), name);
+    return f;
+  };
+  const media = (await ok(A.prof, 'POST', '/media', upload('media', 'a.mp3', 'audio/mpeg', { title: 'A only' }))).media;
+  const doc = (await ok(A.prof, 'POST', '/media', upload('media', 'a.pdf', 'application/pdf'))).media;
+  const share = (await ok(A.prof, 'POST', '/media-shares', { mediaIds: [media.id, doc.id], targetType: 'ALL' })).shares[0];
+  const recording = (await ok(A.prof, 'POST', '/recordings/upload', upload('video', 'a.webm', 'video/webm', { cabinNumber: '1' }))).recording;
+  const reg = await ok(A.cabin1, 'POST', '/learners/register', { rollNo: 'R1', name: 'Student A', pin: '1234' });
+  const studentA = { ...A.cabin1, learner: reg.learnerToken };
+  const voice = (await ok(studentA, 'POST', '/student-recordings', upload('audio', 'v.webm', 'audio/webm'))).recording;
+  const practice = (await ok(studentA, 'POST', `/practice/sessions/mine/from-recording/${voice.id}`)).session;
+  await ok(A.prof, 'POST', '/audit/log', { cabinNumber: 1, action: 'SCREEN_VIEW' });
+  Object.assign(A, { media, doc });
+  const cabinUser = (await ok(A.prof, 'GET', '/users')).users.find((u) => u.username === 'cabin01');
+
+  // Lab B sees empty lists ...
+  for (const [url, field] of [['/media', 'media'], ['/media-shares', 'shares'], ['/recordings', 'recordings'], ['/learners', 'learners'],
+    ['/student-recordings', 'recordings'], ['/practice/sessions', 'sessions'], ['/audit', 'logs']]) {
+    assert.deepEqual((await ok(B.prof, 'GET', url))[field], [], url);
+    assert.ok((await ok(A.prof, 'GET', url))[field].length > 0, `lab A still sees ${url}`);
+  }
+  assert.deepEqual(await ok(B.prof, 'GET', '/submissions/pending'), { recordings: 0, practice: 0 });
+  assert.deepEqual((await ok(B.cabin1, 'GET', '/media-shares/mine')).items, []);
+  assert.ok((await ok(B.prof, 'GET', '/users')).users.every((u) => /^(prof\.b|eng-cabin)/.test(u.username)));
+  assert.deepEqual((await ok(B.cabin1, 'GET', '/cabins')).cabins.length, 3);
+
+  // ... and cannot use an id it should not know.
+  const closed = [
+    ['PATCH', `/media/${media.id}`, { title: 'taken' }], ['DELETE', `/media/${media.id}`], ['DELETE', `/media-shares/${share.id}`],
+    ['PATCH', `/recordings/${recording.id}`, { title: 'taken' }], ['DELETE', `/recordings/${recording.id}`],
+    ['POST', `/learners/${reg.learner.id}/reset-pin`, { pin: '9999' }],
+    ['PATCH', `/student-recordings/${voice.id}/grade`, { marks: 1 }], ['PATCH', `/student-recordings/${voice.id}/lock`, { locked: true }],
+    ['DELETE', `/student-recordings/${voice.id}`],
+    ['GET', `/practice/sessions/${practice.id}`], ['PATCH', `/practice/sessions/${practice.id}/review`, { marks: 1 }], ['DELETE', `/practice/sessions/${practice.id}`],
+    ['POST', '/users/reset-password', { userId: cabinUser.id, newPassword: 'taken-over' }], ['PATCH', `/users/${cabinUser.id}/toggle-active`],
+    ['PATCH', '/users/update-cabin', { userId: cabinUser.id, cabinNumber: 9 }],
+    ['GET', `/files/sign?type=media&id=${media.id}`], ['GET', `/files/sign?type=recording&id=${recording.id}`],
+    ['GET', `/files/sign?type=student&id=${voice.id}`], ['GET', `/files/sign?type=track&id=${practice.tracks[0].id}`],
+  ];
+  for (const [method, url, body] of closed) assert.equal((await api(B.prof, method, url, body)).status, 404, `${method} ${url}`);
+  assert.equal((await api(B.cabin1, 'GET', `/files/sign?type=media&id=${media.id}`)).status, 404);
+  assert.deepEqual((await ok(B.prof, 'POST', '/media-shares', { mediaIds: [media.id], targetType: 'ALL' })).shares, []);
+  assert.equal((await api(B.prof, 'POST', '/audit/log', { studentId: cabinUser.id })).status, 400);
+
+  // The same Roll No is a different student there, and a PIN from lab A opens nothing in lab B.
+  assert.equal((await api({ ...B.cabin1, learner: reg.learnerToken }, 'GET', '/student-recordings/mine')).status, 401);
+  assert.equal((await api(B.cabin1, 'POST', '/learners/unlock', { rollNo: 'R1', pin: '1234' })).status, 404);
+  await ok(B.cabin1, 'POST', '/learners/register', { rollNo: 'R1', name: 'Student B', pin: '1234' });
+
+  // Permissions of "all cabins" are those of the own lab.
+  await ok(B.prof, 'PATCH', '/cabins/permissions', { cabins: 'ALL', allowPeerCalls: true });
+  assert.ok((await ok(A.prof, 'GET', '/cabins')).cabins.every((c) => !c.student?.allowPeerCalls));
+
+  // Everything is still there and unchanged.
+  assert.equal((await ok(A.prof, 'GET', '/media')).media.find((m) => m.id === media.id).title, 'A only');
+  await login('cabin01', 'cabin-pass');
+  await ok(A.cabin1, 'GET', `/files/sign?type=media&id=${media.id}`);
+});
+
+test('nothing said in the realtime connection of a lab reaches another lab', async () => {
+  const [cabinA, cabinB, profA, profB] = [await page(A.cabin1), await page(B.cabin1), await page(A.prof), await page(B.prof)];
+  const snapshot = profB.all('cabin-snapshot')[0].data;
+  assert.equal(snapshot[1].studentName, 'Cabin 01');
+  assert.equal(snapshot[1].socketId, cabinB.id, 'cabin 1 of lab B is not cabin 1 of lab A');
+  [profA, cabinA, profB, cabinB].forEach((p) => p.forget());
+
+  // Everything lab B can say, also with connection ids and file ids of lab A.
+  cabinB.send('raise-hand', {});
+  cabinB.send('audio-level-update', { level: 50 });
+  cabinB.send('cabin-screen-frame', { screenData: 'data:image/jpeg;base64,AAAA' });
+  cabinB.send('tracks:list', { tracks: [{ id: 't1', name: 'Track' }] });
+  cabinB.send('rtc:signal', { toSocketId: profA.id, sessionId: 's', purpose: 'call' });
+  cabinB.send('call-user-request', { callType: 'VIDEO', roomId: 'b-to-prof' });
+  cabinB.send('call-user-request', { callType: 'VIDEO', roomId: 'b-to-a', targetCabin: 2, targetSocketId: cabinA.id });
+  profB.send('rtc:signal', { toSocketId: cabinA.id, sessionId: 's', purpose: 'monitor' });
+  profB.send('monitor:request', { cabinNumber: 1, sessionId: 'm1' });
+  profB.send('broadcast:start', { type: 'ALL', title: 'B', options: { hasScreen: true } });
+  profB.send('media:control', { targets: 'ALL', mediaId: A.media.id, action: 'play', time: 0 });
+  profB.send('doc:open', { mediaId: A.doc.id, targets: 'ALL' });
+  profB.send('call-user-request', { callType: 'VIDEO', roomId: 'pb-1', targetCabin: 1 });
+  profB.send('call-user-request', { callType: 'VIDEO', roomId: 'pb-2', targetCabin: 9, targetSocketId: cabinA.id });
+  profB.send('tracks:control', { cabin: 1, action: 'play' });
+  await wait(400);
+  assert.deepEqual(profA.got, []);
+  assert.deepEqual(cabinA.got, []);
+  // It did work inside lab B.
+  for (const event of ['hand-raised', 'cabin-audio-level', 'cabin-screen-update', 'tracks:list', 'incoming-call', 'broadcast:targets']) assert.ok(profB.all(event).length, event);
+  for (const event of ['monitor:start', 'broadcast:incoming', 'incoming-call']) assert.ok(cabinB.all(event).length, event);
+  assert.equal(cabinB.all('media:control').length + cabinB.all('doc:open').length, 0, 'files of lab A do not open in lab B');
+
+  // A running call of lab A cannot be answered, replaced or ended from lab B.
+  profA.send('call-user-request', { callType: 'VIDEO', roomId: 'a-call', targetCabin: 1 });
+  await wait(100);
+  assert.equal(cabinA.all('incoming-call').length, 1);
+  profB.send('call-response', { roomId: 'a-call', accepted: true });
+  profB.send('call-user-request', { callType: 'VIDEO', roomId: 'a-call', targetCabin: 1 });
+  cabinA.send('call-response', { roomId: 'a-call', accepted: true });
+  await wait(100);
+  assert.equal(profA.all('call-response-received')[0].data.responderSocketId, cabinA.id);
+  profB.send('call-ended', { roomId: 'a-call' });
+  profB.send('call-ended', { roomId: 'x', targetSocketId: cabinA.id });
+  await wait(100);
+  assert.equal(profA.all('call-ended-by-peer').length + cabinA.all('call-ended-by-peer').length, 0);
+
+  // A professor of lab A who comes now is told nothing about lab B.
+  const late = await page(A.prof);
+  assert.equal(late.all('cabin-snapshot')[0].data[1].socketId, cabinA.id);
+  assert.deepEqual(late.all('tracks:all')[0].data, []);
+  const lateCabin = await page(await login('cabin02', 'cabin-pass'));
+  assert.equal(lateCabin.all('broadcast:incoming').length, 0);
+});
+
+test('a stopped key turns its cabins off at once, and on again', async () => {
+  const twelve = await login('cabin12', 'cabin-pass');
+  const cabin12 = await page(twelve);
+  const cabin1 = await page(A.cabin1);
+  cabin12.forget(); cabin1.forget();
+  const onlineInA = async (n) => (await ok(A.prof, 'GET', '/cabins')).cabins[n - 1].online;
+  assert.equal(await onlineInA(12), true);
+  await ok(owner, 'PATCH', `/owner/licenses/${A.license.id}`, { blocked: true, reason: 'not paid' });
+  assert.equal(await onlineInA(12), false, 'not online any more, even before its connection has ended');
+  await wait(350);
+  assert.equal(cabin12.s.connected, false);
+  assert.equal(cabin1.s.connected, true, 'cabins 1-10 have their own key');
+  assert.equal((await api(twelve, 'GET', '/cabins')).body.error, 'CABIN_LOCKED');
+  const view = await ok(A.prof, 'GET', '/license');
+  assert.equal(view.cabinLimit, 10);
+  assert.equal(view.licenses.find((l) => l.status === 'BLOCKED' && l.cabins === 20).blockReason, 'not paid');
+  const again = await page(twelve);
+  await ok(owner, 'PATCH', `/owner/licenses/${A.license.id}`, { blocked: false });
+  await wait(100);
+  assert.equal(again.all('license:changed').length, 1);
+  await ok(twelve, 'GET', '/cabins');
+  const { licenses } = await ok(owner, 'GET', '/owner/overview');
+  assert.deepEqual(licenses.find((l) => l.id === A.license.id).events.map((e) => e.action), ['ISSUED', 'ACTIVATED', 'BLOCKED', 'UNBLOCKED']);
+});
+
+test('a new lab starts by itself with its first key', async () => {
+  const { license } = await ok(owner, 'POST', '/owner/licenses', { cabins: 2 });
+  const form = { key: license.key, labName: 'Urdu Lab', code: 'urdu', professorName: 'Prof. C', username: 'prof.c', password: 'prof-c-pass', cabinPassword: 'urdu-cabins' };
+  assert.equal((await api(null, 'POST', '/license/register', { ...form, username: 'professor' })).body.error, 'USERNAME_TAKEN');
+  assert.equal((await api(null, 'POST', '/license/register', { ...form, cabinPassword: '123' })).body.error, 'PASSWORD_SHORT');
+  const c = await ok(null, 'POST', '/license/register', form);
+  assert.deepEqual(c.createdAccounts, ['urdu-cabin01', 'urdu-cabin02']);
+  assert.equal(c.user.lab.cabinLimit, 2);
+  assert.equal(c.user.role, 'PROFESSOR');
+  const { labs } = await ok(owner, 'GET', '/owner/overview');
+  assert.ok(labs.find((l) => l.code === 'urdu').professors[0].lastLoginAt);
+  assert.deepEqual((await ok(c, 'GET', '/media')).media, []);
+  assert.equal((await api(null, 'POST', '/license/register', { ...form, code: 'urdu2', username: 'prof.d' })).body.error, 'KEY_USED');
+});
+
+test('the owner looks after labs and professors', async () => {
+  const { lab } = await ok(owner, 'POST', '/owner/labs', { name: 'By mistake', code: 'oops', professorName: 'X', username: 'prof.x', password: 'prof-x-pass' });
+  const x = await login('prof.x', 'prof-x-pass');
+  assert.equal((await ok(owner, 'PATCH', `/owner/labs/${lab.id}`, { name: 'Renamed' })).lab.name, 'Renamed');
+  await ok(owner, 'POST', `/owner/users/${x.user.id}/password`, { newPassword: 'another-one' });
+  assert.equal((await api(x, 'GET', '/auth/me')).status, 403);
+  const again = await login('prof.x', 'another-one');
+  await ok(owner, 'PATCH', `/owner/users/${x.user.id}/active`, { isActive: false });
+  assert.equal((await api(again, 'GET', '/auth/me')).status, 401);
+  await ok(owner, 'DELETE', `/owner/labs/${lab.id}`);
+  assert.equal((await api(owner, 'DELETE', `/owner/labs/${B.id}`)).body.error, 'LAB_IN_USE');
+  assert.equal((await api(owner, 'DELETE', '/owner/labs/main')).body.error, 'LAB_IN_USE');
+  // Only professors and lab admins, never the owner's own or a cabin's account.
+  assert.equal((await api(owner, 'POST', `/owner/users/${owner.user.id}/password`, { newPassword: 'another-one' })).status, 404);
+  assert.equal((await api(owner, 'POST', `/owner/users/${A.cabin1.user.id}/password`, { newPassword: 'another-one' })).status, 404);
+});

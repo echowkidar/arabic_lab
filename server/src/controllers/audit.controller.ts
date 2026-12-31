@@ -1,10 +1,11 @@
 import { Response } from 'express';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 
 export async function listAuditLogs(req: AuthRequest, res: Response) {
   try {
     const logs = await prisma.monitoringLog.findMany({
+      where: { professor: { labId: labOf(req) } },
       take: 100,
       orderBy: { startedAt: 'desc' },
       include: {
@@ -25,22 +26,17 @@ export async function createAuditLog(req: AuthRequest, res: Response) {
 
     if (!professorId) return res.status(401).json({ error: 'Unauthorized' });
 
-    let resolvedStudentId = studentId;
-    if (!resolvedStudentId && cabinNumber) {
-      const student = await prisma.user.findFirst({
-        where: { cabinNumber: Number(cabinNumber) },
-      });
-      if (student) resolvedStudentId = student.id;
-    }
-
-    if (!resolvedStudentId) {
+    const student = studentId || cabinNumber
+      ? await prisma.user.findFirst({ where: { labId: labOf(req), ...(studentId ? { id: String(studentId) } : { cabinNumber: Number(cabinNumber) }) } })
+      : null;
+    if (!student) {
       return res.status(400).json({ error: 'Valid student ID or cabin number required' });
     }
 
     const log = await prisma.monitoringLog.create({
       data: {
         professorId,
-        studentId: resolvedStudentId,
+        studentId: student.id,
         action: action || 'SCREEN_VIEW',
         startedAt: new Date(),
       },

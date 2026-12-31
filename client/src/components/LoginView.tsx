@@ -5,7 +5,10 @@ import { KeyRound, User as UserIcon, ArrowRight, Languages, Download, MonitorDow
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
 import { ThemeToggle } from './common/ThemeToggle';
+import { LabSignup } from './LabSignup';
 import { t } from '../i18n';
+
+type ElectronWindow = Window & { electronAPI?: { isElectron?: boolean; getAppVersion?: () => Promise<string> } };
 
 interface LoginViewProps {
   onLoginSuccess: (user: User, token: string) => void;
@@ -24,15 +27,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
   const [loading, setLoading] = useState(false);
   const [appVersion, setAppVersion] = useState<string>(APP_VERSION);
   const [isElectron, setIsElectron] = useState(false);
+  const [newLab, setNewLab] = useState(false);
 
   useEffect(() => {
     const electronDetected = Boolean(
-      (window as any).electronAPI?.isElectron ||
+      (window as ElectronWindow).electronAPI?.isElectron ||
       (typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().includes('electron'))
     );
     setIsElectron(electronDetected);
 
-    const electronAPI = (window as any).electronAPI;
+    const electronAPI = (window as ElectronWindow).electronAPI;
     if (electronAPI?.getAppVersion) {
       electronAPI.getAppVersion().then((v: string) => {
         if (v) setAppVersion(v);
@@ -49,8 +53,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
       const data = await login(username, password, consent);
       localStorage.setItem('arabic_lab_token', data.token);
       onLoginSuccess(data.user, data.token);
-    } catch (err: any) {
-      setError(err.message || t(language, 'core.loginFailed'));
+    } catch (err) {
+      setError((err as Error).message || t(language, 'core.loginFailed'));
     } finally {
       setLoading(false);
     }
@@ -78,6 +82,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
           </div>
         </div>
 
+        {newLab ? (
+          <LabSignup language={language} onDone={onLoginSuccess} onCancel={() => setNewLab(false)} />
+        ) : (
         <div className="glass-panel-elevated p-7">
           {/* Brand */}
           <div className="mb-6">
@@ -135,7 +142,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
               {!loading && <ArrowRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden />}
             </button>
           </form>
+
+          <button type="button" onClick={() => { setError(null); setNewLab(true); }} className="btn-ghost w-full mt-3 !whitespace-normal">
+            {t(language, 'license.newLabLink')}
+          </button>
         </div>
+        )}
 
         {/* Lab setup downloads */}
         <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">

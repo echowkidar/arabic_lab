@@ -9,6 +9,8 @@ import { createPeer, closePeer, RtcMeta } from '../services/rtcEngine';
 
 interface SilentMonitorModalProps {
   cabin: Cabin;
+  /** Active cabins of the lab. */
+  cabinTotal: number;
   onClose: () => void;
   onNextCabin?: () => void;
   onPrevCabin?: () => void;
@@ -20,7 +22,7 @@ interface SilentMonitorModalProps {
 }
 
 export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
-  cabin, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, onRecordingSaved, currentUser, language,
+  cabin, cabinTotal, onClose, onNextCabin, onPrevCabin, onStartCall, onShareFiles, onRecordingSaved, currentUser, language,
 }) => {
   const mainVideoRef = useRef<HTMLVideoElement | null>(null);
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -214,7 +216,7 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
           </div>
           <div className="flex items-center gap-1">
             <button onClick={onPrevCabin} disabled={!onPrevCabin} className="btn-icon btn-sm" title={t(language, 'staff.monPrev')} aria-label={t(language, 'staff.monPrev')}><ChevronLeft className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" /></button>
-            <span className="text-xs text-slate-400 px-2">{cabin.cabinNumber} / 25</span>
+            <span className="text-xs text-slate-400 px-2"><bdi dir="ltr">{cabin.cabinNumber} / {cabinTotal}</bdi></span>
             <button onClick={onNextCabin} disabled={!onNextCabin} className="btn-icon btn-sm" title={t(language, 'staff.monNext')} aria-label={t(language, 'staff.monNext')}><ChevronRight className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" /></button>
           </div>
           <div className="flex flex-wrap items-center gap-2">

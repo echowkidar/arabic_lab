@@ -2,7 +2,7 @@ import { Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, labOf } from '../middleware/auth.js';
 import { JWT_SECRET } from '../config.js';
 import { startAttempt, clearAttempts, waitMessage } from '../loginLimiter.js';
 
@@ -20,8 +20,8 @@ function normalizeRoll(rollNo: unknown): string {
   return String(rollNo || '').trim().toUpperCase();
 }
 
-function issueLearnerToken(learnerId: string) {
-  return jwt.sign({ learnerId, kind: 'learner' }, JWT_SECRET, { expiresIn: LEARNER_TOKEN_TTL });
+function issueLearnerToken(learner: { id: string; labId: string }) {
+  return jwt.sign({ learnerId: learner.id, labId: learner.labId, kind: 'learner' }, JWT_SECRET, { expiresIn: LEARNER_TOKEN_TTL });
 }
 
 function publicLearner(l: { id: string; rollNo: string; name: string }) {
@@ -35,7 +35,8 @@ export function requireLearner(req: LearnerRequest, res: Response, next: NextFun
   if (!token) return res.status(401).json({ error: 'PIN_REQUIRED', message: 'Enter your Roll No and PIN first.' });
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as any;
-    if (decoded?.kind !== 'learner' || !decoded.learnerId) throw new Error('bad token');
+    // Only in the lab where the PIN was entered.
+    if (decoded?.kind !== 'learner' || !decoded.learnerId || decoded.labId !== labOf(req)) throw new Error('bad token');
     req.learnerId = decoded.learnerId;
     next();
   } catch {
@@ -52,14 +53,15 @@ export async function register(req: AuthRequest, res: Response) {
     if (!name || name.length > 80) return res.status(400).json({ error: 'Please enter your name.' });
     if (!PIN_RE.test(pin)) return res.status(400).json({ error: 'PIN must be 4 to 6 digits.' });
 
-    const existing = await prisma.learner.findUnique({ where: { rollNo } });
+    const labId = labOf(req);
+    const existing = await prisma.learner.findUnique({ where: { labId_rollNo: { labId, rollNo } } });
     if (existing) {
       return res.status(409).json({ error: 'This Roll No is already registered. Use "I already have a PIN" to unlock, or ask the professor to reset your PIN.' });
     }
     const learner = await prisma.learner.create({
-      data: { rollNo, name, pinHash: await bcrypt.hash(pin, 10) },
+      data: { labId, rollNo, name, pinHash: await bcrypt.hash(pin, 10) },
     });
-    return res.status(201).json({ learner: publicLearner(learner), learnerToken: issueLearnerToken(learner.id) });
+    return res.status(201).json({ learner: publicLearner(learner), learnerToken: issueLearnerToken(learner) });
   } catch (error: any) {
     if (error?.code === 'P2002') {
       return res.status(409).json({ error: 'This Roll No is already registered. Use "I already have a PIN" to unlock, or ask the professor to reset your PIN.' });
@@ -73,7 +75,7 @@ export async function unlock(req: AuthRequest, res: Response) {
   try {
     const rollNo = normalizeRoll(req.body?.rollNo);
     const pin = String(req.body?.pin || '');
-    const learner = await prisma.learner.findUnique({ where: { rollNo } });
+    const learner = await prisma.learner.findUnique({ where: { labId_rollNo: { labId: labOf(req), rollNo } } });
     if (!learner) return res.status(404).json({ error: 'Roll No not found. Register first.' });
 
     if (learner.lockedUntil && learner.lockedUntil > new Date()) {
@@ -103,7 +105,7 @@ export async function unlock(req: AuthRequest, res: Response) {
     if (learner.failedAttempts || learner.lockedUntil) {
       await prisma.learner.update({ where: { id: learner.id }, data: { failedAttempts: 0, lockedUntil: null } });
     }
-    return res.json({ learner: publicLearner(learner), learnerToken: issueLearnerToken(learner.id) });
+    return res.json({ learner: publicLearner(learner), learnerToken: issueLearnerToken(learner) });
   } catch (error: any) {
     console.error('learner unlock error:', error);
     return res.status(500).json({ error: 'Could not unlock. Please try again.' });
@@ -111,9 +113,10 @@ export async function unlock(req: AuthRequest, res: Response) {
 }
 
 // Professor / Admin
-export async function listLearners(_req: AuthRequest, res: Response) {
+export async function listLearners(req: AuthRequest, res: Response) {
   try {
     const learners = await prisma.learner.findMany({
+      where: { labId: labOf(req) },
       orderBy: { rollNo: 'asc' },
       select: {
         id: true, rollNo: true, name: true, createdAt: true, lockedUntil: true,
@@ -131,7 +134,7 @@ export async function resetPin(req: AuthRequest, res: Response) {
     const pin = String(req.body?.pin || '');
     if (!PIN_RE.test(pin)) return res.status(400).json({ error: 'PIN must be 4 to 6 digits.' });
     const learner = await prisma.learner.update({
-      where: { id: String(req.params.id) },
+      where: { id: String(req.params.id), labId: labOf(req) },
       data: { pinHash: await bcrypt.hash(pin, 10), failedAttempts: 0, lockedUntil: null },
     });
     clearAttempts(`learner:${learner.id}`);

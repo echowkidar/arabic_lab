@@ -5,9 +5,10 @@ import { staff } from './staff';
 import { media } from './media';
 import { student } from './student';
 import { lesson } from './lesson';
+import { license } from './license';
 
 type Entry = { en: string; ar: string; ur: string };
-const dict = { ...common, ...core, ...staff, ...media, ...student, ...lesson } as const;
+const dict = { ...common, ...core, ...staff, ...media, ...student, ...lesson, ...license } as const;
 
 export type I18nKey = keyof typeof dict;
 

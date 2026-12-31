@@ -1,7 +1,7 @@
 {
   "name": "arabic-lab-software",
   "version": "1.0.0",
-  "description": "Arabic Language Lab Management Software - 25 Cabins Real-Time Audio-Visual System",
+  "description": "Arabic Language Lab Management Software - Real-Time Audio-Visual System",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {

@@ -146,12 +146,14 @@ const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
 };
 
 interface AdminModalProps {
+  /** Cabins 1..cabinLimit are active. */
+  cabinLimit: number;
   onClose: () => void;
   onChanged?: () => void;
   language: Language;
 }
 
-export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, language }) => {
+export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, onClose, onChanged, language }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'learners' | 'audit' | 'deployment'>('users');
   const [users, setUsers] = useState<User[]>([]);
   const [auditLogs, setAuditLogs] = useState<MonitoringLog[]>([]);
@@ -165,9 +167,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
   const [perms, setPerms] = useState<Record<number, Perm>>({});
   const [changingOwn, setChangingOwn] = useState(false);
 
+  // Again when a licence key changes the number of active cabins.
   useEffect(() => {
     loadData();
-  }, []);
+  }, [cabinLimit]);
 
   useEffect(() => {
     const onUpdated = (d: { cabins: { cabinNumber: number; allowPeerCalls: boolean; allowLogout: boolean }[] }) => {
@@ -182,7 +185,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
   }, []);
 
   const setPermission = async (cabins: number[] | 'ALL', patch: Partial<Perm>) => {
-    const targets = cabins === 'ALL' ? Array.from({ length: 25 }, (_, i) => i + 1) : cabins;
+    const targets = cabins === 'ALL' ? users.flatMap((u) => (u.role === 'STUDENT' && u.cabinNumber ? [u.cabinNumber] : [])) : cabins;
     const snapshot = perms;
     setPerms((prev) => {
       const next = { ...prev };
@@ -364,7 +367,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
                   <tbody className="divide-y divide-white/5">
                     {users
                       .filter((u) => u.role === 'STUDENT')
-                      .map((student) => (
+                      .map((student) => {
+                        const covered = (student.cabinNumber || 0) <= cabinLimit;
+                        return (
                         <tr key={student.id} className="hover:bg-white/[0.03]">
                           <td className="py-2.5 px-3 font-medium text-slate-300 whitespace-nowrap">
                             {tf(language, 'staff.cabinN', { n: String(student.cabinNumber || 0).padStart(2, '0') })}
@@ -381,18 +386,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
                           <td className="py-2.5 px-3">
                             <span
                               className={`status-badge ${
-                                student.isActive ? 'status-online' : 'status-disabled'
+                                !student.isActive ? 'status-disabled' : covered ? 'status-online' : 'status-offline'
                               }`}
                             >
                               <span className="pulse-dot" />
-                              <span>{student.isActive ? t(language, 'staff.active') : t(language, 'staff.disabled')}</span>
+                              <span>{!student.isActive ? t(language, 'staff.disabled') : covered ? t(language, 'staff.active') : t(language, 'core.notActive')}</span>
                             </span>
                           </td>
                           <td className="py-2.5 px-3">
-                            {student.cabinNumber ? <Toggle on={!!perms[student.cabinNumber]?.allowPeerCalls} onChange={(v) => setPermission([student.cabinNumber as number], { allowPeerCalls: v })} label={t(language, 'staff.thPeerCalls')} /> : null}
+                            {student.cabinNumber && covered ? <Toggle on={!!perms[student.cabinNumber]?.allowPeerCalls} onChange={(v) => setPermission([student.cabinNumber as number], { allowPeerCalls: v })} label={t(language, 'staff.thPeerCalls')} /> : null}
                           </td>
                           <td className="py-2.5 px-3">
-                            {student.cabinNumber ? <Toggle on={!!perms[student.cabinNumber]?.allowLogout} onChange={(v) => setPermission([student.cabinNumber as number], { allowLogout: v })} label={t(language, 'staff.thSignOut')} /> : null}
+                            {student.cabinNumber && covered ? <Toggle on={!!perms[student.cabinNumber]?.allowLogout} onChange={(v) => setPermission([student.cabinNumber as number], { allowLogout: v })} label={t(language, 'staff.thSignOut')} /> : null}
                           </td>
                           <td className="py-2.5 px-3 text-right">
                             <div className="flex items-center justify-end gap-2 whitespace-nowrap">
@@ -415,7 +420,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ onClose, onChanged, lang
                             </div>
                           </td>
                         </tr>
-                      ))}
+                      );
+                      })}
                   </tbody>
                 </table>
               </div>

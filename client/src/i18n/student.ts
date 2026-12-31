@@ -4,7 +4,6 @@ export const student = {
   'student.cabinLabel': { en: 'Cabin', ar: 'الكابينة', ur: 'کیبن' },
   'student.connected': { en: 'Connected', ar: 'متصل', ur: 'منسلک' },
   'student.reconnecting': { en: 'No connection, trying again…', ar: 'انقطع الاتصال، جارٍ إعادة المحاولة…', ur: 'کنکشن نہیں ہے، دوبارہ کوشش ہو رہی ہے…' },
-  'student.university': { en: 'Aligarh Muslim University · Department of Arabic Language Lab', ar: 'جامعة عليغر الإسلامية · مختبر اللغة العربية', ur: 'علی گڑھ مسلم یونیورسٹی · شعبۂ عربی لینگویج لیب' },
   'student.handRaised': { en: 'Hand raised', ar: 'اليد مرفوعة', ur: 'ہاتھ اٹھا ہے' },
   'student.raiseHand': { en: 'Raise hand', ar: 'رفع اليد', ur: 'ہاتھ اٹھائیں' },
   'student.lowerHandTip': { en: 'Tap to lower your hand', ar: 'اضغط لخفض يدك', ur: 'ہاتھ نیچے کرنے کے لیے دبائیں' },

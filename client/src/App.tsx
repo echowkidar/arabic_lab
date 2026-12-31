@@ -16,6 +16,9 @@ import { AdminModal } from './components/AdminModal';
 import { HelpModal } from './components/HelpModal';
 import { GridViewMenu, loadGridPrefs, saveGridPrefs, useEffectiveCols, GridPrefs } from './components/GridViewMenu';
 import { StudentCabinView } from './components/StudentCabinView';
+import { LockedCabin } from './components/student/LockedCabin';
+import { OwnerConsole } from './components/owner/OwnerConsole';
+import { LicenseModal } from './components/professor/LicenseModal';
 import { LoginView } from './components/LoginView';
 import { countPendingWork, fetchCabins, fetchRecordings, getMe, onAuthFailure, PendingWork, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
@@ -24,7 +27,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ConnectionBadge } from './components/common/ConnectionBadge';
 import { holdRefresh, startAutoRefresh } from './services/autoRefresh';
 import { askNotificationPermissionOnGesture, registerCallWorker } from './services/callNotify';
-import { Search, Video, Hand } from 'lucide-react';
+import { Search, Video, Hand, KeyRound } from 'lucide-react';
 
 const NO_WORK: PendingWork = { recordings: 0, practice: 0 };
 
@@ -53,6 +56,7 @@ export function App() {
   const [submissionToast, setSubmissionToast] = useState<StudentRecording | null>(null);
   const [recordingsOpen, setRecordingsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [licenseOpen, setLicenseOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [watchingBroadcast, setWatchingBroadcast] = useState(false);
   // The last call is the one in front; the professor's earlier ones wait on hold.
@@ -139,7 +143,7 @@ export function App() {
     let retryTimer: number | undefined;
     const attempt = () => {
       getMe()
-        .then((res) => { if (!cancelled) { setUser(res.user); connectSocket(res.user); } })
+        .then((res) => { if (!cancelled) { setUser(res.user); if (res.user.role !== 'OWNER') connectSocket(res.user); } })
         .catch((e: any) => {
           if (cancelled) return;
           if (e?.status === 401 || e?.status === 403) {
@@ -178,14 +182,41 @@ export function App() {
     return () => { clearInterval(id); socket.off('connect', refreshIfOld); };
   }, [user?.id]);
 
+  /** Professor or admin. The owner of the app is neither staff nor a cabin. */
+  const isStaff = user?.role === 'PROFESSOR' || user?.role === 'ADMIN';
+  /** A cabin PC that no licence key covers: it signs in and waits. */
+  const cabinLocked = user?.role === 'STUDENT' && user.licensed === false;
+  const cabinsAskRef = useRef(0);
+
+  /** The cabin with what the server just said about it over the live connection. */
+  const withLive = (c: Cabin, u: any): Cabin => {
+    if (!u || c.licensed === false) return c;
+    const isOnline = Boolean(u.online);
+    return {
+      ...c, ...u, online: isOnline,
+      screenData: isOnline ? (u.screenData || c.screenData) : null,
+      status: !c.student?.isActive ? 'DISABLED' : isOnline ? (u.inCall ? 'IN_CALL' : 'ONLINE') : 'OFFLINE',
+    };
+  };
+  /** Live updates that arrived while a list of cabins was on its way: newer than that list. */
+  const liveSinceAskRef = useRef(new Map<number, any>());
   const loadLabData = async () => {
+    if (!user || user.role === 'OWNER' || cabinLocked) return; // the server would refuse
+    const ask = ++cabinsAskRef.current;
+    liveSinceAskRef.current.clear();
     try {
       const [c, r] = await Promise.all([
         fetchCabins(),
-        user && user.role !== 'STUDENT' ? fetchRecordings() : Promise.resolve([] as Recording[]),
+        isStaff ? fetchRecordings() : Promise.resolve([] as Recording[]),
       ]);
-      setCabins(Array.from(new Map(c.map((x) => [x.cabinNumber, x])).values()));
+      if (ask !== cabinsAskRef.current) return; // a slow older answer must not win
+      const live = new Map(liveSinceAskRef.current);
+      setCabins(Array.from(new Map(c.map((x) => [x.cabinNumber, x])).values()).map((x) => withLive(x, live.get(x.cabinNumber))));
       setRecordings(r);
+      // A cabin that is not active any more: nothing to watch, no hand to answer.
+      const off = new Set(c.filter((x) => x.licensed === false).map((x) => x.cabinNumber));
+      setActiveMonitorCabin((cur) => (cur && off.has(cur.cabinNumber) ? null : cur));
+      setRaisedHandsAlert((prev) => (prev.some((h) => off.has(Number(h.cabinNumber))) ? prev.filter((h) => !off.has(Number(h.cabinNumber))) : prev));
     } catch (err) {
       console.warn('Data load error:', err);
     }
@@ -195,7 +226,7 @@ export function App() {
 
   // Student work waiting for the professor, recordings and practice sessions (badge on the navbar)
   const refreshPending = async () => {
-    if (!user || user.role === 'STUDENT') return;
+    if (!isStaff) return;
     const ask = ++pendingAskRef.current;
     try {
       const work = await countPendingWork();
@@ -203,7 +234,7 @@ export function App() {
     } catch { /* the last number stays */ }
   };
   useEffect(() => {
-    if (!user || user.role === 'STUDENT') return;
+    if (!isStaff) return;
     void refreshPending();
     // A whole class records at the same time: one question to the server for all news of a moment.
     let timer: number | undefined;
@@ -297,7 +328,7 @@ export function App() {
   // answered while the browser is minimised.
   const signedIn = Boolean(user);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || userRef.current?.role === 'OWNER') return;
     void registerCallWorker();
     return isStudentUser ? undefined : askNotificationPermissionOnGesture();
   }, [signedIn, isStudentUser]);
@@ -311,7 +342,7 @@ export function App() {
   }, [isStudentUser]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.role === 'OWNER' || cabinLocked) return;
 
     const onIncomingCall = (callData: any) => {
       // Student receiving a PROFESSOR call -> auto-accept (no clicking needed).
@@ -397,7 +428,7 @@ export function App() {
       });
       setCabins((prev) => prev.map((c) => {
         const live = snapshot[c.cabinNumber];
-        if (!live) return c;
+        if (!live || c.licensed === false) return c;
         const isOnline = Boolean(live.online);
         return {
           ...c, online: isOnline,
@@ -417,15 +448,8 @@ export function App() {
         dismissedHandsRef.current.delete(u.cabinNumber);
         setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== Number(u.cabinNumber)));
       }
-      setCabins((prev) => prev.map((c) => {
-        if (c.cabinNumber !== u.cabinNumber) return c;
-        const isOnline = Boolean(u.online);
-        return {
-          ...c, ...u, online: isOnline,
-          screenData: isOnline ? (u.screenData || c.screenData) : null,
-          status: !c.student?.isActive ? 'DISABLED' : isOnline ? (u.inCall ? 'IN_CALL' : 'ONLINE') : 'OFFLINE',
-        };
-      }));
+      liveSinceAskRef.current.set(u.cabinNumber, u);
+      setCabins((prev) => prev.map((c) => (c.cabinNumber === u.cabinNumber ? withLive(c, u) : c)));
     };
     socket.on('cabin-updated', onCabinUpdated);
 
@@ -439,7 +463,7 @@ export function App() {
       levelBuf.clear();
       setCabins((prev) => prev.map((c) => {
         const lvl = batch.get(c.cabinNumber);
-        if (lvl === undefined) return c;
+        if (lvl === undefined || c.licensed === false) return c;
         const status = c.inCall ? 'IN_CALL' : 'ONLINE';
         if (c.audioLevel === lvl && c.online && c.status === status) return c;
         return { ...c, audioLevel: lvl, online: true, status };
@@ -469,7 +493,7 @@ export function App() {
 
     const onScreenUpdate = (data: { cabinNumber: number; screenData: string }) => {
       if (!data || typeof data.cabinNumber !== 'number') return;
-      setCabins((prev) => prev.map((c) => (c.cabinNumber === data.cabinNumber ? { ...c, screenData: data.screenData, isScreenShared: true, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)));
+      setCabins((prev) => prev.map((c) => (c.cabinNumber === data.cabinNumber && c.licensed !== false ? { ...c, screenData: data.screenData, isScreenShared: true, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)));
     };
     socket.on('cabin-screen-update', onScreenUpdate);
 
@@ -483,7 +507,51 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const handleLoginSuccess = (u: User, t: string) => { setUser(u); setToken(t); connectSocket(u); };
+  // The number of active cabins can change at any time (a key entered or withdrawn). A page that was
+  // away from the server at that moment asks again when it is back.
+  const refreshUserRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!user || user.role === 'OWNER') return;
+    let stopped = false;
+    let asked = 0;
+    let retry: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(retry);
+      const ask = ++asked;
+      getMe()
+        .then(({ user: fresh }) => {
+          const cur = userRef.current;
+          if (stopped || ask !== asked || !cur) return;
+          if (cur.licensed !== fresh.licensed || JSON.stringify(cur.lab) !== JSON.stringify(fresh.lab)) {
+            if (fresh.role === 'STUDENT' && fresh.licensed === false) {
+              // The cabin was switched off: give up its calls and everything it had open.
+              if (socket.connected) endAllCalls(); else setCalls([]);
+              setIncomingCall(null); setHelpOpen(false); setWatchingBroadcast(false); setCabins([]);
+            }
+            setUser(fresh);
+          }
+          if (!socket.connected) connectSocket(fresh);
+        })
+        .catch((e: { status?: number }) => {
+          if (!stopped && ask === asked && e?.status !== 401 && e?.status !== 403) retry = window.setTimeout(refresh, 5000);
+        });
+    };
+    refreshUserRef.current = refresh;
+    socket.on('license:changed', refresh);
+    socket.on('connect', refresh);
+    return () => { stopped = true; window.clearTimeout(retry); socket.off('license:changed', refresh); socket.off('connect', refresh); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+  // A cabin that has just become active registers again. In an effect, so that the cabin
+  // screen is already listening when the server answers.
+  const wasLockedRef = useRef(false);
+  useEffect(() => {
+    if (user && wasLockedRef.current && !cabinLocked) connectSocket(user);
+    wasLockedRef.current = cabinLocked;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cabinLocked]);
+
+  const handleLoginSuccess = (u: User, t: string) => { setUser(u); setToken(t); if (u.role !== 'OWNER') connectSocket(u); };
   const handleLogout = () => {
     endAllCalls(); disconnectSocket(); localStorage.removeItem('arabic_lab_token');
     setUser(null); setToken(null);
@@ -492,7 +560,7 @@ export function App() {
     setRecordings([]); setCabins([]); setRaisedHandsAlert([]); dismissedHandsRef.current.clear();
     setPendingWork(NO_WORK); setSubmissionToast(null);
     setBroadcastOpen(false); setMediaOpen(false); setMediaTargetCabins(undefined); setSubmissionsOpen(false);
-    setRecordingsOpen(false); setAdminOpen(false); setHelpOpen(false); setWatchingBroadcast(false);
+    setRecordingsOpen(false); setAdminOpen(false); setLicenseOpen(false); setHelpOpen(false); setWatchingBroadcast(false);
     setCallNotice(null);
   };
   // Session revoked / token expired / account disabled: sign out and say why.
@@ -557,6 +625,33 @@ export function App() {
     );
   }
 
+  if (user.role === 'OWNER') {
+    return (
+      <>
+        <OwnerConsole user={user} language={language} onSelectLanguage={setLanguage} onLogout={handleLogout} />
+        {authNotice && (
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-lg glass-panel-elevated text-sm text-slate-100" role="alert">
+            {authNotice}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (cabinLocked) {
+    return <LockedCabin user={user} language={language} onSelectLanguage={setLanguage} onLogout={handleLogout} />;
+  }
+
+  const activeCabins = cabins.filter((c) => c.licensed !== false);
+  /** Previous / next in the live view goes round the active cabins. */
+  const stepMonitor = (step: 1 | -1) => {
+    const list = [...activeCabins].sort((a, b) => a.cabinNumber - b.cabinNumber);
+    if (step < 0) list.reverse();
+    const from = activeMonitorCabin?.cabinNumber ?? 0;
+    const next = list.find((c) => (c.cabinNumber - from) * step > 0) || list[0];
+    if (next) setActiveMonitorCabin(next);
+  };
+
   const filteredCabins = cabins.filter((c) => {
     if (gridPrefs.cabins && !gridPrefs.cabins.includes(c.cabinNumber)) return false;
     if (searchQuery) {
@@ -588,19 +683,29 @@ export function App() {
       <Navbar
         user={user} onLogout={handleLogout}
         onOpenBroadcast={user.role === 'PROFESSOR' ? () => setBroadcastOpen(true) : undefined}
-        onOpenMedia={user.role !== 'STUDENT' ? () => openMediaFor() : undefined}
-        onOpenSubmissions={user.role !== 'STUDENT' ? () => { setSubmissionsOpen(true); setSubmissionToast(null); } : undefined}
+        onOpenMedia={isStaff ? () => openMediaFor() : undefined}
+        onOpenSubmissions={isStaff ? () => { setSubmissionsOpen(true); setSubmissionToast(null); } : undefined}
         pendingSubmissions={pendingWork.recordings + pendingWork.practice}
         onOpenRecordings={() => { setRecordingsOpen(true); void loadLabData(); }}
-        onOpenAdmin={user.role !== 'STUDENT' ? () => setAdminOpen(true) : undefined}
+        onOpenAdmin={isStaff ? () => setAdminOpen(true) : undefined}
+        onOpenLicense={isStaff ? () => setLicenseOpen(true) : undefined}
         onOpenHelp={() => setHelpOpen(true)}
         recordingsCount={recordings.length}
         language={language} onSelectLanguage={setLanguage}
       />
 
-      {user.role !== 'STUDENT' && <ConnectionBadge language={language} staff />}
+      {isStaff && <ConnectionBadge language={language} staff />}
 
-      {raisedHandsAlert.length > 0 && user.role !== 'STUDENT' && (
+      {isStaff && user.lab?.cabinLimit === 0 && (
+        <div className="mb-4 px-4 py-3 rounded-xl bg-amber-500/10 ring-1 ring-amber-400/40 flex flex-wrap items-center justify-between gap-3" role="status">
+          <span className="text-sm font-semibold text-slate-100">{t(language, 'core.noLicence')}</span>
+          <button onClick={() => setLicenseOpen(true)} className="btn-primary btn-sm">
+            <KeyRound className="w-3.5 h-3.5" aria-hidden />{t(language, 'core.enterLicenceKey')}
+          </button>
+        </div>
+      )}
+
+      {raisedHandsAlert.length > 0 && isStaff && (
         <div className="mb-4 px-4 py-3 rounded-xl bg-orange-500/10 ring-1 ring-orange-400/40 flex flex-wrap items-center justify-between gap-3" role="alert">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="flex items-center gap-2 text-sm font-semibold text-orange-200">
@@ -632,7 +737,7 @@ export function App() {
           onReject={rejectIncoming}
           language={language}
           hasActiveCall={Boolean(activeCall)}
-          holdsCurrent={user.role !== 'STUDENT' && Boolean(activeCall && answered(activeCall))}
+          holdsCurrent={isStaff && Boolean(activeCall && answered(activeCall))}
         />
       )}
 
@@ -673,13 +778,13 @@ export function App() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
               {[
-                { label: t(language, 'core.statCabins'), value: cabins.length || 25, tone: 'text-slate-100' },
+                { label: t(language, 'core.statCabins'), value: user.lab ? `${user.lab.cabinLimit} / ${user.lab.cabinSlots}` : activeCabins.length, tone: 'text-slate-100' },
                 { label: t(language, 'core.statOnline'), value: cabins.filter((c) => c.online).length, tone: 'text-emerald-300' },
                 { label: t(language, 'core.statSpeaking'), value: cabins.filter((c) => c.online && c.audioLevel > 20).length, tone: 'text-sky-300' },
                 { label: t(language, 'core.statHands'), value: cabins.filter((c) => c.handRaised).length, tone: 'text-orange-300' },
               ].map((s) => (
                 <div key={s.label} className="glass-panel px-3.5 py-2 flex items-baseline gap-2">
-                  <span className={`text-lg font-semibold tabular-nums ${s.tone}`}>{s.value}</span>
+                  <span dir="ltr" className={`text-lg font-semibold tabular-nums ${s.tone}`}>{s.value}</span>
                   <span className="text-xs text-slate-400">{s.label}</span>
                 </div>
               ))}
@@ -692,7 +797,7 @@ export function App() {
                   aria-label={t(language, 'core.searchCabins')}
                   className="input !ps-9 w-60" />
               </div>
-              <GridViewMenu prefs={gridPrefs} onChange={setGridPrefs} language={language} />
+              <GridViewMenu prefs={gridPrefs} onChange={setGridPrefs} language={language} count={user.lab?.cabinSlots ?? cabins.length} limit={user.lab?.cabinLimit ?? activeCabins.length} />
               <div className="segmented" role="group" aria-label={t(language, 'core.filterCabins')}>
                 {(['ALL', 'ONLINE', 'SPEAKING', 'HANDS', 'INCALL'] as const).map((f) => (
                   <button key={f} type="button" aria-pressed={filterType === f} onClick={() => setFilterType(f)}>
@@ -727,7 +832,7 @@ export function App() {
               </div>
             ))}
             {filteredCabins.map((cabin) => (
-              <CabinCard key={cabin.cabinNumber} size={cardSize} fill={fitMode} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} language={language} />
+              <CabinCard key={cabin.cabinNumber} size={cardSize} fill={fitMode} cabin={cabin} onMonitor={(c) => setActiveMonitorCabin(c)} onCall={(c, type) => handleStartCall(c, type)} onShareFiles={(c) => openMediaFor(c.cabinNumber)} onActivate={() => setLicenseOpen(true)} language={language} />
             ))}
           </section>
         </main>
@@ -740,8 +845,9 @@ export function App() {
           cabin={cabins.find((c) => c.cabinNumber === activeMonitorCabin.cabinNumber) || activeMonitorCabin}
           currentUser={user}
           onClose={() => setActiveMonitorCabin(null)}
-          onNextCabin={() => { const n = (activeMonitorCabin.cabinNumber % 25) + 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { cabinNumber: n, online: false, status: 'OFFLINE', audioLevel: 0, handRaised: false, inCall: false, isScreenShared: false, isWebcamActive: false, student: null, socketId: null, screenData: null } as Cabin); }}
-          onPrevCabin={() => { const n = activeMonitorCabin.cabinNumber === 1 ? 25 : activeMonitorCabin.cabinNumber - 1; setActiveMonitorCabin(cabins.find((c) => c.cabinNumber === n) || { cabinNumber: n, online: false, status: 'OFFLINE', audioLevel: 0, handRaised: false, inCall: false, isScreenShared: false, isWebcamActive: false, student: null, socketId: null, screenData: null } as Cabin); }}
+          cabinTotal={user.lab?.cabinLimit ?? 0}
+          onNextCabin={() => stepMonitor(1)}
+          onPrevCabin={() => stepMonitor(-1)}
           onStartCall={(c, type) => handleStartCall(c, type)}
           onShareFiles={(c) => openMediaFor(c.cabinNumber)}
           onRecordingSaved={() => { void loadLabData(); }}
@@ -750,11 +856,11 @@ export function App() {
         </ErrorBoundary>
       )}
 
-      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal onRecording={(s) => onRecordingState(s, 'staff.bsRecSaving', 'staff.bsRecSaved')} studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
+      {broadcastOpen && <ErrorBoundary variant="dialog" onReset={() => setBroadcastOpen(false)}><BroadcastStudioModal cabinLimit={user.lab?.cabinLimit ?? 0} onRecording={(s) => onRecordingState(s, 'staff.bsRecSaving', 'staff.bsRecSaved')} studentAudioPlaying={Boolean(activeCall || activeMonitorCabin)} currentUser={user || undefined} onClose={() => setBroadcastOpen(false)} language={language} /></ErrorBoundary>}
       {mediaOpen && <ErrorBoundary variant="dialog" onReset={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }}><MediaLibraryModal key={`media-${(mediaTargetCabins || []).join(',') || 'all'}`} cabins={cabins} initialCabins={mediaTargetCabins} inCall={Boolean(activeCall)} onClose={() => { setMediaOpen(false); setMediaTargetCabins(undefined); }} language={language} /></ErrorBoundary>}
       {submissionsOpen && <ErrorBoundary variant="dialog" onReset={() => { setSubmissionsOpen(false); void refreshPending(); }}><SubmissionsModal pending={pendingWork} onClose={() => { setSubmissionsOpen(false); void refreshPending(); }} language={language} /></ErrorBoundary>}
-      {user.role !== 'STUDENT' && <TeacherDocViewer language={language} />}
-      {user.role !== 'STUDENT' && (
+      {isStaff && <TeacherDocViewer language={language} />}
+      {isStaff && (
         <LiveTracksModal language={language} callCabin={activeCall && answered(activeCall) ? activeCall.peerCabin : null}
           nameOf={(n) => cabins.find((c) => c.cabinNumber === n)?.student?.name || ''} />
       )}
@@ -769,7 +875,8 @@ export function App() {
         </ErrorBoundary>
       ))}
       {recordingsOpen && <ErrorBoundary variant="dialog" onReset={() => setRecordingsOpen(false)}><RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} /></ErrorBoundary>}
-      {adminOpen && <ErrorBoundary variant="dialog" onReset={() => setAdminOpen(false)}><AdminModal onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} /></ErrorBoundary>}
+      {adminOpen && <ErrorBoundary variant="dialog" onReset={() => setAdminOpen(false)}><AdminModal cabinLimit={user.lab?.cabinLimit ?? 0} onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} /></ErrorBoundary>}
+      {licenseOpen && isStaff && <ErrorBoundary variant="dialog" onReset={() => setLicenseOpen(false)}><LicenseModal cabinLimit={user.lab?.cabinLimit ?? 0} online={cabins.filter((c) => c.online).length} language={language} onClose={() => setLicenseOpen(false)} onActivated={() => { refreshUserRef.current(); void loadLabData(); }} /></ErrorBoundary>}
       {helpOpen && <ErrorBoundary variant="dialog" onReset={() => setHelpOpen(false)}><HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} /></ErrorBoundary>}
     </div>
   );

@@ -13,6 +13,8 @@ export function emitTo(room: string | string[], event: string, data: unknown) {
   io.to(room).emit(event, data);
 }
 
-export function cabinRoom(cabinNumber: number) {
-  return `cabin-${cabinNumber}`;
-}
+// Every room belongs to one lab. There is no room for "all professors" or "cabin 5" as such:
+// that is what keeps the labs apart. A connection joins only rooms of its own lab.
+export const staffRoom = (labId: string) => `lab:${labId}:staff`;
+export const studentsRoom = (labId: string) => `lab:${labId}:students`;
+export const cabinRoom = (labId: string, cabinNumber: number) => `lab:${labId}:cabin-${cabinNumber}`;

@@ -69,6 +69,38 @@ Yaad rakhein:
   folder mein ye command naya password bana kar dikhata hai:
   `docker compose exec server node dist/seed.js --reset-password admin`
 
+## Labs aur licence (app owner)
+Ek hi website par kai labs chal sakti hain. Har lab ke cabins, students, files, recordings,
+calls aur settings alag hain: ek lab ka professor doosri lab ka kuch nahi dekh sakta, chahe
+dono ek hi network par hon. Har lab apni licence key se cabins chalu karti hai.
+
+**Is version ka pehla update (class ke time ke bahar):**
+1. Settings mein `OWNER_PASSWORD` likhein (Portainer: stack → "Environment variables";
+   warna `.env`). Khaali chhorne par random password server ke log mein ek baar dikhta hai.
+2. Update karein. Purana database pehle apni copy banata hai (`backup-before-labs-….db`,
+   database ke saath usi volume mein), phir sab purana data pehli lab ka ho jata hai.
+3. **Ab 40 cabins dikhte hain aur sab band hain**, jab tak key na daali jaye. Professor ka
+   apna hissa (files, recordings, settings) bina key ke bhi chalta hai.
+4. Website par `owner` naam se login karein → "Issue key" → cabins ki ginti (10, 20, 40 …)
+   → "Copy message" se key professor ko bhejein.
+5. Professor: upar "Licence" → key → "Check key" → "Activate". Cabins usi waqt chalu ho
+   jate hain; jo cabin PC pehle se login hain woh khud khul jate hain.
+
+**Yaad rakhein:**
+- Key ek hi baar istemal hoti hai aur lifetime hai. Doosri key jud jaati hai: 10 + 20 = 30.
+  Ek key mein zyada se zyada 100 cabins, ek lab mein 200.
+- Cabins hamesha 1 se shuru hote hain: 30 ki licence = cabin 1 se 30.
+- Owner key ko "Block" kar sakta hai (cabins usi waqt band, data mehfooz) aur "Unblock" bhi.
+- **Nayi lab:** owner "New lab" se banaye, ya lab khud login page par "New lab? Start with a
+  licence key" se shuru kare. Uske cabins `<code>-cabin01` jaise naam se login karte hain.
+- Owner sirf labs, professors aur keys dekhta hai; kisi lab ki class, screen ya recording nahi.
+- Owner ka password bhool jaye: `docker compose exec server node dist/seed.js --reset-password owner`
+  (Portainer: `arabic_lab_server` → Console → `node dist/seed.js --reset-password owner`).
+- Calls aur screen seedhe lab ke PCs ke beech chalte hain. Files, recordings aur cabins ki
+  chhoti jhalak server se guzarti hain, isliye zyada labs = server par zyada disk.
+- Apne PC par purane database ke saath: ek baar `npm --prefix server run db:update`.
+- Test: `npm --prefix server run build`, phir `npm --prefix server test` (apna alag database banata hai).
+
 ## Naye optional env vars
 Client (`.env` ya build-time):
 - `VITE_STUN_URLS` — comma list (default Google STUN).
@@ -78,7 +110,7 @@ Electron:
 - `LAB_LAN_ORIGINS` — insecure-origin whitelist (default me LAN IP + localhost).
 Server:
 - `MEDIA_DIR` — practice media folder (default `./uploads/media`).
-- `ADMIN_PASSWORD`, `PROFESSOR_PASSWORD`, `CABIN_PASSWORD`, `JWT_SECRET` — upar dekhein.
+- `OWNER_PASSWORD`, `ADMIN_PASSWORD`, `PROFESSOR_PASSWORD`, `CABIN_PASSWORD`, `JWT_SECRET` — upar dekhein.
 
 ## Build (aapki Windows machine par)
 ```
