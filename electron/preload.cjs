@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   resizeCallPopup: (size) => ipcRenderer.invoke('RESIZE_CALL_POPUP', size),
   // Separate always-on-top incoming-call popup ('arabiclab-incoming') is handled.
   incomingPopup: true,
+  // Save a call recording in Downloads (v1.7.5+)
+  saveRecording: (name, data) => ipcRenderer.invoke('SAVE_RECORDING', name, data),
   // Tell the app shell a call/monitoring/broadcast is running so updates wait.
   setBusy: (busy) => ipcRenderer.send('SET_BUSY', Boolean(busy)),
   isElectron: true,

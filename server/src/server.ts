@@ -142,7 +142,7 @@ app.get('/api/app/version', (_req, res) => {
   // Fallback: hardcoded version if version.json is missing
   console.warn('[AutoUpdate] version.json not found, serving hardcoded fallback.');
   res.json({
-    version: '1.7.4',
+    version: '1.7.5',
     downloadUrl: '/api/download/setup',
     releaseDate: '2026-11-08',
     name: 'Arabic Language Lab Suite',

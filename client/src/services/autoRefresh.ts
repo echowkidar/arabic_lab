@@ -3,6 +3,7 @@
 // a lab PC can show an old version for days. It reloads only while nobody is
 // using the app: never during a call, monitoring, broadcast, recording or playback.
 import { isElectron } from './mediaCapture';
+import { MainWindowState, watchMainWindow } from './callPopup';
 import { getLearnerSession } from './learnerSession';
 
 const TICK_MS = 30 * 1000;
@@ -55,8 +56,9 @@ export function startAutoRefresh(): () => void {
 
   const free = () => Date.now() - lastInput >= IDLE_MS && !refreshBlocked();
 
-  const tick = async () => {
-    if (checking || (updateWaiting ? !free() : Date.now() - lastCheck < CHECK_EVERY_MS)) return;
+  /** `opened`: the window was closed and is opened again. Nobody has begun anything yet: no need to wait. */
+  const tick = async (opened = false) => {
+    if (checking || (!opened && (updateWaiting ? !free() : Date.now() - lastCheck < CHECK_EVERY_MS))) return;
     checking = true;
     lastCheck = Date.now();
     const latest = await deployedBundle();
@@ -64,14 +66,21 @@ export function startAutoRefresh(): () => void {
     if (!latest) return;
     // Already reloaded for this version and still on the old one: don't loop.
     updateWaiting = latest !== current && sessionStorage.getItem(DONE_KEY) !== latest;
-    if (!updateWaiting || !free()) return;
+    if (!updateWaiting || (opened ? refreshBlocked() : !free())) return;
     sessionStorage.setItem(DONE_KEY, latest);
     window.location.reload();
   };
   const timer = window.setInterval(() => { void tick(); }, TICK_MS);
 
+  let visible = true;
+  const unwatch = watchMainWindow((s: MainWindowState) => {
+    if (s.visible && !visible) void tick(true);
+    visible = s.visible;
+  });
+
   return () => {
     clearInterval(timer);
+    unwatch?.();
     events.forEach((e) => window.removeEventListener(e, onInput, { capture: true }));
   };
 }

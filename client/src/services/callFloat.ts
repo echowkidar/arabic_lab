@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { copyAppStyles } from './callPopup';
 
 /**
- * Browser only (the desktop app has its own popup): the call in a small window that stays
+ * Browser only (the desktop app has its own popup, see `useCallPinned`): the call in a small window that stays
  * on top of Word and every other program, also while the browser is minimised.
  * One window for all calls: it goes on when the professor changes to another call.
  */
@@ -59,11 +59,17 @@ export async function toggleVideoFloat(video: HTMLVideoElement | null) {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
+// Desktop app: its popup opens by itself when another program is in front. "Keep on top"
+// shows it right away and keeps it while the app is in front too.
+let pinned = false;
+export const setCallPinned = (on: boolean) => { pinned = on; listeners.forEach((l) => l()); };
+export const useCallPinned = () => useSyncExternalStore(subscribe, () => pinned);
+
 /** The node to draw the call in while the floating window is open. Closes after the last call. */
 export function useCallFloat(): HTMLElement | null {
   useEffect(() => {
     calls++;
-    return () => { if (--calls === 0) closeCallFloat(); };
+    return () => { if (--calls === 0) { closeCallFloat(); setCallPinned(false); } };
   }, []);
   return useSyncExternalStore(subscribe, () => root);
 }

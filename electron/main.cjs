@@ -5,7 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 
 // Command line switches for WebRTC and Screen Capture
 const LAN_ORIGINS = process.env.LAB_LAN_ORIGINS ||
@@ -336,6 +336,23 @@ ipcMain.handle('RESIZE_CALL_POPUP', (_event, size) => {
   const child = callPopupWin;
   if (!child || child.isDestroyed() || !size) return;
   placeBottomRight(child, Math.max(240, Number(size.width) || 360), Math.max(64, Number(size.height) || 96));
+});
+
+// The recording of a call goes straight into Downloads, without a "Save as" window in the
+// middle of the lesson. An existing file is never replaced.
+ipcMain.handle('SAVE_RECORDING', async (_event, name, data) => {
+  const base = path.basename(String(name), '.mp3').replace(/[^\w -]/g, '_').slice(0, 100);
+  const dir = app.getPath('downloads');
+  await fs.promises.mkdir(dir, { recursive: true });
+  for (let n = 0; ; n++) {
+    const file = path.join(dir, `${base}${n ? ` (${n})` : ''}.mp3`);
+    try {
+      await fs.promises.writeFile(file, Buffer.from(data), { flag: 'wx' });
+      return file;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
 });
 
 let pinPromptWindow = null;

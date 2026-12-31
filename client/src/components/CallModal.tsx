@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language, MediaShare } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, CircleDot, Square, PictureInPicture2 } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, CircleDot, Square, PictureInPicture2, HardDriveDownload } from 'lucide-react';
 import { popupSupported, resizeCallPopup, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
-import { closeCallFloat, floatKind, openCallFloat, toggleVideoFloat, useCallFloat } from '../services/callFloat';
+import { closeCallFloat, floatKind, openCallFloat, setCallPinned, toggleVideoFloat, useCallFloat, useCallPinned } from '../services/callFloat';
 import { useDrag } from '../services/useDrag';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
@@ -16,6 +16,7 @@ import { emitLed, releaseLed } from '../services/teacherLed';
 import { useStudentDoc, useTeacherDoc } from '../services/docSync';
 import { getRecState, onRecState, pauseRecording, resumeRecording, RecState } from '../services/recordingControl';
 import { startCallRecording, saveCallRecording, CallRecording } from '../services/callRecorder';
+import { startVoiceRecording, saveVoiceRecording, VoiceRecording } from '../services/voiceRecorder';
 import { holdRefresh } from '../services/autoRefresh';
 import { t, tf } from '../i18n';
 
@@ -30,6 +31,8 @@ interface CallModalProps {
   onSwitchCall?: (roomId: string) => void;
   /** The professor's recording of this call: being saved, saved, or kept on this computer. */
   onRecording?: (state: 'saving' | 'saved' | 'failed') => void;
+  /** Something to tell the user, also after the call has closed. */
+  onNotice?: (text: string) => void;
   language: Language;
 }
 
@@ -37,7 +40,7 @@ interface CallModalProps {
 const dragRegion = { WebkitAppRegion: 'drag' } as React.CSSProperties;
 const noDragRegion = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 
-export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, held = false, heldCalls = [], onSwitchCall, onRecording, language }) => {
+export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, held = false, heldCalls = [], onSwitchCall, onRecording, onNotice, language }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(call.callType === 'AUDIO');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -86,7 +89,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
   // Working in Word or another program: the call goes on in a small window on top of it.
-  const showPopup = popupSupported() && !appInFront && !held;
+  const pinned = useCallPinned();
+  const showPopup = popupSupported() && (!appInFront || pinned) && !held;
   const isRtlLang = language === 'ar' || language === 'ur';
   const isVideoCall = call.callType === 'VIDEO';
   // A voice call has a picture too while a screen is shared.
@@ -160,6 +164,22 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const [peerRecords, setPeerRecords] = useState(false);          // the professor records this call
   const onRecordingRef = useRef(onRecording);
   onRecordingRef.current = onRecording;
+  // Recording on the student's computer, started by the professor.
+  const voiceRecRef = useRef<VoiceRecording | null>(null);       // student: the running recording
+  const handledPcRecReqRef = useRef('');                         // student: last request acted on
+  const [voiceRecOn, setVoiceRecOn] = useState(false);           // student: shown on screen
+  const [pcRec, setPcRec] = useState<'off' | 'starting' | 'on' | 'stopping'>('off'); // professor
+  const [pcRecStart, setPcRecStart] = useState(0);               // professor: call time when it began
+  const pcRecReqRef = useRef('');                                // professor: id of the last request
+  const pcRecSeenRef = useRef('');                               // professor: last answer acted on
+  const pcRecTimerRef = useRef(0);
+  const onHoldRef = useRef(false);
+  onHoldRef.current = onHold;
+  const durationRef = useRef(0);
+  durationRef.current = duration;
+  const notify = (key: Parameters<typeof t>[1]) => onNotice?.(t(language, key));
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
   // What is on screen now, for the recorder.
   const viewRef = useRef({ remoteCam: false, localCam: false, remoteScreen: false });
   viewRef.current = { remoteCam: showRemoteVideo && !held, localCam: !isVideoOff && !held, remoteScreen: hasRemoteScreen && !held };
@@ -256,6 +276,13 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         setOnHold(m.hold === 'on');
         setPeerRecords(m.callRec === 'on');
         if (profWithStudent && m.rec) setStudentRec(m.rec as RecState);
+        // Student side: the professor starts / stops a recording on this computer.
+        if (studentWithProf && m.pcRecReq && m.pcRecReq !== handledPcRecReqRef.current) {
+          handledPcRecReqRef.current = m.pcRecReq;
+          if (m.pcRecCmd === 'start') startVoiceRec();
+          else stopVoiceRec();
+        }
+        if (profWithStudent && m.pcRecFor && m.pcRecFor === pcRecReqRef.current) onPcRecAnswer(m.pcRec || '', m.pcRecFor);
         // Student side: the professor pauses / continues our recording to give instructions.
         if (studentWithProf && m.recReq && m.recReq !== handledRecReqRef.current) {
           handledRecReqRef.current = m.recReq;
@@ -372,6 +399,79 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     sendMeta(sessionId, { recReq: `${Date.now()}`, recCmd: studentRec === 'paused' ? 'resume' : 'pause' });
   };
 
+  // Student: record both voices on this computer. Only the professor starts and stops it.
+  const answerPcRec = (state: 'on' | 'saved' | 'failed') => sendMeta(sessionId, { pcRec: state, pcRecFor: handledPcRecReqRef.current });
+  const startVoiceRec = () => {
+    if (voiceRecRef.current) { answerPcRec('on'); return; }
+    try {
+      voiceRecRef.current = startVoiceRecording(
+        // On hold the student is not listened to, so they are not recorded either.
+        () => (onHoldRef.current ? [] : [
+          mixedRef.current?.track || micStreamRef.current?.getAudioTracks()[0],
+          ...(remoteMainStreamRef.current?.getAudioTracks() || []),
+        ]),
+        () => { setVoiceRecOn(true); answerPcRec('on'); },
+      );
+    } catch (e) {
+      console.error('Recording on this computer failed:', e);
+      answerPcRec('failed');
+    }
+  };
+  const stopVoiceRec = () => {
+    const rec = voiceRecRef.current;
+    if (!rec) return;
+    voiceRecRef.current = null;
+    if (mountedRef.current) setVoiceRecOn(false);
+    const file = rec.stop();
+    if (file.size === 0) { answerPcRec('failed'); return; }
+    const hold = `voicerec:${callRef.current.roomId}`;
+    holdRefresh(hold, true);
+    void saveVoiceRecording(file)
+      .then((how) => {
+        answerPcRec('saved');
+        notifyRef.current(how === 'saved' ? 'core.pcRecSavedHere' : 'core.pcRecAskSave');
+      })
+      .catch((e) => {
+        console.error('Saving the recording failed:', e);
+        answerPcRec('failed');
+        notifyRef.current('core.pcRecFailedHere');
+      })
+      .finally(() => holdRefresh(hold, false));
+  };
+
+  // Professor: the same from the other side.
+  const askPcRec = (cmd: 'start' | 'stop') => {
+    const req = `${Date.now()}`;
+    pcRecReqRef.current = req;
+    sendMeta(sessionId, { pcRecReq: req, pcRecCmd: cmd });
+    return req;
+  };
+  const onPcRecAnswer = (state: string, req: string) => {
+    if (pcRecSeenRef.current === `${req}:${state}`) return;
+    pcRecSeenRef.current = `${req}:${state}`;
+    clearTimeout(pcRecTimerRef.current);
+    if (state === 'on') {
+      setPcRecStart(durationRef.current);
+      setPcRec('on');
+      return;
+    }
+    setPcRec('off');
+    notifyRef.current(state === 'saved' ? 'core.pcRecSaved' : 'core.pcRecFailed');
+  };
+  const handleTogglePcRec = () => {
+    const starting = pcRec === 'off';
+    const req = askPcRec(starting ? 'start' : 'stop');
+    setPcRec(starting ? 'starting' : 'stopping');
+    clearTimeout(pcRecTimerRef.current);
+    pcRecTimerRef.current = window.setTimeout(() => {
+      if (pcRecReqRef.current !== req) return;
+      if (starting) askPcRec('stop'); // it must not begin later, when nobody expects it
+      pcRecReqRef.current = '';
+      setPcRec('off');
+      notifyRef.current('core.pcRecNoAnswer');
+    }, 8000);
+  };
+
   // Hold: keep the connection, but nothing is heard or seen on either side.
   useEffect(() => {
     if (heldRef.current === held) return;
@@ -396,6 +496,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     return () => {
       mountedRef.current = false;
       stopCallRecording(); // before the voices and pictures are gone
+      stopVoiceRec();
+      clearTimeout(pcRecTimerRef.current);
       closePeer(sessionId);
       mixedRef.current?.stop();
       stopStream(micStreamRef.current);
@@ -581,6 +683,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const pipDrag = useDrag(screenMain ? remoteVideoRef : remoteScreenRef, `${layoutKey}|${screenMain}|${hasRemoteScreen}|${showRemoteVideo}`, true);
 
   const handleFloat = () => {
+    if (popupSupported()) { setCallPinned(!pinned); return; }
     if (floatKind() === 'window') {
       if (floatRoot) closeCallFloat();
       else openCallFloat(popupOpts).catch((e) => console.warn('Floating window failed:', e));
@@ -589,9 +692,10 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     }
   };
   // Older browsers float only a picture: nothing to show in a voice call.
-  const canFloat = !popupSupported() && (floatKind() === 'window' || (floatKind() === 'video' && (showRemoteVideo || hasRemoteScreen)));
+  const canFloat = popupSupported() || floatKind() === 'window' || (floatKind() === 'video' && (showRemoteVideo || hasRemoteScreen));
+  const floating = pinned || Boolean(floatRoot);
   const openApp = () => {
-    if (popupSupported()) { showMainWindow(); return; }
+    if (popupSupported()) { setCallPinned(false); showMainWindow(); return; }
     window.focus();
     closeCallFloat();
   };
@@ -616,8 +720,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   );
 
   /** Small call bar: who, status and quick controls. */
-  const recordedNote = peerRecords && (
-    <span className="inline-flex items-center gap-1.5 text-red-300"><span className="rec-dot shrink-0" />{t(language, 'core.callBeingRecorded')}</span>
+  const recordedNote = (peerRecords || voiceRecOn || pcRec === 'on') && (
+    <span className="inline-flex items-center gap-1.5 text-red-300"><span className="rec-dot shrink-0" />{t(language, pcRec === 'on' ? 'core.pcRecRunning' : 'core.callBeingRecorded')}</span>
   );
 
   const callBar = (extra: React.ReactNode) => (
@@ -681,7 +785,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             {callBar(
               <>
                 {canFloat && (
-                  <button onClick={handleFloat} aria-pressed={Boolean(floatRoot)} className="btn-icon btn-sm" title={t(language, 'core.floatCallTip')} aria-label={t(language, 'core.floatCall')}>
+                  <button onClick={handleFloat} aria-pressed={floating} className="btn-icon btn-sm" title={t(language, 'core.floatCallTip')} aria-label={t(language, 'core.floatCall')}>
                     <PictureInPicture2 className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -727,7 +831,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden /> <span>{t(language, 'core.privateConnection')}</span>
             </span>
             {canFloat && (
-              <button onClick={handleFloat} aria-pressed={Boolean(floatRoot)} title={t(language, 'core.floatCallTip')} className="btn-outline btn-sm">
+              <button onClick={handleFloat} aria-pressed={floating} title={t(language, 'core.floatCallTip')} className="btn-outline btn-sm">
                 <PictureInPicture2 className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'core.floatCall')}</span>
               </button>
             )}
@@ -848,6 +952,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
               title={t(language, 'core.recordCallTip')} aria-pressed={recStart !== null} className={recStart === null ? 'btn-outline' : 'btn-danger'}>
               {recStart === null ? <CircleDot className="w-4 h-4 text-red-400" aria-hidden /> : <Square className="w-4 h-4" aria-hidden />}
               <span>{recStart === null ? t(language, 'staff.monRecord') : tf(language, 'staff.monStop', { time: fmt(duration - recStart) })}</span>
+            </button>
+          )}
+          {profWithStudent && (
+            <button onClick={handleTogglePcRec} disabled={pcRec === 'starting' || pcRec === 'stopping' || (status !== 'connected' && pcRec === 'off')}
+              title={t(language, 'core.pcRecTip')} aria-pressed={pcRec === 'on'} className={pcRec === 'on' ? 'btn-danger' : 'btn-outline'}>
+              {pcRec === 'on' ? <Square className="w-4 h-4" aria-hidden /> : <HardDriveDownload className="w-4 h-4 text-red-400" aria-hidden />}
+              <span>{pcRec === 'on' ? tf(language, 'core.pcRecStop', { time: fmt(duration - pcRecStart) })
+                : t(language, pcRec === 'starting' ? 'core.pcRecStarting' : pcRec === 'stopping' ? 'core.pcRecStopping' : 'core.pcRecStart')}</span>
             </button>
           )}
           {canHangUp && (

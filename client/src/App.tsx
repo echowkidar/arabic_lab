@@ -759,7 +759,8 @@ export function App() {
         <ErrorBoundary key={`call-${c.roomId}`} variant="dialog" onReset={() => { sayEnded(c); dropCall(c.roomId); }}>
           <CallModal call={c} currentUser={user} onEndCall={() => dropCall(c.roomId)} language={language}
             held={c !== activeCall} heldCalls={c === activeCall ? calls.slice(0, -1) : undefined} onSwitchCall={switchToCall}
-            onRecording={(s) => onRecordingState(s, 'core.callRecSaving', 'core.callRecSaved')} />
+            onRecording={(s) => onRecordingState(s, 'core.callRecSaving', 'core.callRecSaved')}
+            onNotice={showCallNotice} />
         </ErrorBoundary>
       ))}
       {recordingsOpen && <ErrorBoundary variant="dialog" onReset={() => setRecordingsOpen(false)}><RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} /></ErrorBoundary>}

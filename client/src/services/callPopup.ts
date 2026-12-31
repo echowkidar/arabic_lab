@@ -18,6 +18,9 @@ export const popupSupported = () => Boolean(api()?.onWindowState && api()?.getWi
 /** True when the desktop app has the separate always-on-top incoming-call popup window. */
 export const incomingPopupSupported = () => Boolean(api()?.incomingPopup);
 
+/** Desktop app: tells when its window is opened, closed, minimised or left. */
+export const watchMainWindow = (cb: (s: MainWindowState) => void) => api()?.onWindowState?.(cb);
+
 export const showMainWindow =() => { void api()?.showMainWindow?.(); };
 export const resizeCallPopup = (width: number, height: number) => { void api()?.resizeCallPopup?.({ width, height }); };
 

@@ -160,9 +160,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'اگر ویڈیو کسی فائل کو ڈھک لے تو کال ونڈو کے اوپر چھوٹے تیر دبا کر کال کو چھوٹا کریں، پھر اسے پکڑ کر دوسری جگہ لے جائیں۔ کال ونڈو کے اندر کی چھوٹی تصویریں بھی کھسکائی جا سکتی ہیں۔',
       },
       {
-        en: 'To work in Word or another program during a call: in Chrome or Edge press "Keep on top", then minimise the browser. The student stays in a small window in the corner and you go on talking. The desktop app opens this window by itself.',
-        ar: 'للعمل في وورد أو برنامج آخر أثناء المكالمة: في كروم أو إيدج اضغط «إبقاء في المقدمة» ثم صغّر المتصفح. يبقى الطالب في نافذة صغيرة في الزاوية وتواصل الحديث. أما تطبيق سطح المكتب فيفتح هذه النافذة تلقائيًا.',
-        ur: 'کال کے دوران ورڈ یا کسی اور پروگرام میں کام کرنے کے لیے: کروم یا ایج میں "سب سے اوپر رکھیں" دبائیں، پھر براؤزر کو چھوٹا (minimise) کر دیں۔ طالب علم کونے میں چھوٹی ونڈو میں نظر آتا رہے گا اور بات جاری رہے گی۔ ڈیسک ٹاپ ایپ یہ ونڈو خود کھول دیتی ہے۔',
+        en: 'To work in Word or another program during a call: press "Keep on top", then minimise the browser or the lab app. The student stays in a small window in the corner and you go on talking. The desktop app also opens this window by itself when you go to another program.',
+        ar: 'للعمل في وورد أو برنامج آخر أثناء المكالمة: اضغط «إبقاء في المقدمة» ثم صغّر المتصفح أو تطبيق المختبر. يبقى الطالب في نافذة صغيرة في الزاوية وتواصل الحديث. ويفتح تطبيق سطح المكتب هذه النافذة تلقائيًا أيضًا عند الانتقال إلى برنامج آخر.',
+        ur: 'کال کے دوران ورڈ یا کسی اور پروگرام میں کام کرنے کے لیے: "سب سے اوپر رکھیں" دبائیں، پھر براؤزر یا لیب ایپ کو چھوٹا (minimise) کر دیں۔ طالب علم کونے میں چھوٹی ونڈو میں نظر آتا رہے گا اور بات جاری رہے گی۔ کسی اور پروگرام میں جانے پر ڈیسک ٹاپ ایپ یہ ونڈو خود بھی کھول دیتی ہے۔',
       },
       {
         en: 'If another student calls while you are talking, press "Accept": the first call goes on hold. When the second call ends, the first one comes back by itself. You can also press "Switch to this call".',
@@ -178,6 +178,11 @@ export const professorHelp: HelpSection[] = [
         en: 'Press "Record" in the call window to record the call: both voices, the cameras and a shared screen. The student sees that the call is being recorded. Press "Stop" or end the call, and the video is saved under Recordings.',
         ar: 'اضغط «تسجيل» في نافذة المكالمة لتسجيلها: الصوتان والكاميرتان والشاشة المشتركة. يرى الطالب أن المكالمة تُسجَّل. اضغط «إيقاف» أو أنهِ المكالمة فيُحفظ الفيديو في «التسجيلات».',
         ur: 'کال ریکارڈ کرنے کے لیے کال ونڈو میں "ریکارڈ کریں" دبائیں: دونوں آوازیں، کیمرے اور شیئر کی گئی اسکرین۔ طالب علم کو نظر آتا ہے کہ کال ریکارڈ ہو رہی ہے۔ "روکیں" دبائیں یا کال ختم کریں، ویڈیو ریکارڈنگز میں محفوظ ہو جاتی ہے۔',
+      },
+      {
+        en: 'To give the student the recording, press "Record on student\'s PC". Your voice and the student\'s voice are recorded together on the student\'s computer. Press "Stop" or end the call, and the MP3 file is saved there in Downloads.',
+        ar: 'لإعطاء الطالب التسجيل اضغط «تسجيل على جهاز الطالب». يُسجَّل صوتك وصوت الطالب معًا على جهاز الطالب. اضغط «إيقاف» أو أنهِ المكالمة فيُحفظ ملف MP3 هناك في مجلد التنزيلات.',
+        ur: 'طالب علم کو ریکارڈنگ دینے کے لیے "طالب علم کے کمپیوٹر پر ریکارڈ کریں" دبائیں۔ آپ کی اور طالب علم کی آواز ایک ساتھ طالب علم کے کمپیوٹر پر ریکارڈ ہوگی۔ "روکیں" دبائیں یا کال ختم کریں، MP3 فائل وہیں ڈاؤن لوڈز میں محفوظ ہو جائے گی۔',
       },
       {
         en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',

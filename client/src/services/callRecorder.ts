@@ -36,6 +36,22 @@ function countUnsaved(by: 1 | -1) {
   else window.removeEventListener('beforeunload', askFirst);
 }
 
+/** Keeps exactly these voices connected to `out`. Returns how many there are. */
+export function followVoices(ctx: AudioContext, out: AudioNode) {
+  const voices = new Map<MediaStreamTrack, AudioNode>();
+  return (tracks: Array<MediaStreamTrack | null | undefined>): number => {
+    const live = new Set(tracks.filter((t): t is MediaStreamTrack => t?.readyState === 'live'));
+    voices.forEach((node, t) => { if (!live.has(t)) { node.disconnect(); voices.delete(t); } });
+    live.forEach((t) => {
+      if (voices.has(t)) return;
+      const node = ctx.createMediaStreamSource(new MediaStream([t]));
+      node.connect(out);
+      voices.set(t, node);
+    });
+    return voices.size;
+  };
+}
+
 /**
  * `getInputs` is asked for every picture, so a screen share, a camera switched off or
  * another microphone during the call end up in the recording by themselves.
@@ -51,17 +67,7 @@ export function startCallRecording(getInputs: () => CallRecorderInputs, onFull: 
   void ctx.resume();
   const dest = ctx.createMediaStreamDestination();
 
-  const voices = new Map<MediaStreamTrack, AudioNode>();
-  const syncAudio = (tracks: CallRecorderInputs['audio']) => {
-    const live = new Set(tracks.filter((t): t is MediaStreamTrack => t?.readyState === 'live'));
-    voices.forEach((node, t) => { if (!live.has(t)) { node.disconnect(); voices.delete(t); } });
-    live.forEach((t) => {
-      if (voices.has(t)) return;
-      const node = ctx.createMediaStreamSource(new MediaStream([t]));
-      node.connect(dest);
-      voices.set(t, node);
-    });
-  };
+  const syncAudio = followVoices(ctx, dest);
 
   const players = new Map<MediaStream, HTMLVideoElement>();
   const syncVideo = (streams: MediaStream[]) => {
@@ -181,6 +187,15 @@ export function startCallRecording(getInputs: () => CallRecorderInputs, onFull: 
   }
 }
 
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+}
+
 /** Puts the file into Recordings. If that fails it is saved on this computer, so a lesson is never lost. */
 export async function saveCallRecording(rec: { blob: Blob; durationSec: number }, title: string, cabinNumber?: number): Promise<boolean> {
   const name = `${cabinNumber ? `call_cabin_${String(cabinNumber).padStart(2, '0')}` : 'recording'}_${Date.now()}.webm`;
@@ -194,12 +209,7 @@ export async function saveCallRecording(rec: { blob: Blob; durationSec: number }
     return true;
   } catch (e) {
     console.error('Call recording upload failed:', e);
-    const url = URL.createObjectURL(rec.blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+    downloadBlob(rec.blob, name);
     return false;
   } finally {
     countUnsaved(-1);
