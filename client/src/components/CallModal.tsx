@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language, MediaShare } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, CircleDot, Square, PictureInPicture2 } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, Play, CircleDot, Square, PictureInPicture2 } from 'lucide-react';
 import { popupSupported, resizeCallPopup, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { closeCallFloat, floatKind, openCallFloat, setCallPinned, toggleVideoFloat, useCallFloat, useCallPinned } from '../services/callFloat';
 import { useDrag } from '../services/useDrag';
@@ -14,7 +14,7 @@ import { MicSettings } from './common/MicSettings';
 import { CallMediaPanel } from './professor/CallMediaPanel';
 import { emitLed, releaseLed } from '../services/teacherLed';
 import { useStudentDoc, useTeacherDoc } from '../services/docSync';
-import { getRecorderCard, getRecState, onRecState, pauseRecording, resumeRecording, RecorderCard, RecState } from '../services/recordingControl';
+import { getRecorderCard, getRecState, onRecState, pauseRecording, resumeRecording, CallRecordingEnd, RecorderCard, RecState } from '../services/recordingControl';
 import { startCallRecording, saveCallRecording, CallRecording } from '../services/callRecorder';
 import { holdRefresh } from '../services/autoRefresh';
 import { t, tf } from '../i18n';
@@ -165,6 +165,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   onRecordingRef.current = onRecording;
   // The Voice Recorder on the student's screen, started by the professor: both voices.
   const voiceRecRef = useRef<RecorderCard | null>(null);         // student: set while it records for this call
+  const voiceRecEndRef = useRef<CallRecordingEnd | null>(null);  // student: how the last one ended
   const handledPcRecReqRef = useRef('');                         // student: last request acted on
   const [voiceRecOn, setVoiceRecOn] = useState(false);           // student: shown on screen
   const [pcRec, setPcRec] = useState<'off' | 'starting' | 'on' | 'stopping'>('off'); // professor
@@ -398,12 +399,13 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     sendMeta(sessionId, { recReq: `${Date.now()}`, recCmd: studentRec === 'paused' ? 'resume' : 'pause' });
   };
 
-  // Student: the Voice Recorder on screen records both voices. Only the professor starts and stops this one.
+  // Student: the Voice Recorder on screen records both voices. The professor starts it, both can stop it.
   const answerPcRec = (state: 'on' | 'saved' | 'failed' | 'busy') => sendMeta(sessionId, { pcRec: state, pcRecFor: handledPcRecReqRef.current });
   const startVoiceRec = () => {
     if (voiceRecRef.current) { answerPcRec('on'); return; }
     const recorder = getRecorderCard();
     if (!recorder) { answerPcRec('failed'); return; }
+    voiceRecEndRef.current = null;
     try {
       const began = recorder.start(
         // On hold the student is not listened to, so they are not recorded either.
@@ -412,6 +414,13 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           ...(remoteMainStreamRef.current?.getAudioTracks() || []),
         ]),
         () => { setVoiceRecOn(true); answerPcRec('on'); },
+        (how) => {
+          voiceRecRef.current = null;
+          voiceRecEndRef.current = how;
+          if (mountedRef.current) setVoiceRecOn(false);
+          answerPcRec(how === 'failed' ? 'failed' : 'saved');
+          notifyRef.current(how === 'saved' ? 'core.pcRecSavedHere' : how === 'ask' ? 'core.pcRecAskSave' : 'core.pcRecFailedHere');
+        },
       );
       if (began === 'busy') answerPcRec('busy');
       else voiceRecRef.current = recorder;
@@ -421,14 +430,9 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     }
   };
   const stopVoiceRec = () => {
-    const recorder = voiceRecRef.current;
-    if (!recorder) return;
-    voiceRecRef.current = null;
-    if (mountedRef.current) setVoiceRecOn(false);
-    void recorder.stop().then((how) => {
-      answerPcRec(how === 'failed' ? 'failed' : 'saved');
-      notifyRef.current(how === 'saved' ? 'core.pcRecSavedHere' : how === 'ask' ? 'core.pcRecAskSave' : 'core.pcRecFailedHere');
-    });
+    if (voiceRecRef.current) voiceRecRef.current.stop();
+    // The student stopped it at the same moment: the professor still waits for an answer.
+    else if (voiceRecEndRef.current) answerPcRec(voiceRecEndRef.current === 'failed' ? 'failed' : 'saved');
   };
 
   // Professor: the same from the other side.
@@ -774,11 +778,17 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       <>
         {remoteAudio}
         {popup}
-        <div ref={smallRef} style={smallDrag.style} className="fixed bottom-4 end-4 z-[1090] w-[22rem] max-w-[calc(100vw-1rem)] glass-panel-elevated" role="status" aria-live="polite">
+        <div ref={smallRef} style={smallDrag.style} className={`fixed bottom-4 end-4 z-[1090] ${pcRec === 'on' ? 'w-[28rem]' : 'w-[22rem]'} max-w-[calc(100vw-1rem)] glass-panel-elevated`} role="status" aria-live="polite">
           <div {...smallDrag.handlers} className="cursor-move select-none touch-none" title={t(language, 'core.dragCall')}>
             {hasStage && <div className="relative aspect-video bg-black rounded-t-xl overflow-hidden">{smallStage(remoteVideoRef, remoteScreenRef)}</div>}
             {callBar(
               <>
+                {profWithStudent && pcRec === 'on' && (
+                  <button onClick={handleToggleStudentRec} aria-pressed={studentRec === 'paused'} className="btn-icon btn-sm"
+                    title={t(language, studentRec === 'paused' ? 'recContinue' : 'recPause')} aria-label={t(language, studentRec === 'paused' ? 'recContinue' : 'recPause')}>
+                    {studentRec === 'paused' ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                  </button>
+                )}
                 {profWithStudent && (
                   <button onClick={handleTogglePcRec} disabled={pcRecDisabled} aria-pressed={pcRec === 'on'} className={`btn-icon btn-sm ${pcRec === 'on' ? '!text-red-300 !border-red-500/40' : ''}`}
                     title={pcRec === 'on' ? tf(language, 'core.pcRecStop', { time: '' }).trim() : t(language, 'core.pcRecStart')} aria-label={pcRec === 'on' ? tf(language, 'core.pcRecStop', { time: '' }).trim() : t(language, 'core.pcRecStart')}>

@@ -43,12 +43,15 @@ export function resumeRecording(): void {
   set('on');
 }
 
-/** The Voice Recorder on the student's screen: the professor starts and stops it from a call. */
+/** 'ask': Windows asks the student where to save the file. */
+export type CallRecordingEnd = 'saved' | 'ask' | 'failed';
+
+/** The Voice Recorder on the student's screen, started by the professor from a call. */
 export interface RecorderCard {
   /** 'busy': the student is recording, or has a recording that is not saved yet. */
-  start: (getVoices: () => Array<MediaStreamTrack | null | undefined>, onRunning: () => void) => 'started' | 'busy';
-  /** 'ask': Windows asks the student where to save the file. */
-  stop: () => Promise<'saved' | 'ask' | 'failed'>;
+  start: (getVoices: () => Array<MediaStreamTrack | null | undefined>, onRunning: () => void, onEnd: (how: CallRecordingEnd) => void) => 'started' | 'busy';
+  /** The professor stops it, or the call is over. The student can stop it too: `onEnd` is called either way. */
+  stop: () => void;
 }
 
 let card: RecorderCard | null = null;

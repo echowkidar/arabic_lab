@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { startAudioRecording, ActiveRecording, formatDuration } from '../../services/recorder';
 import { holdRefresh } from '../../services/autoRefresh';
-import { getRecState, onRecState, pauseRecording, recordingStarted, RecorderCard, resumeRecording, setRecorderCard } from '../../services/recordingControl';
+import { CallRecordingEnd, getRecState, onRecState, pauseRecording, recordingStarted, RecorderCard, resumeRecording, setRecorderCard } from '../../services/recordingControl';
 import { saveVoiceRecording, startVoiceRecording } from '../../services/voiceRecorder';
 import { uploadStudentRecording } from '../../services/api';
 import { useLearnerSession, touchLearner, getLearnerSession } from '../../services/learnerSession';
@@ -38,9 +38,10 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const [savedRec, setSavedRec] = useState<{ id: string } | null>(null);
   const [layering, setLayering] = useState(false);
   const [needPin, setNeedPin] = useState(false);
-  // The professor started this one from a call: both voices, and only the professor ends it.
+  // The professor started this one from a call: both voices. Either of them can pause and stop it.
   const [fromCall, setFromCall] = useState(false);
   const fromCallRef = useRef(false);
+  const onEndRef = useRef<((how: CallRecordingEnd) => void) | null>(null);
   // It is already in Downloads: the copy on screen may be replaced by the next recording.
   const [inDownloads, setInDownloads] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -128,14 +129,15 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     review(blob, durationSec);
   };
 
-  // The same recorder, started and stopped by the professor during a call.
+  // The same recorder, started by the professor during a call.
   const fromCallNow = (on: boolean) => { fromCallRef.current = on; setFromCall(on); };
-  const startFromCall: RecorderCard['start'] = (getVoices, onRunning) => {
+  const startFromCall: RecorderCard['start'] = (getVoices, onRunning, onEnd) => {
     const free = phase === 'idle' || (phase === 'review' && inDownloads);
     if (!free || recRef.current || getRecState() !== 'off') return 'busy';
     const rec = startVoiceRecording(getVoices, onRunning);
     if (take) discard();
     recRef.current = rec;
+    onEndRef.current = onEnd;
     recordingEndedRef.current = recordingStarted(rec);
     fromCallNow(true);
     setInDownloads(false);
@@ -148,32 +150,36 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     cardRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return 'started';
   };
-  const stopFromCall: RecorderCard['stop'] = async () => {
+  const stopFromCall = async () => {
     const rec = recRef.current;
     recRef.current = null;
-    if (!rec) return 'failed';
+    if (!rec) return;
+    const onEnd = onEndRef.current;
+    onEndRef.current = null;
     const { blob, durationSec } = await rec.stop();
     if (blob.size === 0) {
       releaseMic();
       fromCallNow(false);
       setPhase('idle');
-      return 'failed';
+      onEnd?.('failed');
+      return;
     }
     setTitle(`${t(language, 'core.callWithProfessor')} ${new Date().toLocaleString()}`);
     review(blob, durationSec);
+    let how: CallRecordingEnd = 'failed';
     try {
-      const how = await saveVoiceRecording(blob);
+      how = await saveVoiceRecording(blob);
       setInDownloads(how === 'saved');
-      return how;
     } catch (e) {
       console.error('Saving the recording failed:', e);
-      return 'failed';
     }
+    onEnd?.(how);
   };
-  const forCallRef = useRef<RecorderCard>({ start: startFromCall, stop: stopFromCall });
-  forCallRef.current = { start: startFromCall, stop: stopFromCall };
+  const forCall: RecorderCard = { start: startFromCall, stop: () => { void stopFromCall(); } };
+  const forCallRef = useRef(forCall);
+  forCallRef.current = forCall;
   useEffect(() => setRecorderCard({
-    start: (getVoices, onRunning) => forCallRef.current.start(getVoices, onRunning),
+    start: (...args) => forCallRef.current.start(...args),
     stop: () => forCallRef.current.stop(),
   }), []);
 
@@ -231,7 +237,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           <Mic className="w-5 h-5 text-slate-400" aria-hidden />
           <h3 className="text-base font-semibold text-white">{t(language, 'voiceRecorder')}</h3>
         </div>
-        <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>
+        {!fromCall && <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>}
       </div>
       <p className="text-xs text-slate-400">{t(language, 'recorderHint')}</p>
 
@@ -257,15 +263,15 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           <div className={`flex items-center gap-2 font-bold text-sm ${paused ? 'text-amber-300' : 'text-red-400'}`}>{paused ? <Pause className="w-4 h-4" aria-hidden /> : <span className="rec-dot" />}{t(language, paused ? 'recPaused' : 'recording')}</div>
           <div className="text-4xl font-mono font-black text-white tabular-nums">{formatDuration(elapsed)}</div>
           {micStream && <LiveWave language={language} stream={micStream} paused={paused} />}
-          {fromCall ? <p className="text-sm text-slate-200 text-center" role="status">{t(language, 'core.recByProfessor')}</p> : (<>
-          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>
+          {fromCall
+            ? <p className="text-sm text-slate-200 text-center" role="status">{t(language, 'core.recByProfessor')}</p>
+            : <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>}
           <div className="flex flex-wrap justify-center gap-2">
             <button onClick={paused ? resumeRecording : pauseRecording} className="btn-outline btn-lg">
               {paused ? <Mic className="w-4 h-4" aria-hidden /> : <Pause className="w-4 h-4" aria-hidden />}<span>{t(language, paused ? 'recContinue' : 'recPause')}</span>
             </button>
-            <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" /><span>{t(language, 'finishRecording')}</span></button>
+            <button onClick={() => void (fromCall ? stopFromCall() : stop())} className="btn-danger btn-lg"><Square className="w-4 h-4" /><span>{t(language, fromCall ? 'core.recStopSave' : 'finishRecording')}</span></button>
           </div>
-          </>)}
         </div>
       )}
 
