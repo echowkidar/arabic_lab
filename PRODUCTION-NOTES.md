@@ -64,6 +64,8 @@ Yaad rakhein:
 - 10 galat password ke baad us account mein naye PC/browser se 5 minute tak login nahi
   hota. Jis browser par us account se pehle login ho chuka hai woh is se nahi rukta, isliye
   koi doosra banda galat password daal kar professor ka login band nahi kar sakta.
+- Sab cabins ka password ek sath: Users → "New password for all cabins". Saare cabin PC sign-out ho jate hain
+  aur har ek par naye password se login karna hota hai, isliye class ke time ke bahar karein.
 - **Password bhool gaye:** cabin ka password professor ya admin app mein reset kare. Admin ya
   professor ka apna password bhool jaye to server computer par, `docker-compose.yml` wale
   folder mein ye command naya password bana kar dikhata hai:

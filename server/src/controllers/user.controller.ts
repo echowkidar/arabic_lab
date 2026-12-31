@@ -60,6 +60,26 @@ export async function resetPassword(req: AuthRequest, res: Response) {
   }
 }
 
+/** One new password for every cabin account of the lab. Each of their PCs is signed out, as after a single reset. */
+export async function setCabinPassword(req: AuthRequest, res: Response) {
+  try {
+    const { newPassword } = req.body || {};
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ error: 'The password needs at least 6 characters.' });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const cabins = await prisma.user.findMany({ where: { labId: labOf(req), role: 'STUDENT' }, select: { id: true } });
+    const { count } = await prisma.user.updateMany({ where: { id: { in: cabins.map((c) => c.id) }, role: 'STUDENT' }, data: { passwordHash } });
+    for (const { id } of cabins) {
+      revokeUserSessions(id, 'PASSWORD_RESET');
+      clearAttempts(`login:${id}`);
+    }
+    return res.json({ success: true, changed: count });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
 export async function toggleActive(req: AuthRequest, res: Response) {
   try {
     const { userId } = req.params;

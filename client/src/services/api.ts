@@ -139,6 +139,10 @@ export async function resetPassword(userId: string, newPassword: string) {
   return res.json();
 }
 
+/** One new password for all cabin accounts of the lab. Their PCs are signed out. */
+export const setCabinPassword = (newPassword: string) =>
+  request<{ success: boolean; changed: number }>('/users/cabin-password', { method: 'POST', json: { newPassword } });
+
 /** The server then signs this account out on every device, this one included. */
 export const changeOwnPassword = (currentPassword: string, newPassword: string) =>
   request<{ success: boolean }>('/auth/change-password', { method: 'POST', json: { currentPassword, newPassword } });

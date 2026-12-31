@@ -5,6 +5,7 @@ import { fetchUsers, fetchCabins, updateCabinPermissions, resetPassword, toggleU
 import { t, tf } from '../i18n';
 import { formatDateTime } from '../services/recorder';
 import { socket } from '../services/socket';
+import { CabinPasswordForm } from './CabinPasswordForm';
 
 type Perm = { allowPeerCalls: boolean; allowLogout: boolean };
 
@@ -148,12 +149,14 @@ const LearnersPanel: React.FC<{ language: Language }> = ({ language }) => {
 interface AdminModalProps {
   /** Cabins 1..cabinLimit are active. */
   cabinLimit: number;
+  /** Cabin PCs signed in at the moment. */
+  online: number;
   onClose: () => void;
   onChanged?: () => void;
   language: Language;
 }
 
-export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, onClose, onChanged, language }) => {
+export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, online, onClose, onChanged, language }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'learners' | 'audit' | 'deployment'>('users');
   const [users, setUsers] = useState<User[]>([]);
   const [auditLogs, setAuditLogs] = useState<MonitoringLog[]>([]);
@@ -166,6 +169,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, onClose, onC
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [perms, setPerms] = useState<Record<number, Perm>>({});
   const [changingOwn, setChangingOwn] = useState(false);
+  const [changingAll, setChangingAll] = useState(false);
 
   // Again when a licence key changes the number of active cabins.
   useEffect(() => {
@@ -340,6 +344,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, onClose, onC
                 </form>
               )}
 
+              {changingAll && (
+                <CabinPasswordForm accounts={users.filter((u) => u.role === 'STUDENT').length} online={online} language={language}
+                  onCancel={() => setChangingAll(false)}
+                  onDone={(n) => {
+                    setChangingAll(false);
+                    setFeedback(tf(language, 'staff.allCabinsPwDone', { n }));
+                    setTimeout(() => setFeedback(null), 12000);
+                  }} />
+              )}
+
               {/* Per-cabin permission bulk actions */}
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowPeerCalls: true })}>{t(language, 'staff.allowPeerAll')}</button>
@@ -347,6 +361,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, onClose, onC
                 <span className="w-px h-5 bg-white/10 mx-1" aria-hidden="true" />
                 <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowLogout: true })}>{t(language, 'staff.allowLogoutAll')}</button>
                 <button type="button" className="btn-outline btn-sm" onClick={() => setPermission('ALL', { allowLogout: false })}>{t(language, 'staff.blockLogoutAll')}</button>
+                <button type="button" className="btn-outline btn-sm ms-auto" onClick={() => { setResettingUser(null); setChangingAll(true); }}>
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, 'staff.allCabinsPw')}</span>
+                </button>
               </div>
 
               {/* Users Table */}
@@ -402,7 +419,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ cabinLimit, onClose, onC
                           <td className="py-2.5 px-3 text-right">
                             <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                               <button
-                                onClick={() => setResettingUser(student)}
+                                onClick={() => { setChangingAll(false); setResettingUser(student); }}
                                 className="btn-outline btn-sm"
                                 title={t(language, 'staff.resetPasswordTitle')}
                               >

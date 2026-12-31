@@ -326,6 +326,7 @@ app.get('/api/cabins', ...labMember, cabinController.listCabins);
 // --- USER MANAGEMENT ROUTES (Professor / Admin) ---
 app.get('/api/users', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), userController.listUsers);
 app.post('/api/users/reset-password', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), userController.resetPassword);
+app.post('/api/users/cabin-password', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), userController.setCabinPassword);
 app.patch('/api/users/:userId/toggle-active', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), userController.toggleActive);
 app.patch('/api/users/update-cabin', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), userController.updateCabin);
 

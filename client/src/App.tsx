@@ -877,7 +877,7 @@ export function App() {
         </ErrorBoundary>
       ))}
       {recordingsOpen && <ErrorBoundary variant="dialog" onReset={() => setRecordingsOpen(false)}><RecordingsModal recordings={recordings} onClose={() => setRecordingsOpen(false)} onRefresh={loadLabData} language={language} /></ErrorBoundary>}
-      {adminOpen && <ErrorBoundary variant="dialog" onReset={() => setAdminOpen(false)}><AdminModal cabinLimit={user.lab?.cabinLimit ?? 0} onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} /></ErrorBoundary>}
+      {adminOpen && <ErrorBoundary variant="dialog" onReset={() => setAdminOpen(false)}><AdminModal cabinLimit={user.lab?.cabinLimit ?? 0} online={cabins.filter((c) => c.online).length} onClose={() => setAdminOpen(false)} onChanged={() => { void loadLabData(); }} language={language} /></ErrorBoundary>}
       {licenseOpen && isStaff && <ErrorBoundary variant="dialog" onReset={() => setLicenseOpen(false)}><LicenseModal cabinLimit={user.lab?.cabinLimit ?? 0} online={cabins.filter((c) => c.online).length} language={language} onClose={() => setLicenseOpen(false)} onActivated={() => { refreshUserRef.current(); void loadLabData(); }} /></ErrorBoundary>}
       {helpOpen && <ErrorBoundary variant="dialog" onReset={() => setHelpOpen(false)}><HelpModal user={user} language={language} onClose={() => setHelpOpen(false)} /></ErrorBoundary>}
     </div>

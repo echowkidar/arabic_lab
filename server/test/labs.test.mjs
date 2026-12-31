@@ -391,3 +391,25 @@ test('the owner looks after labs and professors', async () => {
   assert.equal((await api(owner, 'POST', `/owner/users/${owner.user.id}/password`, { newPassword: 'another-one' })).status, 404);
   assert.equal((await api(owner, 'POST', `/owner/users/${A.cabin1.user.id}/password`, { newPassword: 'another-one' })).status, 404);
 });
+
+test('one new password for all cabins of a lab, and of no other lab', async () => {
+  const cabin = await login('cabin03', 'cabin-pass');
+  const open = await page(cabin);
+  const { users } = await ok(A.prof, 'GET', '/users');
+  assert.equal((await api(A.prof, 'POST', '/users/cabin-password', { newPassword: 'short' })).status, 400);
+  assert.equal((await api(cabin, 'POST', '/users/cabin-password', { newPassword: 'from-a-cabin' })).status, 403);
+  assert.equal((await api(null, 'POST', '/users/cabin-password', { newPassword: 'from-nobody' })).status, 401);
+
+  const { changed } = await ok(A.prof, 'POST', '/users/cabin-password', { newPassword: 'all-new-pass' });
+  assert.equal(changed, users.filter((u) => u.role === 'STUDENT').length);
+  await wait(300);
+  assert.deepEqual(open.all('session:revoked').map((e) => e.data.reason), ['PASSWORD_RESET']);
+  assert.equal(open.s.connected, false);
+  assert.equal((await api(cabin, 'GET', '/auth/me')).status, 403);
+  assert.equal((await api(null, 'POST', '/auth/login', { username: 'cabin03', password: 'cabin-pass' })).status, 401);
+  for (const name of ['cabin01', 'cabin03']) await login(name, 'all-new-pass');
+  // The professor, the admin and the cabins of lab B keep theirs.
+  await login('professor', 'prof-pass'); await login('admin', 'admin-pass'); await login('eng-cabin01', 'eng-cabins');
+  assert.equal((await api(A.prof, 'GET', '/users')).status, 200);
+  await ok(A.prof, 'POST', '/users/cabin-password', { newPassword: 'cabin-pass' });
+});

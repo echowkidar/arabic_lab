@@ -380,6 +380,11 @@ export const professorHelp: HelpSection[] = [
         ur: '"کیبن اکاؤنٹس": کسی کیبن کا پاس ورڈ ری سیٹ کریں، یا اکاؤنٹ بند کریں تاکہ اس سے کوئی لاگ ان نہ کر سکے۔',
       },
       {
+        en: '"New password for all cabins" gives every cabin account the same new password at once. All cabin PCs are then signed out and need the new password, so do it outside class time.',
+        ar: '«كلمة مرور جديدة لجميع الكبائن» تعطي جميع حسابات الكبائن كلمة المرور الجديدة نفسها دفعة واحدة. بعدها يتم تسجيل خروج جميع أجهزة الكبائن وتحتاج إلى الكلمة الجديدة، فافعل ذلك خارج وقت الدرس.',
+        ur: '"سب کیبنز کا نیا پاس ورڈ" ایک ساتھ ہر کیبن اکاؤنٹ کو ایک ہی نیا پاس ورڈ دیتا ہے۔ اس کے بعد سب کیبن پی سیز سائن آؤٹ ہو جاتے ہیں اور نیا پاس ورڈ مانگتے ہیں، اس لیے یہ کلاس کے وقت کے علاوہ کریں۔',
+      },
+      {
         en: '"Change my password" changes your own password. You are then signed out on every device and sign in again with the new one.',
         ar: '«تغيير كلمة مروري» يغيّر كلمة مرور حسابك أنت. بعدها يتم تسجيل خروجك من جميع الأجهزة وتدخل بكلمة المرور الجديدة.',
         ur: '"میرا پاس ورڈ تبدیل کریں" سے اپنا پاس ورڈ بدلیں۔ اس کے بعد آپ ہر ڈیوائس سے سائن آؤٹ ہو جائیں گے اور نئے پاس ورڈ سے لاگ ان کریں گے۔',
