@@ -548,7 +548,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
 @media (prefers-reduced-motion: reduce) {
   /* 0s, not "almost 0": otherwise every change arrives a frame late and code measuring the page right after it
      (the place in a document) gets the old size. */
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
+  /* The start screen plays everywhere, see components/Splash.tsx. */
+  :not(.splash, .splash *), :not(.splash, .splash *)::before, :not(.splash, .splash *)::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
 }
 
 /* =====================================================================

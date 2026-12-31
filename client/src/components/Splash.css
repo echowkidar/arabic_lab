@@ -2,7 +2,7 @@ html:has(.splash:not(.splash-leave)) { overflow: hidden; }
 .splash { position: fixed; inset: 0; z-index: 3000; overflow: hidden; background: #04060b; color: #fff; cursor: pointer; user-select: none; transition: opacity 750ms ease, transform 900ms cubic-bezier(.3, 0, .2, 1); }
 .splash-leave { opacity: 0; transform: scale(1.035); pointer-events: none; }
 .splash-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 51% 50%; }
-img.splash-picture { animation: splash-in 700ms ease both; }
+img.splash-picture { animation: splash-in 700ms ease both, splash-near 7s cubic-bezier(.2, .5, .4, 1) both; }
 .splash-shade { position: absolute; inset: auto 0 0; height: 46%; background: linear-gradient(to top, rgba(4, 6, 11, .82), rgba(4, 6, 11, .5) 42%, transparent); }
 
 .splash-text { position: absolute; inset-inline: 4vw; bottom: 8.5vh; margin: 0; text-align: center; opacity: 0; transform: translateY(16px); filter: blur(9px); transition: opacity 800ms ease, transform 1100ms cubic-bezier(.16, 1, .3, 1), filter 800ms ease; }
@@ -29,8 +29,5 @@ img.splash-picture { animation: splash-in 700ms ease both; }
 [dir='rtl'] > .splash-bar div { transform-origin: right; }
 
 @keyframes splash-in { from { opacity: 0; } }
+@keyframes splash-near { from { transform: scale(1.16) translateY(2.5%); } to { transform: none; } }
 @keyframes splash-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .splash, .splash-text, .splash-rule { transition-property: opacity; transform: none; filter: none; }
-  .splash-on.splash-words, .splash-on .splash-title { animation: none; background-position: 50% 0; }
-}

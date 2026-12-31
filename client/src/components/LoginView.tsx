@@ -111,7 +111,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
               <div className="relative">
                 <UserIcon className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
                 <input id="login-username" type="text" value={username} onChange={(e) => setUsername(e.target.value)}
-                  required autoComplete="username" autoFocus className="input !ps-9"
+                  required autoComplete="username" autoFocus={!document.documentElement.classList.contains('starting')} className="input !ps-9"
                   placeholder={t(language, 'core.usernamePlaceholder')} />
               </div>
             </div>
