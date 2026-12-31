@@ -189,7 +189,7 @@ export const IncomingCallToast: React.FC<IncomingCallToastProps> = ({
 
   // In-app toast: portal into the fullscreen element when there is one (only it is painted
   // in fullscreen), otherwise into <body> so no stacking context can hide it.
-  const host = fsEl && !fsIsLeaf ? fsEl : document.body;
+  const host = fsEl && !fsIsLeaf && fsEl !== document.documentElement ? fsEl : document.body;
   const toast = createPortal(
     <div
       dir={dir}

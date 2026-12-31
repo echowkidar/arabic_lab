@@ -428,6 +428,8 @@ select option { background: var(--bg-surface-elevated); color: var(--text-primar
     padding: 16px;
     /* no fade-in: animating a full-screen layer flickered on weak GPUs */
   }
+  .modal-backdrop.whole-screen { padding: 0; background: #000; }
+  html:has(.whole-screen) { overflow: hidden; } /* the page's scroll bar would stay beside it */
 
   /* ---------- Cabin grid ---------- */
   .cabin-grid {

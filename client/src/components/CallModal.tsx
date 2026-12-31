@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language, MediaShare } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, Play, CircleDot, Layers, Square, PictureInPicture2 } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, Play, CircleDot, Layers, Square, PictureInPicture2, Fullscreen, Shrink } from 'lucide-react';
 import { popupSupported, resizeCallPopup, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { closeCallFloat, floatKind, openCallFloat, setCallPinned, toggleVideoFloat, useCallFloat, useCallPinned } from '../services/callFloat';
 import { useDrag } from '../services/useDrag';
+import { useFills, useResting, useWholeScreen } from '../services/useWholeScreen';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
@@ -86,6 +87,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   // The professor's screen is unreadable in the small window: open the call while it is shared.
   const watchingScreen = studentWithProf && hasRemoteScreen;
   useEffect(() => { setExpanded(!docOpen && (!studentWithProf || watchingScreen)); }, [docOpen, studentWithProf, watchingScreen]);
+  // The call over the whole screen: nothing of the app, the browser or the taskbar around it.
+  const { full, toggle: toggleFull } = useWholeScreen(expanded && !held);
   const winState = useMainWindowState();
   const appInFront = winState.visible && !winState.minimized && winState.focused;
   // Working in Word or another program: the call goes on in a small window on top of it.
@@ -670,11 +673,16 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
 
   const screenMain = hasRemoteScreen && (screenIsMain || !showRemoteVideo);
   const mainCls = 'w-full h-full object-contain';
-  const pipCls = 'absolute top-4 left-4 w-56 h-36 rounded-xl border border-white/20 bg-black object-cover shadow-lg z-20 cursor-move touch-none';
+  const callBoxRef = useRef<HTMLDivElement | null>(null);
+  // Over the whole screen the bars leave after three quiet seconds, and come back with the mouse.
+  const resting = useResting(full && status === 'connected' && !onHold, callBoxRef);
+  const cameraFills = useFills(full && !screenMain && showRemoteVideo, remoteVideoRef);
+  const barCls = full ? `relative z-40 bg-[var(--bg-surface-elevated)] transition-opacity duration-200 motion-reduce:transition-none ${resting ? 'opacity-0 pointer-events-none' : ''}` : '';
+  const pipCls = `absolute ${full ? 'top-24' : 'top-4'} left-4 w-56 h-36 rounded-xl border border-white/20 bg-black object-cover shadow-lg z-20 cursor-move touch-none`;
   // Everything that lies over a file or a shared screen can be dragged out of the way.
   const smallRef = useRef<HTMLDivElement | null>(null);
   const ownTileRef = useRef<HTMLDivElement | null>(null);
-  const layoutKey = `${expanded}|${held}`;
+  const layoutKey = `${expanded}|${held}|${full}`;
   const smallDrag = useDrag(smallRef, layoutKey);
   const ownDrag = useDrag(ownTileRef, layoutKey, true);
   const pipDrag = useDrag(screenMain ? remoteVideoRef : remoteScreenRef, `${layoutKey}|${screenMain}|${hasRemoteScreen}|${showRemoteVideo}`, true);
@@ -827,11 +835,11 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   }
 
   return (
-    <div className="modal-backdrop z-[1050]">
+    <div className={`modal-backdrop z-[1050] ${full ? 'whole-screen' : ''} ${resting ? 'cursor-none' : ''}`}>
       {remoteAudio}
       {popup}
-      <div className="glass-panel-elevated w-full max-w-4xl max-h-[calc(100vh-1rem)] flex flex-col overflow-hidden relative">
-        <div className="shrink-0 px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+      <div ref={callBoxRef} className={full ? 'w-full h-full flex flex-col overflow-hidden relative' : 'glass-panel-elevated w-full max-w-4xl max-h-[calc(100vh-1rem)] flex flex-col overflow-hidden relative'}>
+        <div data-bar className={`shrink-0 px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 ${barCls}`}>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-semibold text-white truncate">{call.peerName}</h3>
@@ -856,6 +864,9 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
                 <PictureInPicture2 className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'core.floatCall')}</span>
               </button>
             )}
+            <button onClick={toggleFull} aria-pressed={full} title={t(language, full ? 'core.exitFullscreen' : 'core.fullscreenTip')} className="btn-outline btn-sm">
+              {full ? <Shrink className="w-3.5 h-3.5" aria-hidden /> : <Fullscreen className="w-3.5 h-3.5" aria-hidden />}<span>{t(language, full ? 'core.exitFullscreen' : 'core.fullscreen')}</span>
+            </button>
             <button onClick={() => setExpanded(false)} className="btn-icon" title={t(language, 'core.collapseCall')} aria-label={t(language, 'core.collapseCall')}>
               <Minimize2 className="w-4 h-4" />
             </button>
@@ -863,7 +874,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         </div>
 
         {heldCalls.map((h) => (
-          <div key={h.roomId} className="px-5 py-2.5 border-b border-amber-500/25 bg-amber-500/10 flex items-center gap-3">
+          <div key={h.roomId} data-bar className={barCls}><div className="px-5 py-2.5 border-b border-amber-500/25 bg-amber-500/10 flex items-center gap-3">
             <Pause className="w-4 h-4 text-amber-300 shrink-0" aria-hidden />
             <span className="text-sm text-amber-100 min-w-0 flex-1 truncate">
               {t(language, 'core.onHold')}: <strong>{h.peerName}</strong>
@@ -872,10 +883,10 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             <button onClick={() => onSwitchCall?.(h.roomId)} className="btn-outline btn-sm">
               <PhoneForwarded className="w-3.5 h-3.5" aria-hidden /><span>{t(language, 'core.switchCall')}</span>
             </button>
-          </div>
+          </div></div>
         ))}
         {profWithStudent && studentRec !== 'off' && (
-          <div className="px-5 py-2.5 border-b border-white/10 flex items-center gap-3" role="status">
+          <div data-bar className={`px-5 py-2.5 border-b border-white/10 flex items-center gap-3 ${barCls}`} role="status">
             {studentRec === 'on' ? <span className="rec-dot shrink-0" /> : <Pause className="w-4 h-4 text-amber-300 shrink-0" aria-hidden />}
             <span className="text-sm text-slate-200 min-w-0 flex-1">{t(language, studentRec === 'paused' ? 'core.studentRecPaused' : pcRec !== 'off' ? 'core.pcRecBoth' : 'core.studentRecording')}</span>
             <button onClick={handleToggleStudentRec} className="btn-outline btn-sm">
@@ -885,13 +896,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         )}
 
         {/* Gives way on small screens, so the buttons below always stay visible. */}
-        <div className="relative bg-black h-[min(62vh,36rem)] min-h-0 shrink flex items-center justify-center overflow-hidden">
+        <div onDoubleClick={(e) => { if (!(e.target as Element).closest('button')) toggleFull(); }}
+          className={`bg-black flex items-center justify-center overflow-hidden ${full ? 'absolute inset-0' : 'relative h-[min(62vh,36rem)] min-h-0 shrink'}`}>
           {/* Peer camera + voice (stays mounted so audio keeps playing) */}
           <video
             ref={remoteVideoRef}
             autoPlay playsInline muted
             {...(screenMain ? pipDrag.handlers : {})} style={screenMain ? pipDrag.style : undefined}
-            className={`${screenMain ? pipCls : mainCls} ${showRemoteVideo ? 'block' : 'hidden'}`}
+            className={`${screenMain ? pipCls : cameraFills ? 'w-full h-full object-cover object-[50%_35%]' : mainCls} ${showRemoteVideo ? 'block' : 'hidden'}`}
           />
           {/* Shared screen */}
           <video
@@ -901,18 +913,18 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             className={hasRemoteScreen ? (screenMain ? mainCls : pipCls) : 'hidden'}
           />
           {screenUnavailable && (
-            <div className="absolute top-4 inset-x-4 z-30 flex justify-center pointer-events-none">
+            <div className={`absolute ${full ? 'top-24' : 'top-4'} inset-x-4 z-30 flex justify-center pointer-events-none`}>
               <span className="text-xs text-amber-100 bg-black/75 border border-amber-500/40 rounded-lg px-3 py-1.5">{t(language, 'core.studentScreenUnavailable')}</span>
             </div>
           )}
           {wantScreen && !hasRemoteScreen && !screenUnavailable && (
-            <div className="absolute top-4 inset-x-4 z-30 flex justify-center pointer-events-none">
+            <div className={`absolute ${full ? 'top-24' : 'top-4'} inset-x-4 z-30 flex justify-center pointer-events-none`}>
               <span className="text-xs text-slate-200 bg-black/75 rounded-lg px-3 py-1.5">{t(language, 'core.studentScreenLoading')}</span>
             </div>
           )}
           {hasRemoteScreen && showRemoteVideo && (
             <button onClick={() => setScreenIsMain((v) => !v)}
-              className="absolute top-4 right-4 z-30 btn-outline btn-sm bg-black/70">
+              className={`absolute ${full ? 'top-24' : 'top-4'} right-4 z-30 btn-outline btn-sm bg-black/70 ${resting ? 'invisible' : ''}`}>
               <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden />
               <span>{screenIsMain ? t(language, 'showCamera') : t(language, 'showScreen')}</span>
             </button>
@@ -929,7 +941,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             </div>
           )}
           <div ref={ownTileRef} {...ownDrag.handlers} style={ownDrag.style} title={t(language, 'core.dragCall')}
-            className="absolute bottom-4 end-4 w-44 h-32 rounded-xl media-empty ring-1 ring-white/20 overflow-hidden shadow-lg z-10 cursor-move select-none touch-none">
+            className={`absolute ${full ? 'bottom-24 max-2xl:bottom-36' : 'bottom-4'} end-4 w-44 h-32 rounded-xl media-empty ring-1 ring-white/20 overflow-hidden shadow-lg z-10 cursor-move select-none touch-none`}>
             {(isVideoOff || call.callType === 'AUDIO') && !isScreenSharing && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
                 <span className="media-empty-icon is-sm is-muted"><VideoOff className="w-4 h-4" aria-hidden /></span>
@@ -946,7 +958,16 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
           </div>
         </div>
 
-        <div className="shrink-0 px-5 py-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2">
+        {/* A running recording stays in sight while the bars are away. */}
+        {resting && (recordedNote || recStart !== null) && (
+          <div className="absolute top-3 inset-x-0 z-30 flex justify-center text-xs pointer-events-none">
+            <span className="bg-black/70 rounded-lg px-3 py-1.5">
+              {recordedNote || <span className="inline-flex items-center gap-1.5 text-red-300"><span className="rec-dot shrink-0" />{t(language, 'core.callBeingRecorded')}</span>}
+            </span>
+          </div>
+        )}
+
+        <div data-bar className={`shrink-0 px-5 py-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2 ${full ? 'mt-auto' : ''} ${barCls}`}>
           <button onClick={handleToggleMute} title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-pressed={isMuted} className="btn-outline">
             {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
           </button>

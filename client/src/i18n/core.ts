@@ -162,6 +162,7 @@ export const core = {
   'core.studentScreenLoading': { en: "Loading the student's screen…", ar: 'جارٍ تحميل شاشة الطالب…', ur: 'طالب علم کی اسکرین لوڈ ہو رہی ہے…' },
   'core.studentScreenUnavailable': { en: "The student's screen is not available (desktop app needed). Use Monitor instead.", ar: 'شاشة الطالب غير متاحة (يلزم تطبيق سطح المكتب). استخدم المراقبة.', ur: 'طالب علم کی اسکرین دستیاب نہیں (ڈیسک ٹاپ ایپ ضروری ہے)۔ اس کے بجائے مانیٹر استعمال کریں۔' },
   'core.fullscreen': { en: 'Full screen', ar: 'ملء الشاشة', ur: 'فل اسکرین' },
+  'core.fullscreenTip': { en: 'Call over the whole screen. Double-click the picture does the same; Esc ends it.', ar: 'المكالمة على كامل الشاشة. النقر المزدوج على الصورة يفعل الشيء نفسه، ومفتاح Esc ينهيه.', ur: 'کال پوری اسکرین پر۔ تصویر پر ڈبل کلک سے بھی ہوتا ہے، Esc سے واپس۔' },
   'core.exitFullscreen': { en: 'Exit full screen', ar: 'الخروج من ملء الشاشة', ur: 'فل اسکرین سے باہر' },
   'core.sessionEnded': { en: 'Your session ended. Please sign in again.', ar: 'انتهت جلستك. يرجى تسجيل الدخول مجدداً.', ur: 'آپ کا سیشن ختم ہو گیا۔ براہ کرم دوبارہ لاگ ان کریں۔' },
   'core.passwordChanged': { en: 'Password changed. Please sign in with the new password.', ar: 'تم تغيير كلمة المرور. يرجى تسجيل الدخول بكلمة المرور الجديدة.', ur: 'پاس ورڈ تبدیل ہو گیا۔ براہ کرم نئے پاس ورڈ سے لاگ ان کریں۔' },

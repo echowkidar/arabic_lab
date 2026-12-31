@@ -155,6 +155,11 @@ export const professorHelp: HelpSection[] = [
         ur: 'اسی فہرست میں بھیجی ہوئی دستاویزات بھی ہیں۔ کسی کو دبائیں تو وہ طالب علم کی اسکرین پر کھل جائے گی: آپ جہاں اسکرول کریں گے اسے وہی نظر آئے گا، اور کال چھوٹی ونڈو میں جاری رہے گی۔',
       },
       {
+        en: 'To see the student on the whole screen, press "Full screen" at the top of the call window, or double-click the picture. The buttons go away after three seconds and come back when you move the mouse. Press Esc to go back.',
+        ar: 'لرؤية الطالب على كامل الشاشة اضغط «ملء الشاشة» أعلى نافذة المكالمة، أو انقر نقرًا مزدوجًا على الصورة. تختفي الأزرار بعد ثلاث ثوانٍ وتعود عند تحريك الفأرة. اضغط Esc للرجوع.',
+        ur: 'طالب علم کو پوری اسکرین پر دیکھنے کے لیے کال ونڈو کے اوپر "فل اسکرین" دبائیں، یا تصویر پر ڈبل کلک کریں۔ بٹن تین سیکنڈ بعد چھپ جاتے ہیں اور ماؤس ہلانے پر واپس آ جاتے ہیں۔ واپس جانے کے لیے Esc دبائیں۔',
+      },
+      {
         en: 'If the picture covers a file, press the small arrows at the top of the call window to make the call small, then drag it to another place. The small pictures inside the call window can be dragged too.',
         ar: 'إذا غطّت الصورة ملفًا فاضغط السهمين الصغيرين أعلى نافذة المكالمة لتصغيرها، ثم اسحبها إلى مكان آخر. يمكن أيضًا سحب الصور الصغيرة داخل نافذة المكالمة.',
         ur: 'اگر ویڈیو کسی فائل کو ڈھک لے تو کال ونڈو کے اوپر چھوٹے تیر دبا کر کال کو چھوٹا کریں، پھر اسے پکڑ کر دوسری جگہ لے جائیں۔ کال ونڈو کے اندر کی چھوٹی تصویریں بھی کھسکائی جا سکتی ہیں۔',
