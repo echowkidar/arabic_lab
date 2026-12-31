@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Language } from '../types';
 import { login, SERVER_URL } from '../services/api';
-import { KeyRound, User as UserIcon, ArrowRight, Languages, Download, MonitorDown } from 'lucide-react';
+import { KeyRound, User as UserIcon, ArrowRight, Languages, Download } from 'lucide-react';
 import { APP_VERSION } from '../constants/version';
 import { BrandMark } from './common/BrandMark';
 import { ThemeToggle } from './common/ThemeToggle';
@@ -149,21 +149,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
         </div>
         )}
 
-        {/* Lab setup downloads */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+        {/* The browser-only setup file (.bat) is in the staff window: a PC with the app does not need it. */}
+        <div className="mt-5 flex justify-center text-xs">
           <a href={`${SERVER_URL}/api/download/electron-installer`} download="ArabicLab-Setup.exe"
             className="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors"
             title={t(language, 'core.downloadWinAppTip')}>
             <Download className="w-3.5 h-3.5" aria-hidden />
             {t(language, 'core.downloadWinApp')}
-          </a>
-          <span className="text-slate-700" aria-hidden>·</span>
-          <a href={`${SERVER_URL}/api/download/cabin-setup?clientUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}`}
-            download="Setup-ArabicLab-Cabin.bat"
-            className="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors"
-            title={t(language, 'core.studentPcSetupTip')}>
-            <MonitorDown className="w-3.5 h-3.5" aria-hidden />
-            {t(language, 'core.studentPcSetup')}
           </a>
         </div>
       </div>
