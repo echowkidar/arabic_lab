@@ -13,6 +13,7 @@ export interface PracticeTrack {
   sizeBytes: number;
   order: number;
   createdAt: string;
+  fromProfessor?: boolean; // recorded by the professor in a call: the voice to practise with
   locked: boolean; // reviewed by the professor: the student can no longer change or delete it
 }
 
@@ -56,13 +57,14 @@ export const updateMyPracticeSession = (id: string, patch: { title?: string; ref
   request<{ session: PracticeSession }>(`/practice/sessions/mine/${id}`, { method: 'PATCH', learner: true, json: patch }).then((d) => d.session);
 export const deleteMyPracticeSession = (id: string) =>
   request<{ success: boolean }>(`/practice/sessions/mine/${id}`, { method: 'DELETE', learner: true });
-export function uploadPracticeTrack(sessionId: string, blob: Blob, meta: { name: string; offsetSec: number; durationSec: number }) {
+export function uploadPracticeTrack(sessionId: string, blob: Blob, meta: { name: string; offsetSec: number; durationSec: number; fromProfessor?: boolean }) {
   const fd = new FormData();
-  const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
+  const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mpeg') ? 'mp3' : 'webm';
   fd.append('audio', blob, `take.${ext}`);
   fd.append('name', meta.name);
   fd.append('offsetSec', String(meta.offsetSec));
   fd.append('durationSec', String(meta.durationSec));
+  if (meta.fromProfessor) fd.append('fromProfessor', 'true');
   return request<{ track: PracticeTrack }>(`/practice/sessions/mine/${sessionId}/tracks`, { method: 'POST', learner: true, body: fd }).then((d) => d.track);
 }
 export const updateMyPracticeTrack = (trackId: string, patch: { name?: string; volume?: number; muted?: boolean; offsetSec?: number }) =>

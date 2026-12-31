@@ -9,22 +9,26 @@ import { CallRecordingEnd, getRecState, onRecState, pauseRecording, recordingSta
 import { saveVoiceRecording, startVoiceRecording } from '../../services/voiceRecorder';
 import { uploadStudentRecording } from '../../services/api';
 import { useLearnerSession, touchLearner, getLearnerSession } from '../../services/learnerSession';
-import { createPracticeFromRecording } from '../../services/practiceApi';
+import { createPracticeFromRecording, MAX_PRACTICE_TRACKS } from '../../services/practiceApi';
 import { openPracticeStudio } from './PracticeStudio';
 import { LearnerGate } from './LearnerGate';
 import { LiveWave } from '../common/LiveWave';
 import { SoundWave } from '../common/SoundWave';
+import type { Activity } from '../common/MultitrackView';
+import { LocalTrack, makeLocalTrack, TrackPractice } from './TrackPractice';
 
 const MAX_SEC = 10 * 60;
 
 interface VoiceRecorderProps {
   language: Language;
   onSaved: () => void;
+  /** Tracks are on screen: they need the whole width. */
+  onTracks: (shown: boolean) => void;
 }
 
 type Phase = 'idle' | 'recording' | 'review' | 'saving';
 
-export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved }) => {
+export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved, onTracks }) => {
   const session = useLearnerSession();
   const [phase, setPhase] = useState<Phase>('idle');
   const [elapsed, setElapsed] = useState(0);
@@ -42,8 +46,14 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const [fromCall, setFromCall] = useState(false);
   const fromCallRef = useRef(false);
   const onEndRef = useRef<((how: CallRecordingEnd) => void) | null>(null);
-  // It is already in Downloads: the copy on screen may be replaced by the next recording.
-  const [inDownloads, setInDownloads] = useState(false);
+  // What the professor recorded, and the student's own takes under it. Not saved yet.
+  const [tracks, setTracks] = useState<LocalTrack[]>([]);
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
+  const hasTracks = tracks.length > 0;
+  useEffect(() => { onTracks(hasTracks); }, [hasTracks, onTracks]);
+  const [activity, setActivity] = useState<Activity>('idle');
+  const [savingTracks, setSavingTracks] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
@@ -73,14 +83,17 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     else rec?.cancel();
     releaseMic();
     if (take) URL.revokeObjectURL(take.url);
+    tracksRef.current.forEach((x) => URL.revokeObjectURL(x.url));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A take that is not saved yet must survive: no automatic app refresh.
+  // The professor's recordings are in Downloads already: alone they do not hold it back for ever.
+  const unsaved = phase !== 'idle' || activity !== 'idle' || savingTracks || tracks.some((x) => !x.inDownloads);
   useEffect(() => {
-    holdRefresh('recorder', phase !== 'idle' && !inDownloads);
+    holdRefresh('recorder', unsaved);
     return () => holdRefresh('recorder', false);
-  }, [phase, inDownloads]);
+  }, [unsaved]);
 
   // Keep the 5-minute idle lock from firing mid-recording / while reviewing a take.
   // Not for a call recording: nobody may be at the screen, and the computer is shared.
@@ -132,15 +145,12 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   // The same recorder, started by the professor during a call.
   const fromCallNow = (on: boolean) => { fromCallRef.current = on; setFromCall(on); };
   const startFromCall: RecorderCard['start'] = (getVoices, onRunning, onEnd) => {
-    const free = phase === 'idle' || (phase === 'review' && inDownloads);
-    if (!free || recRef.current || getRecState() !== 'off') return 'busy';
+    if (phase !== 'idle' || savingTracks || tracks.length >= MAX_PRACTICE_TRACKS || recRef.current || getRecState() !== 'off') return 'busy';
     const rec = startVoiceRecording(getVoices, onRunning);
-    if (take) discard();
     recRef.current = rec;
     onEndRef.current = onEnd;
     recordingEndedRef.current = recordingStarted(rec);
     fromCallNow(true);
-    setInDownloads(false);
     setError(null);
     setSavedRec(null);
     setElapsed(0);
@@ -157,19 +167,22 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     const onEnd = onEndRef.current;
     onEndRef.current = null;
     const { blob, durationSec } = await rec.stop();
-    if (blob.size === 0) {
-      releaseMic();
-      fromCallNow(false);
-      setPhase('idle');
-      onEnd?.('failed');
-      return;
-    }
-    setTitle(`${t(language, 'core.callWithProfessor')} ${new Date().toLocaleString()}`);
-    review(blob, durationSec);
+    releaseMic();
+    fromCallNow(false);
+    setPhase('idle');
+    if (blob.size === 0) { onEnd?.('failed'); return; }
+    // After what is there already, so two recordings never sound at the same time.
+    const track = makeLocalTrack(blob, {
+      name: `${t(language, 'core.trkCall')} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      offsetSec: tracksRef.current.reduce((end, x) => Math.max(end, x.offsetSec + x.durationSec), 0),
+      durationSec,
+      fromProfessor: true,
+    });
+    setTracks((l) => [...l, track]);
     let how: CallRecordingEnd = 'failed';
     try {
       how = await saveVoiceRecording(blob);
-      setInDownloads(how === 'saved');
+      if (how === 'saved') setTracks((l) => l.map((x) => (x.id === track.id ? { ...x, inDownloads: true } : x)));
     } catch (e) {
       console.error('Saving the recording failed:', e);
     }
@@ -182,6 +195,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     start: (...args) => forCallRef.current.start(...args),
     stop: () => forCallRef.current.stop(),
   }), []);
+
+  const clearTracks = () => {
+    tracksRef.current.forEach((x) => URL.revokeObjectURL(x.url));
+    setTracks([]);
+    setActivity('idle');
+    setSavingTracks(false);
+  };
 
   const layerAnother = async () => {
     if (!savedRec) return;
@@ -201,8 +221,6 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     setTake(null);
     setTitle('');
     setPhase('idle');
-    fromCallNow(false);
-    setInDownloads(false);
   };
 
   const save = async () => {
@@ -217,8 +235,6 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
       setTake(null);
       setTitle('');
       setPhase('idle');
-      fromCallNow(false);
-      setInDownloads(false);
       setSavedRec({ id: saved.id });
       onSaved();
     } catch (e: any) {
@@ -237,11 +253,11 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           <Mic className="w-5 h-5 text-slate-400" aria-hidden />
           <h3 className="text-base font-semibold text-white">{t(language, 'voiceRecorder')}</h3>
         </div>
-        {!fromCall && <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>}
+        {!fromCall && tracks.length === 0 && <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>}
       </div>
-      <p className="text-xs text-slate-400">{t(language, 'recorderHint')}</p>
+      {tracks.length === 0 && <p className="text-xs text-slate-400">{t(language, 'recorderHint')}</p>}
 
-      {phase === 'idle' && (
+      {phase === 'idle' && tracks.length === 0 && (
         <div className="flex flex-col items-center py-4">
           <button onClick={start} aria-label={t(language, 'startRecording')}
             className="btn-danger btn-lg">
@@ -282,7 +298,6 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           </div>
           <SoundWave key={take.url} language={language} src={take.url} media={reviewRef} tone="student" onSeek={(s) => { if (reviewRef.current) reviewRef.current.currentTime = s; }} />
           <audio ref={reviewRef} src={take.url} controls className="w-full" />
-          {inDownloads && <p className="text-xs text-emerald-300 flex items-center gap-1.5"><CircleCheck className="w-4 h-4 shrink-0" aria-hidden />{t(language, 'core.recInDownloads')}</p>}
           <label className="block">
             <span className="field-label">{t(language, 'title')}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'titlePlaceholder')}
@@ -302,6 +317,10 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
             <button onClick={discard} disabled={phase === 'saving'} className="btn-ghost"><Trash2 className="w-4 h-4" /><span>{t(language, 'discard')}</span></button>
           </div>
         </div>
+      )}
+
+      {tracks.length > 0 && (
+        <TrackPractice language={language} tracks={tracks} setTracks={setTracks} onDone={clearTracks} onActivity={setActivity} onSaving={setSavingTracks} />
       )}
 
       {error && <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</div>}

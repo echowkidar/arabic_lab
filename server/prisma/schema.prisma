@@ -114,6 +114,7 @@ model PracticeTrack {
   offsetSec   Float           @default(0)
   volume      Float           @default(1)
   muted       Boolean         @default(false)
+  fromProfessor Boolean       @default(false) // recorded by the professor in a call
   sizeBytes   Int             @default(0)
   order       Int             @default(0)
   createdAt   DateTime        @default(now())

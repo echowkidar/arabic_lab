@@ -394,6 +394,7 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
         language={language}
         reference={reference}
         tracks={tracks}
+        hearWhileRecording={!tracks.some((x) => x.fromProfessor)}
         resolveReferenceUrl={(id) => getPlaybackUrl('media', id)}
         resolveTrackUrl={(id) => getTrackUrl(id, true)}
         uploadTake={(take: RecordedTake) => uploadPracticeTrack(session.id, take.blob, { name: take.name, offsetSec: take.offsetSec, durationSec: take.durationSec })}

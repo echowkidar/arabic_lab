@@ -41,6 +41,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
 
   const [broadcast, setBroadcast] = useState<{ professorSocketId: string; title: string } | null>(null);
   const [recordingsVersion, setRecordingsVersion] = useState(0);
+  const [wideRecorder, setWideRecorder] = useState(false); // tracks are open in the recorder
   const [browserScreenOn, setBrowserScreenOn] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -408,10 +409,12 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-5">
+        <div className={`min-w-0 space-y-5 ${wideRecorder ? 'lg:col-span-12' : 'lg:col-span-7'}`}>
           <div className={eyebrow}>{t(language, 'student.recordPractice')}</div>
-          <VoiceRecorder language={language} onSaved={() => setRecordingsVersion((v) => v + 1)} />
+          <VoiceRecorder language={language} onSaved={() => setRecordingsVersion((v) => v + 1)} onTracks={setWideRecorder} />
+        </div>
+        <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 space-y-5">
           <MyRecordings language={language} refreshKey={recordingsVersion} />
           <PracticeStudio language={language} />
 
@@ -450,7 +453,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           </div>
         </div>
 
-        <div className="lg:col-span-5 space-y-5">
+        <div className={`lg:col-span-5 lg:col-start-8 ${wideRecorder ? 'lg:row-start-2' : 'lg:row-start-1 lg:row-span-2'} space-y-5`}>
           <div className={eyebrow}>{t(language, 'student.fromProfessor')}</div>
           <MaterialsPlayer language={language} professorInCall={professorInCall} onNewMaterial={() => showToast(t(language, 'newMaterial'))} />
 

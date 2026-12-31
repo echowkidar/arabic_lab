@@ -180,9 +180,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'کال ریکارڈ کرنے کے لیے کال ونڈو میں "ریکارڈ کریں" دبائیں: دونوں آوازیں، کیمرے اور شیئر کی گئی اسکرین۔ طالب علم کو نظر آتا ہے کہ کال ریکارڈ ہو رہی ہے۔ "روکیں" دبائیں یا کال ختم کریں، ویڈیو ریکارڈنگز میں محفوظ ہو جاتی ہے۔',
       },
       {
-        en: 'Press "Start student\'s recording" to start the Voice Recorder on the student\'s screen. The student sees it running, and your voice and the student\'s voice are recorded together. Both of you can pause it. It ends with "Stop student\'s recording", with "Stop and save" on the student\'s screen, or with the call: the MP3 file is saved in Downloads on the student\'s computer, and the student can also save it in My Recordings.',
-        ar: 'اضغط «ابدأ تسجيل الطالب» لتشغيل المسجّل الصوتي على شاشة الطالب. يراه الطالب وهو يعمل، ويُسجَّل صوتك وصوته معًا. يمكن لكليكما إيقافه مؤقتًا. ينتهي بالضغط على «إيقاف تسجيل الطالب»، أو «إيقاف وحفظ» على شاشة الطالب، أو بانتهاء المكالمة: يُحفظ ملف MP3 في مجلد التنزيلات على جهاز الطالب، ويمكنه أيضًا حفظه في تسجيلاتي.',
-        ur: 'طالب علم کی اسکرین پر وائس ریکارڈر چلانے کے لیے "طالب علم کی ریکارڈنگ شروع کریں" دبائیں۔ طالب علم کو ریکارڈر چلتا نظر آئے گا اور آپ دونوں کی آواز ایک ساتھ ریکارڈ ہوگی۔ آپ دونوں اسے وقفہ دے سکتے ہیں۔ یہ "طالب علم کی ریکارڈنگ روکیں"، طالب علم کی اسکرین پر "روکیں اور محفوظ کریں"، یا کال ختم ہونے سے رکتی ہے: MP3 فائل طالب علم کے کمپیوٹر پر ڈاؤن لوڈز میں محفوظ ہو جائے گی، اور وہ اسے "میری ریکارڈنگز" میں بھی رکھ سکتا ہے۔',
+        en: 'Press "Start student\'s recording" to start the Voice Recorder on the student\'s screen. The student sees it running, and your voice and the student\'s voice are recorded together. Both of you can pause it. It ends with "Stop student\'s recording", with "Stop and save" on the student\'s screen, or with the call: the MP3 file is saved in Downloads on the student\'s computer, and it stays on the student\'s screen as a track to practise with.',
+        ar: 'اضغط «ابدأ تسجيل الطالب» لتشغيل المسجّل الصوتي على شاشة الطالب. يراه الطالب وهو يعمل، ويُسجَّل صوتك وصوته معًا. يمكن لكليكما إيقافه مؤقتًا. ينتهي بالضغط على «إيقاف تسجيل الطالب»، أو «إيقاف وحفظ» على شاشة الطالب، أو بانتهاء المكالمة: يُحفظ ملف MP3 في مجلد التنزيلات على جهاز الطالب، ويبقى على شاشة الطالب مسارًا يتدرّب عليه.',
+        ur: 'طالب علم کی اسکرین پر وائس ریکارڈر چلانے کے لیے "طالب علم کی ریکارڈنگ شروع کریں" دبائیں۔ طالب علم کو ریکارڈر چلتا نظر آئے گا اور آپ دونوں کی آواز ایک ساتھ ریکارڈ ہوگی۔ آپ دونوں اسے وقفہ دے سکتے ہیں۔ یہ "طالب علم کی ریکارڈنگ روکیں"، طالب علم کی اسکرین پر "روکیں اور محفوظ کریں"، یا کال ختم ہونے سے رکتی ہے: MP3 فائل طالب علم کے کمپیوٹر پر ڈاؤن لوڈز میں محفوظ ہو جائے گی، اور طالب علم کی اسکرین پر مشق کے لیے ایک ٹریک کے طور پر رہے گی۔',
       },
       {
         en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',
@@ -492,6 +492,16 @@ export const studentHelp: HelpSection[] = [
         en: 'The first time you save, you are asked for your Roll No and PIN (see the next topic).',
         ar: 'عند الحفظ أول مرة يُطلب منك رقمك الجامعي ورمزك السري (انظر الموضوع التالي).',
         ur: 'پہلی بار محفوظ کرتے وقت آپ سے رول نمبر اور PIN پوچھا جائے گا (اگلا موضوع دیکھیں)۔',
+      },
+      {
+        en: 'When your professor records in a call, that recording stays here as an amber track. Press its play button to listen, then "Record new track" to record yourself on a green track under it. Press "Pause recording" whenever you want to listen again: the professor\'s track goes on where you paused it, and "Continue recording" goes on with your own.',
+        ar: 'عندما يسجّل أستاذك أثناء المكالمة يبقى التسجيل هنا مسارًا بلون كهرماني. اضغط زر التشغيل فيه للاستماع، ثم «تسجيل مسار جديد» لتسجيل صوتك على مسار أخضر تحته. اضغط «إيقاف التسجيل مؤقتًا» كلما أردت الاستماع مجددًا: يتابع مسار الأستاذ من حيث توقف، ويتابع «متابعة التسجيل» مسارك أنت.',
+        ur: 'جب پروفیسر کال میں ریکارڈ کرتے ہیں تو وہ ریکارڈنگ یہاں زرد ٹریک کے طور پر رہتی ہے۔ سننے کے لیے اس کا پلے بٹن دبائیں، پھر نیچے سبز ٹریک پر اپنی آواز کے لیے "نیا ٹریک ریکارڈ کریں" دبائیں۔ دوبارہ سننا ہو تو "ریکارڈنگ وقفہ" دبائیں: پروفیسر کا ٹریک وہیں سے چلے گا جہاں رکا تھا، اور "ریکارڈنگ جاری رکھیں" سے آپ کی اپنی ریکارڈنگ آگے بڑھے گی۔',
+      },
+      {
+        en: 'Nothing has to be saved in between. "Save all tracks" keeps the professor\'s track and yours together in the Practice Studio, where your professor can listen to them.',
+        ar: 'لا حاجة إلى الحفظ بين المحاولات. «حفظ كل المسارات» يحفظ مسار الأستاذ ومساراتك معًا في استوديو التدريب حيث يمكن للأستاذ الاستماع إليها.',
+        ur: 'بیچ میں کچھ محفوظ کرنا ضروری نہیں۔ "تمام ٹریک محفوظ کریں" پروفیسر کا ٹریک اور آپ کے ٹریک ایک ساتھ پریکٹس اسٹوڈیو میں رکھتا ہے، جہاں پروفیسر انہیں سن سکتے ہیں۔',
       },
     ],
   },

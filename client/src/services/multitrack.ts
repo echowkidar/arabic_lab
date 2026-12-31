@@ -15,7 +15,11 @@ export interface EngineTrack {
   failed: boolean;
   gain: GainNode;
   source: AudioBufferSourceNode | null;
+  /** Long files are streamed instead of decoded: a decoded hour would fill a lab PC's memory. */
+  media: { el: HTMLAudioElement; duration: number; timer: number } | null;
 }
+
+const LONG_SEC = 10 * 60;
 
 const PEAK_BUCKETS = 2000;
 const LEAD_SEC = 0.03; // scheduling lead so every source starts on the same ctx tick
@@ -56,6 +60,8 @@ export class MultitrackEngine {
   private startPos = 0;
   private pausedPos = 0;
   private endTimer: number | null = null;
+  private only: string | null = null; // just this track is played
+  private endPos = 0;
   private gen = 0;
   onEnded: (() => void) | null = null;
 
@@ -79,7 +85,7 @@ export class MultitrackEngine {
     const ctx = this.ensureCtx();
     const gain = ctx.createGain();
     gain.connect(this.master!);
-    this.tracks.set(id, { id, buffer: null, peaks: null, offset: opts.offset || 0, volume: opts.volume ?? 1, muted: !!opts.muted, solo: false, failed: false, gain, source: null });
+    this.tracks.set(id, { id, buffer: null, peaks: null, offset: opts.offset || 0, volume: opts.volume ?? 1, muted: !!opts.muted, solo: false, failed: false, gain, source: null, media: null });
     this.applyGains();
   }
 
@@ -100,9 +106,28 @@ export class MultitrackEngine {
     });
   }
 
-  async loadTrack(id: string, url: string): Promise<void> {
+  private loadLong(id: string, url: string, durationSec: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.onerror = () => reject(new Error('The sound could not be loaded'));
+      el.onloadedmetadata = () => {
+        const t = this.tracks.get(id);
+        if (t && this.ctx) {
+          this.ctx.createMediaElementSource(el).connect(t.gain);
+          t.media = { el, duration: Number.isFinite(el.duration) ? el.duration : durationSec, timer: 0 };
+          t.failed = false;
+        }
+        resolve();
+      };
+      el.src = url;
+    });
+  }
+
+  async loadTrack(id: string, url: string, durationSec = 0): Promise<void> {
     this.addTrack(id);
     try {
+      if (durationSec > LONG_SEC) { await this.loadLong(id, url, durationSec); return; }
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = await this.decode(await res.arrayBuffer());
@@ -121,12 +146,14 @@ export class MultitrackEngine {
     this.tracks.delete(oldId);
     t.id = newId;
     this.tracks.set(newId, t);
+    if (this.only === oldId) this.only = newId;
   }
 
   removeTrack(id: string) {
     const t = this.tracks.get(id);
     if (!t) return;
     this.killSource(t);
+    if (t.media) t.media.el.removeAttribute('src');
     try { t.gain.disconnect(); } catch { /* noop */ }
     this.tracks.delete(id);
     this.applyGains();
@@ -141,28 +168,35 @@ export class MultitrackEngine {
     let anySolo = false;
     this.tracks.forEach((t) => { if (t.solo) anySolo = true; });
     this.tracks.forEach((t) => {
-      const silent = t.muted || (anySolo && !t.solo);
+      const silent = this.only ? t.id !== this.only : t.muted || (anySolo && !t.solo);
       t.gain.gain.value = silent ? 0 : Math.max(0, Math.min(1.5, t.volume));
     });
   }
 
   getDuration(): number {
     let d = 0;
-    this.tracks.forEach((t) => { if (t.buffer) d = Math.max(d, t.offset + t.buffer.duration); });
+    this.tracks.forEach((t) => { d = Math.max(d, t.offset + this.lengthOf(t)); });
     return d;
   }
 
+  private lengthOf(t: EngineTrack): number { return t.buffer?.duration ?? t.media?.duration ?? 0; }
+  /** Length of one track in seconds, 0 while it is loading. */
+  getLength(id: string): number { const t = this.tracks.get(id); return t ? this.lengthOf(t) : 0; }
+
   // ---- transport ----
   isPlaying() { return this.playing; }
+  /** The track that is played on its own, if any. */
+  getOnly() { return this.playing ? this.only : null; }
   setLoop(on: boolean) { this.loop = on; }
 
   getCurrentTime(): number {
     if (!this.playing || !this.ctx) return this.pausedPos;
     const t = this.startPos + Math.max(0, this.ctx.currentTime - this.startCtx);
-    return this.freeRun ? t : Math.min(t, this.getDuration());
+    return this.freeRun ? t : Math.min(t, this.endPos);
   }
 
   private killSource(t: EngineTrack) {
+    if (t.media) { clearTimeout(t.media.timer); t.media.el.pause(); }
     if (!t.source) return;
     t.source.onended = null;
     try { t.source.stop(); } catch { /* not started */ }
@@ -175,19 +209,33 @@ export class MultitrackEngine {
   }
 
   // freeRun: keep the clock running past the end (used while recording a new take)
-  play(from?: number, freeRun = false) {
+  // only: play just this track, also when it is muted
+  play(from?: number, freeRun = false, only: string | null = null) {
     const ctx = this.ensureCtx();
     if (ctx.state === 'suspended') void ctx.resume();
-    const dur = this.getDuration();
+    const one = only ? this.tracks.get(only) : undefined;
+    const first = one ? one.offset : 0;
+    const end = one ? one.offset + this.lengthOf(one) : this.getDuration();
     let pos = from ?? this.pausedPos;
-    if (!freeRun && pos >= dur - 0.05) pos = 0;
+    if (!freeRun && (pos < first || pos >= end - 0.05)) pos = first;
+    this.only = one ? one.id : null;
+    this.endPos = end;
+    this.applyGains();
     this.tracks.forEach((t) => this.killSource(t));
     this.clearTimer();
     const gen = ++this.gen;
     const t0 = ctx.currentTime + LEAD_SEC;
     this.tracks.forEach((t) => {
-      if (!t.buffer) return;
+      if (one && t !== one) return;
       const rel = pos - t.offset; // where inside the buffer the playhead is
+      if (t.media) {
+        const m = t.media;
+        if (rel >= m.duration) return;
+        const begin = () => { m.el.currentTime = Math.max(0, rel); m.el.play().catch((e) => console.warn('Long track does not play:', e)); };
+        if (rel >= 0) begin(); else m.timer = window.setTimeout(begin, -rel * 1000);
+        return;
+      }
+      if (!t.buffer) return;
       if (rel >= t.buffer.duration) return;
       const src = ctx.createBufferSource();
       src.buffer = t.buffer;
@@ -201,7 +249,7 @@ export class MultitrackEngine {
     this.freeRun = freeRun;
     this.playing = true;
     if (!freeRun) {
-      const remain = Math.max(0, dur - pos);
+      const remain = Math.max(0, end - pos);
       this.endTimer = window.setTimeout(() => { if (gen === this.gen) this.handleEnd(); }, (remain + LEAD_SEC) * 1000 + 40);
     }
   }
@@ -209,10 +257,14 @@ export class MultitrackEngine {
   private handleEnd() {
     this.endTimer = null;
     if (!this.playing) return;
-    if (this.loop && this.getDuration() > 0.1) { this.play(0); return; }
+    const one = this.only ? this.tracks.get(this.only) : undefined;
+    if (this.loop && this.getDuration() > 0.1) { this.play(one ? one.offset : 0, false, this.only); return; }
     this.tracks.forEach((t) => this.killSource(t));
     this.playing = false;
-    this.pausedPos = this.getDuration();
+    // One track played to its end: back to its start, so a take recorded now lies under it.
+    this.pausedPos = one ? one.offset : this.endPos;
+    this.only = null;
+    this.applyGains();
     this.onEnded?.();
   }
 
@@ -223,6 +275,8 @@ export class MultitrackEngine {
     this.gen++;
     this.clearTimer();
     this.tracks.forEach((t) => this.killSource(t));
+    this.only = null;
+    this.applyGains();
   }
 
   stop() {
@@ -232,7 +286,7 @@ export class MultitrackEngine {
 
   seek(sec: number) {
     const s = Math.max(0, sec);
-    if (this.playing) this.play(s, this.freeRun);
+    if (this.playing) this.play(s, this.freeRun, this.only);
     else this.pausedPos = s;
   }
 
@@ -288,6 +342,8 @@ export interface TakeRecorder {
   resume: () => void;
   /** Total time spent paused so far. */
   pausedMs: () => number;
+  /** The sound recorded so far, while the recording goes on (or waits). */
+  soFar: () => Promise<Blob>;
   stop: () => Promise<Blob>;
   cancel: () => void;
 }
@@ -319,6 +375,11 @@ export function startTakeRecorder(stream: MediaStream): TakeRecorder {
       pausedAt = 0;
     },
     pausedMs: () => pausedMs + (pausedAt ? performance.now() - pausedAt : 0),
+    soFar: () => new Promise<Blob>((resolve) => {
+      if (mr.state !== 'inactive') mr.requestData();
+      // A piece that was already on its way may arrive first: wait for the last one too.
+      window.setTimeout(() => resolve(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })), 80);
+    }),
     stop: () => new Promise<Blob>((resolve) => {
       const endedAt = pausedAt || performance.now();
       const done = () => {

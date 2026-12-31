@@ -247,6 +247,7 @@ export async function addTrack(req: LearnerRequest, res: Response) {
         mimeType: req.file.mimetype || 'audio/webm',
         durationSec,
         offsetSec,
+        fromProfessor: req.body?.fromProfessor === 'true',
         sizeBytes: req.file.size,
         order: (agg._max.order ?? -1) + 1,
       },
