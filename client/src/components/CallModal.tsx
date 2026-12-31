@@ -7,7 +7,7 @@ import { closeCallFloat, floatKind, openCallFloat, setCallPinned, toggleVideoFlo
 import { useDrag } from '../services/useDrag';
 import { useFills, useResting, useWholeScreen } from '../services/useWholeScreen';
 import { socket } from '../services/socket';
-import { createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
+import { callSession, createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
 import { useEchoGuard } from '../services/echoGuard';
 import { useMicSwitch } from '../services/useMicSwitch';
@@ -154,7 +154,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
   const filesOpenRef = useRef<boolean | null>(null);
   const localCompositeRef = useRef<MediaStream>(new MediaStream());
 
-  const sessionId = `call:${call.roomId}`;
+  const sessionId = callSession(call.roomId);
   const peerCreatedRef = useRef(false);
   const mediaReadyRef = useRef(false);
   const callRef = useRef(call);

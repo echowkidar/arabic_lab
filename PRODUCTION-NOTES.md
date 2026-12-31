@@ -110,6 +110,8 @@ Ek hi server ke do pate hain: internet wala (`https://arabic.echowkidar.in`) aur
   zyada lage) aur doosra pata chal raha ho, to app aadhe minute ke andar khud doosre pate par chali jati hai, login aur settings ke sath.
 - Call, broadcast ya bina save ki recording beech me nahi kategi: professor ko "Change now" button milta hai, warna kaam khatam
   hone par app khud jati hai. Professor ki call me student ko button nahi dikhta.
+- Chalti call server ke baghair bhi chalti hai, aur connection wapas aane par nahi kat-ti (`client/src/services/callLine.ts`, server me
+  `call-peer-lost` / `call-resume`). Call tab khatam hoti hai jab awaaz aur video hi band ho jayen. Server khud restart ho to call kat-ti hai.
 - Wapas internet wale pate par (encrypted hai): jab internet 5 minute se theek ho aur 10 minute se koi PC par kuch na kar raha ho.
 - Login sath le jane ka code sirf ek bar aur ek minute tak chalta hai (`server/src/controllers/handover.controller.ts`).
 - Pata ya domain badle to do jagah badlein: `client/src/services/labNetwork.ts` aur `electron/main.cjs` (phir nayi exe).

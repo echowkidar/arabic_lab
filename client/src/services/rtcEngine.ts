@@ -21,6 +21,12 @@ interface PeerEntry {
   ignoreOffer: boolean;
   isSettingRemoteAnswerPending: boolean;
   meta: RtcMeta;
+  /** Everything we have told the other side, to tell it again after a time without the server. */
+  sentMeta: RtcMeta;
+  /** The other side has closed the connection (hung up, or its page is gone). */
+  closedByOther: boolean;
+  /** Kept here on both sides: the browser closes a channel that nothing refers to any more. */
+  lines: RTCDataChannel[];
   onTrack?: (stream: MediaStream, track: MediaStreamTrack) => void;
   onState?: (state: RTCPeerConnectionState) => void;
   onMeta?: (meta: RtcMeta) => void;
@@ -35,6 +41,9 @@ interface SignalMsg {
   meta?: RtcMeta;
 }
 
+/** The name of the direct connection of a call. */
+export const callSession = (roomId: string) => `call:${roomId}`;
+const LINE = 'arabiclab-line';
 const peers = new Map<string, PeerEntry>();
 // Signals that arrive before the local peer for that session exists (e.g. the
 // remote side offered faster than our React effect ran). Replayed on createPeer.
@@ -131,6 +140,9 @@ export function createPeer(opts: CreatePeerOpts): RTCPeerConnection {
     ignoreOffer: false,
     isSettingRemoteAnswerPending: false,
     meta: {},
+    sentMeta: {},
+    closedByOther: false,
+    lines: [],
     onTrack: opts.onTrack,
     onState: opts.onState,
     onMeta: opts.onMeta,
@@ -172,7 +184,13 @@ export function createPeer(opts: CreatePeerOpts): RTCPeerConnection {
   // with a dead mic, etc.) - addTrack() is what normally fires
   // onnegotiationneeded, so with zero tracks the offer/answer exchange would
   // otherwise never begin and the call would sit at "Connecting..." forever.
-  try { pc.createDataChannel('arabiclab-keepalive'); } catch { /* noop */ }
+  // It also closes at once when the other side does, which the state of the connection does not show.
+  try { entry.lines.push(pc.createDataChannel(LINE)); } catch { /* noop */ }
+  pc.ondatachannel = ({ channel }) => {
+    if (channel.label !== LINE) return; // a page of an older version, which does not keep it open
+    entry.lines.push(channel);
+    channel.onclose = () => { entry.closedByOther = true; };
+  };
 
   // Replay anything the remote sent before this peer existed.
   if (queued) {
@@ -186,7 +204,28 @@ export function createPeer(opts: CreatePeerOpts): RTCPeerConnection {
 // Tell the remote peer which of our streams is which (see RtcMeta).
 export function sendMeta(sessionId: string, meta: RtcMeta): void {
   const entry = peers.get(sessionId);
-  if (entry) emitSignal(entry, { meta });
+  if (!entry) return;
+  entry.sentMeta = { ...entry.sentMeta, ...meta };
+  emitSignal(entry, { meta });
+}
+
+/** The way to the other side leads through the server again, maybe to a new connection there. What was said
+ *  meanwhile did not arrive. */
+export function reviveSignalling(sessionId: string, remoteSocketId: string): void {
+  const entry = peers.get(sessionId);
+  if (!entry) return;
+  entry.remoteSocketId = remoteSocketId;
+  if (Object.keys(entry.sentMeta).length) emitSignal(entry, { meta: entry.sentMeta });
+  const { pc } = entry;
+  if (pc.signalingState === 'have-local-offer') emitSignal(entry, { description: pc.localDescription?.toJSON() });
+  else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') pc.restartIce();
+}
+
+/** Do picture and voice get through between the two computers? */
+export function peerLine(sessionId: string): 'up' | 'down' | 'closed' {
+  const entry = peers.get(sessionId);
+  if (entry?.closedByOther) return 'closed';
+  return entry?.pc.connectionState === 'connected' ? 'up' : 'down';
 }
 
 // Add a track and return its sender so callers can swap it later
@@ -230,6 +269,7 @@ export function closePeer(sessionId: string): void {
   if (!entry) return;
   try {
     entry.pc.ontrack = null;
+    entry.pc.ondatachannel = null;
     entry.pc.onicecandidate = null;
     entry.pc.onnegotiationneeded = null;
     entry.pc.onconnectionstatechange = null;

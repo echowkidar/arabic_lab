@@ -67,8 +67,9 @@ const broadcastReaches = (b: Broadcast, labId: string, cabinNumber: number) =>
   b.labId === labId && (b.type !== 'SELECTED' || b.selectedCabins.includes(cabinNumber));
 
 // 1:1 call bookkeeping so a hang-up / disconnect always reaches the right peer.
-interface PendingCall { labId: string; callerSocketId: string; callerCabin?: number; ringing: string[] | 'professors'; declined?: Set<string> }
-interface LiveCall { labId: string; sockets: [string, string]; cabins: number[] }
+interface PendingCall { labId: string; callerSocketId: string; callerId: string; callerCabin?: number; ringing: string[] | 'professors'; declined?: Set<string> }
+/** `users`: whose the two connections are. A side that has lost the server comes back with a new one. */
+interface LiveCall { labId: string; sockets: [string, string]; users: [string, string]; cabins: number[]; bothAwaySince?: number }
 const pendingCalls = new Map<string, PendingCall>();
 const liveCalls = new Map<string, LiveCall>();
 
@@ -248,6 +249,42 @@ function setCabinInCall(io: SocketIOServer, labId: string, cabinNumber: number |
   if (!cabin) return;
   cabin.inCall = inCall;
   io.to(staffRoom(labId)).emit('cabin-updated', cabin);
+}
+
+/** The call is over: everybody in it hears it, but not the one who said so. */
+function endLiveCall(io: SocketIOServer, roomId: string, sayer?: string) {
+  const call = liveCalls.get(roomId);
+  if (!call) return;
+  liveCalls.delete(roomId);
+  call.sockets.forEach((s) => { if (s !== sayer) io.to(s).emit('call-ended-by-peer', { roomId }); });
+  call.cabins.forEach((c) => setCabinInCall(io, call.labId, c, false));
+}
+
+// Longer than it takes to notice that a silent connection is dead (pingInterval + pingTimeout in server.ts).
+const CALL_ANSWER_MS = 50 * 1000;
+const KEEP_CALL_MS = 2 * 60 * 60 * 1000;
+
+/** One side has lost the server. Picture and voice go directly between the two computers, so the call may well go
+ *  on: the other side can tell. When both are away, each one says on its return whether it still runs. */
+function sideLost(io: SocketIOServer, roomId: string, call: LiveCall, lost: string) {
+  const otherId = call.sockets.find((s) => s !== lost);
+  const other = otherId && io.sockets.sockets.get(otherId);
+  if (!other) return;
+  other.timeout(CALL_ANSWER_MS).emit('call-peer-lost', { roomId }, (err: Error | null, runs?: unknown) => {
+    if (!err && runs === true) return;
+    // Nothing to end when it is over already, the lost side is back, or the other one is away now too.
+    if (liveCalls.get(roomId) === call && call.sockets.includes(lost) && other.connected) endLiveCall(io, roomId);
+  });
+}
+
+/** Calls whose two sides never came back. */
+function forgetOldCalls(io: SocketIOServer) {
+  const now = Date.now();
+  liveCalls.forEach((c, roomId) => {
+    if (c.sockets.some((s) => io.sockets.sockets.has(s))) { c.bothAwaySince = undefined; return; }
+    c.bothAwaySince ??= now;
+    if (now - c.bothAwaySince > KEEP_CALL_MS) liveCalls.delete(roomId);
+  });
 }
 
 function dismissRinging(io: SocketIOServer, roomId: string, call: PendingCall, exceptSocketId?: string) {
@@ -657,7 +694,7 @@ export function setupSocketServer(io: SocketIOServer) {
       // Student -> professor (no specific target): ring all professors
       if (auth.role === 'STUDENT' && !data.targetCabin) {
         if (!io.sockets.adapter.rooms.get(staff)?.size) return unavailable();
-        pendingCalls.set(data.roomId, { labId, callerSocketId: socket.id, callerCabin, ringing: 'professors' });
+        pendingCalls.set(data.roomId, { labId, callerSocketId: socket.id, callerId: auth.id, callerCabin, ringing: 'professors' });
         io.to(staff).emit('incoming-call', base);
         return;
       }
@@ -686,7 +723,7 @@ export function setupSocketServer(io: SocketIOServer) {
         console.warn(`Call target unreachable: cabin=${data.targetCabin}`);
         return unavailable();
       }
-      pendingCalls.set(data.roomId, { labId, callerSocketId: socket.id, callerCabin, ringing: [recipient] });
+      pendingCalls.set(data.roomId, { labId, callerSocketId: socket.id, callerId: auth.id, callerCabin, ringing: [recipient] });
       io.to(recipient).emit('incoming-call', base);
     });
 
@@ -731,7 +768,8 @@ export function setupSocketServer(io: SocketIOServer) {
       if (data.accepted) {
         const responderCabin = cabinOfSocket(socket.id);
         const cabins = [pending.callerCabin, responderCabin].filter(Boolean) as number[];
-        liveCalls.set(data.roomId, { labId, sockets: [pending.callerSocketId, socket.id], cabins });
+        forgetOldCalls(io);
+        liveCalls.set(data.roomId, { labId, sockets: [pending.callerSocketId, socket.id], users: [pending.callerId, auth.id], cabins });
         cabins.forEach((c) => setCabinInCall(io, labId, c, true));
       }
     });
@@ -746,14 +784,9 @@ export function setupSocketServer(io: SocketIOServer) {
       }
       const live = liveCalls.get(roomId);
       if (live && live.labId !== labId) return;
-      if (live) {
-        liveCalls.delete(roomId);
-        // Everybody but the sender. Someone who lost the network says it from a new connection while the
-        // old one is still listed here, so "the other one" could be that dead connection.
-        live.sockets.forEach((s) => { if (s !== socket.id) io.to(s).emit('call-ended-by-peer', { roomId }); });
-        live.cabins.forEach((c) => setCabinInCall(io, labId, c, false));
-        return;
-      }
+      // Everybody but the sender. Someone who lost the network says it from a new connection while the
+      // old one is still listed here, so "the other one" could be that dead connection.
+      if (live) return endLiveCall(io, roomId, socket.id);
       // One known connection and one named call only: a room name here would end every call in the class.
       if (roomId && data.targetSocketId && isInLab(data.targetSocketId, labId)) {
         io.to(data.targetSocketId).emit('call-ended-by-peer', { roomId });
@@ -761,7 +794,24 @@ export function setupSocketServer(io: SocketIOServer) {
       setCabinInCall(io, labId, data.cabinNumber ? Number(data.cabinNumber) : undefined, false);
     });
 
+    // Back after a time without the server, and the call still runs between the two computers.
+    socket.on('call-resume', (data: { roomId?: string }, ack?: (r: { ok: boolean; peerSocketId: string }) => void) => {
+      const call = liveCalls.get(String(data.roomId || ''));
+      const me = call && call.labId === labId ? call.users.indexOf(auth.id) : -1;
+      if (!call || me < 0) return ack?.({ ok: false, peerSocketId: '' });
+      call.sockets[me] = socket.id;
+      const cab = cabinOfSocket(socket.id);
+      if (cab && call.cabins.includes(cab)) setCabinInCall(io, labId, cab, true);
+      const other = call.sockets[1 - me];
+      const there = io.sockets.sockets.has(other);
+      if (there) io.to(other).emit('call-peer-back', { roomId: data.roomId, socketId: socket.id });
+      ack?.({ ok: true, peerSocketId: there ? other : '' });
+    });
+
     // ---- Disconnect cleanup ----
+    // Signed out, or sent away by the server: that is no lost network.
+    let sentAway = false;
+    listen('disconnecting', (reason: unknown) => { sentAway = reason === 'client namespace disconnect' || reason === 'server namespace disconnect'; });
     socket.on('disconnect', () => {
       // End / cancel any call this socket was part of so the other side never hangs.
       pendingCalls.forEach((p, roomId) => {
@@ -787,10 +837,8 @@ export function setupSocketServer(io: SocketIOServer) {
       });
       liveCalls.forEach((c, roomId) => {
         if (!c.sockets.includes(socket.id)) return;
-        liveCalls.delete(roomId);
-        const other = c.sockets.find((s) => s !== socket.id);
-        if (other) io.to(other).emit('call-ended-by-peer', { roomId });
-        c.cabins.forEach((n) => setCabinInCall(io, c.labId, n, false));
+        if (sentAway) endLiveCall(io, roomId, socket.id);
+        else sideLost(io, roomId, c, socket.id);
       });
 
       const doc = docSessions.get(auth.id);

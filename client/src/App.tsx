@@ -23,6 +23,8 @@ import { LoginView } from './components/LoginView';
 import { countPendingWork, fetchCabins, fetchRecordings, getMe, onAuthFailure, PendingWork, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
+import { callLine, noteOtherSide, watchCalls } from './services/callLine';
+import { callSession, reviveSignalling } from './services/rtcEngine';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ConnectionBadge } from './components/common/ConnectionBadge';
 import { holdRefresh, startAutoRefresh } from './services/autoRefresh';
@@ -393,6 +395,28 @@ export function App() {
     };
     socket.on('call-dismiss', onCallDismiss);
 
+    // The other side has lost the server. Does the call still run between the two computers?
+    const onPeerLost = (data: { roomId: string }, answer?: (runs: boolean) => void) => {
+      const known = callsRef.current.some((c) => c.roomId === data?.roomId);
+      if (known) noteOtherSide(data.roomId, true);
+      answer?.(known && callLine(data.roomId) === 'runs');
+    };
+    socket.on('call-peer-lost', onPeerLost);
+    const onPeerBack = (data: { roomId: string; socketId: string }) => {
+      if (!data?.roomId || !data.socketId) return;
+      noteOtherSide(data.roomId, false);
+      setCalls((prev) => prev.map((c) => (c.roomId === data.roomId ? { ...c, peerSocketId: data.socketId } : c)));
+      reviveSignalling(callSession(data.roomId), data.socketId);
+    };
+    socket.on('call-peer-back', onPeerBack);
+    const stopWatching = watchCalls(() => callsRef.current.filter(answered).map((c) => c.roomId), (roomId, how) => {
+      const c = callsRef.current.find((x) => x.roomId === roomId);
+      if (!c) return;
+      sayEnded(c);
+      dropCall(roomId);
+      if (how === 'lost') showCallNotice(t(langRef.current, 'core.callDroppedReconnect'));
+    });
+
     const onHandRaised = (data: any) => {
       if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
@@ -478,17 +502,28 @@ export function App() {
     };
     socket.on('cabin-audio-level', onAudioLevel);
 
-    // Socket dropped and came back: any call we thought was active is a ghost now.
+    // Socket dropped and came back: go on with the calls that the server still knows. The others are over.
     let wasDown = false;
     const onDisc = (reason: string) => { if (reason !== 'io client disconnect') wasDown = true; };
     const onReconn = () => {
       if (!wasDown) return;
       wasDown = false;
       setIncomingCall(null);
-      if (activeCallRef.current) {
-        endAllCalls();
-        showCallNotice(t(langRef.current, 'core.callDroppedReconnect'));
-      }
+      callsRef.current.forEach((c) => {
+        const over = () => {
+          if (!callsRef.current.some((x) => x.roomId === c.roomId)) return;
+          sayEnded(c);
+          dropCall(c.roomId);
+          showCallNotice(t(langRef.current, 'core.callDroppedReconnect'));
+        };
+        if (!answered(c)) { over(); return; }
+        socket.timeout(10000).emit('call-resume', { roomId: c.roomId }, (err: Error | null, known?: { ok: boolean; peerSocketId: string }) => {
+          if (err && !socket.connected) return; // away again: asked once more on the next return
+          if (!known?.ok) over();
+          else if (known.peerSocketId) onPeerBack({ roomId: c.roomId, socketId: known.peerSocketId });
+          else noteOtherSide(c.roomId, true); // not back yet
+        });
+      });
     };
     socket.on('disconnect', onDisc);
     socket.on('connect', onReconn);
@@ -501,6 +536,7 @@ export function App() {
 
     return () => {
       socket.off('incoming-call', onIncomingCall); socket.off('call-response-received', onCallResponse); socket.off('call-ended-by-peer', onCallEnded); socket.off('call-dismiss', onCallDismiss);
+      socket.off('call-peer-lost', onPeerLost); socket.off('call-peer-back', onPeerBack); stopWatching();
       socket.off('hand-raised', onHandRaised); socket.off('hand-lowered', onHandLowered); socket.off('cabin-snapshot', onSnapshot);
       socket.off('cabin-updated', onCabinUpdated); socket.off('cabin-audio-level', onAudioLevel); socket.off('cabin-screen-update', onScreenUpdate);
       socket.off('disconnect', onDisc); socket.off('connect', onReconn);

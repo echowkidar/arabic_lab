@@ -441,3 +441,72 @@ test('the desktop app takes its sign-in along to the other address: once, and on
   assert.equal((await take(late.code)).status, 403);
   await ok(A.prof, 'POST', '/users/cabin-password', { newPassword: 'cabin-pass' });
 });
+
+test('a call goes on while a side is without the server, and is over when picture and voice are', async () => {
+  const who = [await login('professor', 'prof-pass'), await login('cabin01', 'cabin-pass')];
+  const drop = (p) => p.s.io.engine.close(); // the line breaks; nobody signs out
+  const ask = (p, event, data) => new Promise((done) => p.s.emit(event, data, done));
+  const inCall = async () => { const p = await page(who[0]); const r = p.all('cabin-snapshot')[0].data[1].inCall; p.s.disconnect(); return r; };
+  let n = 0;
+  /** A running call. `runs`: what each page says about its picture and voice. */
+  const start = async (runs = [true, true]) => {
+    const [prof, cab] = [await page(who[0]), await page(who[1])];
+    const roomId = `kept-${++n}`;
+    [prof, cab].forEach((p, i) => p.s.on('call-peer-lost', (_d, answer) => answer(runs[i])));
+    prof.send('call-user-request', { targetCabin: 1, callType: 'VIDEO', roomId });
+    await wait(100);
+    cab.send('call-response', { accepted: true, callerSocketId: prof.id, roomId });
+    await wait(100);
+    assert.equal(prof.all('call-response-received')[0]?.data.accepted, true);
+    return { prof, cab, roomId };
+  };
+  const ended = (p) => p.all('call-ended-by-peer').length;
+
+  // The professor loses the server and comes back on a new connection.
+  let { prof, cab, roomId } = await start();
+  drop(prof); await wait(200);
+  assert.deepEqual([cab.all('call-peer-lost').length, ended(cab)], [1, 0]);
+  assert.equal(await inCall(), true);
+  const stranger = await page(await login('cabin02', 'cabin-pass'));
+  assert.equal((await ask(stranger, 'call-resume', { roomId })).ok, false);
+  const back = await page(who[0]);
+  assert.deepEqual(await ask(back, 'call-resume', { roomId }), { ok: true, peerSocketId: cab.id });
+  await wait(100);
+  assert.deepEqual(cab.all('call-peer-back')[0].data, { roomId, socketId: back.id });
+  back.send('call-ended', { roomId }); await wait(100);
+  assert.equal(ended(cab), 1);
+  assert.equal(await inCall(), false);
+
+  // Both lose it, and come back one after the other.
+  ({ prof, cab, roomId } = await start());
+  drop(prof); drop(cab); await wait(200);
+  const cab2 = await page(who[1]);
+  assert.deepEqual(await ask(cab2, 'call-resume', { roomId }), { ok: true, peerSocketId: '' });
+  assert.equal(await inCall(), true);
+  const prof2 = await page(who[0]);
+  assert.deepEqual(await ask(prof2, 'call-resume', { roomId }), { ok: true, peerSocketId: cab2.id });
+  await wait(100);
+  assert.equal(cab2.all('call-peer-back')[0].data.socketId, prof2.id);
+  // Two cabins could now signal each other the same way: the server knows the new connections.
+  cab2.send('rtc:signal', { toSocketId: prof2.id, sessionId: roomId, purpose: 'call', meta: { hold: 'on' } }); await wait(100);
+  assert.equal(prof2.all('rtc:signal')[0].data.fromSocketId, cab2.id);
+  cab2.send('call-ended', { roomId }); await wait(100);
+  assert.equal(ended(prof2), 1);
+
+  // Back before the server noticed anything: the end of the old connection ends nothing.
+  ({ prof, cab, roomId } = await start());
+  const early = await page(who[0]);
+  assert.equal((await ask(early, 'call-resume', { roomId })).ok, true);
+  drop(prof); await wait(200);
+  assert.deepEqual([cab.all('call-peer-lost').length, ended(cab), await inCall()], [0, 0, true]);
+  early.send('call-ended', { roomId }); await wait(50);
+
+  // No picture and voice any more: over. And at once for somebody who signs out.
+  ({ prof, cab, roomId } = await start([false, false]));
+  drop(cab); await wait(200);
+  assert.equal(ended(prof), 1);
+  assert.equal((await ask(await page(who[1]), 'call-resume', { roomId })).ok, false);
+  ({ prof, cab, roomId } = await start());
+  prof.s.disconnect(); await wait(200);
+  assert.deepEqual([cab.all('call-peer-lost').length, ended(cab), await inCall()], [0, 1, false]);
+});
