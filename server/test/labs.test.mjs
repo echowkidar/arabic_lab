@@ -413,3 +413,31 @@ test('one new password for all cabins of a lab, and of no other lab', async () =
   assert.equal((await api(A.prof, 'GET', '/users')).status, 200);
   await ok(A.prof, 'POST', '/users/cabin-password', { newPassword: 'cabin-pass' });
 });
+
+test('the desktop app takes its sign-in along to the other address: once, and only that account', async () => {
+  const cabin = await login('cabin04', 'cabin-pass');
+  const take = (code) => api(null, 'POST', '/auth/handover/take', { code });
+  assert.equal((await api(null, 'POST', '/auth/handover')).status, 401);
+  for (const bad of [undefined, '', 'made-up', { a: 1 }]) assert.equal((await take(bad)).status, 403);
+
+  // The old connection ends with it, but nobody can end the connection of somebody else.
+  const [mine, other] = [await page(cabin), await page(await login('cabin05', 'cabin-pass'))];
+  await take((await ok(cabin, 'POST', '/auth/handover', { socketId: other.id })).code);
+  const given = await ok(cabin, 'POST', '/auth/handover', { socketId: mine.id });
+  assert.equal(given.staysSignedIn, true);
+  await wait(150);
+  assert.deepEqual([mine.s.connected, other.s.connected], [true, true]);
+  const taken = await take(given.code);
+  await wait(150);
+  assert.deepEqual([mine.s.connected, other.s.connected], [false, true]);
+  assert.equal(taken.status, 200);
+  assert.equal((await ok(taken.body.token, 'GET', '/auth/me')).user.id, cabin.user.id);
+  assert.equal((await take(given.code)).status, 403); // used up
+
+  assert.equal((await ok(A.prof, 'POST', '/auth/handover')).staysSignedIn, false);
+  // A new password ends a code that is still on its way.
+  const late = await ok(cabin, 'POST', '/auth/handover');
+  await ok(A.prof, 'POST', '/users/cabin-password', { newPassword: 'one-more-pass' });
+  assert.equal((await take(late.code)).status, 403);
+  await ok(A.prof, 'POST', '/users/cabin-password', { newPassword: 'cabin-pass' });
+});

@@ -239,6 +239,9 @@ export function closePeer(sessionId: string): void {
   recentlyClosed.set(sessionId, Date.now());
 }
 
+/** Is any sound or picture running between this computer and another one right now? */
+export const hasLivePeer = () => Array.from(peers.values()).some((e) => e.pc.connectionState === 'connected');
+
 export function closePeersByPurpose(purpose: RtcPurpose): void {
   Array.from(peers.values())
     .filter((e) => e.purpose === purpose)

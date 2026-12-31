@@ -104,6 +104,16 @@ dono ek hi network par hon. Har lab apni licence key se cabins chalu karti hai.
 - Apne PC par purane database ke saath: ek baar `npm --prefix server run db:update`.
 - Test: `npm --prefix server run build`, phir `npm --prefix server test` (apna alag database banata hai).
 
+## Internet jane par: app khud lab network par
+Ek hi server ke do pate hain: internet wala (`https://arabic.echowkidar.in`) aur lab ke andar wala (`http://10.0.93.68:8080`).
+- Sirf desktop app me (`client/src/services/labNetwork.ts`): agar chalta hua pata lagataar jawab na de (ya har jawab me 4 second se
+  zyada lage) aur doosra pata chal raha ho, to app aadhe minute ke andar khud doosre pate par chali jati hai, login aur settings ke sath.
+- Call, broadcast ya bina save ki recording beech me nahi kategi: professor ko "Change now" button milta hai, warna kaam khatam
+  hone par app khud jati hai. Professor ki call me student ko button nahi dikhta.
+- Wapas internet wale pate par (encrypted hai): jab internet 5 minute se theek ho aur 10 minute se koi PC par kuch na kar raha ho.
+- Login sath le jane ka code sirf ek bar aur ek minute tak chalta hai (`server/src/controllers/handover.controller.ts`).
+- Pata ya domain badle to do jagah badlein: `client/src/services/labNetwork.ts` aur `electron/main.cjs` (phir nayi exe).
+
 ## Naye optional env vars
 Client (`.env` ya build-time):
 - `VITE_STUN_URLS` — comma list (default Google STUN).

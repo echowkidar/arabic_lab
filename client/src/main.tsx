@@ -11,15 +11,21 @@ import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { Splash } from './components/Splash'
+import { LabNetworkNotice } from './components/LabNetworkNotice'
 import { applyTheme, getTheme } from './services/theme'
+import { arrive } from './services/labNetwork'
 
-applyTheme(getTheme())
+// The sign-in and settings that came along from the other address first: everything below reads them.
+void arrive().then(() => {
+  applyTheme(getTheme())
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-    <Splash />
-  </StrictMode>,
-)
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+      <LabNetworkNotice />
+      <Splash />
+    </StrictMode>,
+  )
+})

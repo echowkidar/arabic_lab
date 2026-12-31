@@ -9,6 +9,7 @@ import './config.js'; // first: loads .env and the login key
 import { setupSocketServer } from './socket.js';
 import { authenticateAccount, authenticateToken, requireRole } from './middleware/auth.js';
 import * as authController from './controllers/auth.controller.js';
+import * as handoverController from './controllers/handover.controller.js';
 import * as cabinController from './controllers/cabin.controller.js';
 import * as userController from './controllers/user.controller.js';
 import * as recordingController from './controllers/recording.controller.js';
@@ -296,6 +297,9 @@ timeout /t 5
 app.post('/api/auth/login', authController.login);
 app.get('/api/auth/me', authenticateAccount, authController.me);
 app.post('/api/auth/refresh', authenticateAccount, authController.refresh);
+// The desktop app changes to the other address of this server and stays signed in.
+app.post('/api/auth/handover', authenticateAccount, handoverController.give);
+app.post('/api/auth/handover/take', handoverController.take);
 app.post('/api/auth/consent', authenticateAccount, authController.giveConsent);
 app.post('/api/auth/change-password', authenticateAccount, authController.changePassword);
 

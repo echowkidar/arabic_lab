@@ -84,10 +84,20 @@ export function usePopupWindow(open: boolean, opts: { width: number; height: num
   useEffect(() => {
     if (!open) return;
     let w: Window | null = null;
-    const start = () => {
+    let timer: number | undefined;
+    const start = (again = true) => {
       w = window.open('', name, `width=${width},height=${height}`);
       if (!w) return;
-      const doc = w.document;
+      let doc: Document;
+      try {
+        doc = w.document;
+      } catch {
+        // Left over from this app at the other address of the server (labNetwork.ts): not ours to write in.
+        w.close();
+        w = null;
+        if (again) timer = window.setTimeout(() => start(false), 300);
+        return;
+      }
       doc.title = title;
       doc.documentElement.lang = lang;
       doc.documentElement.dir = dir;
@@ -102,10 +112,13 @@ export function usePopupWindow(open: boolean, opts: { width: number; height: num
     // The next call takes over the popup of the one that just ended: let the old window go
     // first, or window.open finds it by its name and it closes under the new call.
     const wait = 300 - (performance.now() - (closedAt.get(name) ?? -300));
-    const timer = wait > 0 ? window.setTimeout(start, wait) : undefined;
-    if (wait <= 0) start();
+    if (wait > 0) timer = window.setTimeout(start, wait); else start();
+    // The page goes away in the middle of a call: nothing else would close the window.
+    const leave = () => { try { w?.close(); } catch { /* already closed */ } };
+    window.addEventListener('pagehide', leave);
     return () => {
       clearTimeout(timer);
+      window.removeEventListener('pagehide', leave);
       setContainer(null);
       if (!w) return;
       closedAt.set(name, performance.now());

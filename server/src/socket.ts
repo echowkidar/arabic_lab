@@ -118,6 +118,13 @@ export function revokeUserSessions(userId: string, reason: 'DISABLED' | 'PASSWOR
   setTimeout(() => victims.forEach((s) => s.disconnect(true)), 150);
 }
 
+/** A page that has come back another way: its old connection is dead, but only its silence would tell, up to 45 s later.
+ *  Until then the server would take the cabin for busy, and a broadcast for still running. */
+export function endOldConnection(userId: string, socketId: string) {
+  const old = ioRef?.sockets.sockets.get(socketId);
+  if (old && authOf(old)?.id === userId) old.disconnect(true);
+}
+
 // Teacher-led playback state, so late joiners / reconnects start at the right place.
 interface MediaPlayState { labId: string; mediaId: string; targets: 'ALL' | number[]; action: 'play' | 'pause'; time: number; at: number }
 const mediaStates = new Map<string, MediaPlayState>();

@@ -6,6 +6,7 @@ import { isElectron } from './mediaCapture';
 import { MainWindowState, watchMainWindow } from './callPopup';
 import { getLearnerSession } from './learnerSession';
 import { reloadQuietly } from './ownReload';
+import { hasLivePeer } from './rtcEngine';
 
 const TICK_MS = 30 * 1000;
 const CHECK_EVERY_MS = 5 * 60 * 1000;
@@ -27,6 +28,15 @@ export function refreshBlocked(): boolean {
   if (document.querySelector('.modal-backdrop, [role="dialog"]')) return true;
   return Array.from(document.querySelectorAll<HTMLMediaElement>('audio, video'))
     .some((m) => !m.paused && !m.ended && !m.muted);
+}
+
+/** These are over when the server is lost. A call or broadcast that still runs is seen by its live connection. */
+const GONE_WITH_SERVER = ['app', 'hand', 'monitored', 'doc', 'tracks-watched'];
+/** The server cannot be reached any more: would leaving this page now still cut something off or lose it? */
+export function workAtStake(lastInput: number): boolean {
+  if (Array.from(holds).some((h) => !GONE_WITH_SERVER.includes(h)) || getLearnerSession() || hasLivePeer()) return true;
+  // Somebody may be typing in an open window.
+  return Date.now() - lastInput < 60 * 1000 && Boolean(document.querySelector('.modal-backdrop, [role="dialog"]'));
 }
 
 /** Bundle name of the version on the server, or null if it can't be loaded now. */

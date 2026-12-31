@@ -5,6 +5,7 @@ import { SERVER_URL, emitAuthFailure } from './api';
 const SOCKET_URL = SERVER_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
 
 let activeUserSession: { id: string; role: string; cabinNumber?: number | null; name: string } | null = null;
+export const connectedRole = () => activeUserSession?.role ?? null;
 
 function authToken(): string {
   try {
