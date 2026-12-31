@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { User, Language } from '../types';
 import { login, SERVER_URL } from '../services/api';
 import { KeyRound, User as UserIcon, ArrowRight, Languages, Download } from 'lucide-react';
@@ -15,6 +15,10 @@ interface LoginViewProps {
   language: Language;
   onSelectLanguage: (lang: Language) => void;
 }
+
+// In a browser the username does not get the cursor by itself: Chrome and Edge open their list of saved passwords
+// over the page then. The desktop app has no such list.
+const inDesktopApp = typeof window !== 'undefined' && !!(window as ElectronWindow).electronAPI;
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, onSelectLanguage }) => {
   const isArabic = language === 'ar';
@@ -42,6 +46,17 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
         if (v) setAppVersion(v);
       }).catch(() => {});
     }
+  }, []);
+
+  // Whoever starts typing at once is writing the username: it gets the cursor then, and the letter.
+  const usernameBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const type = (e: KeyboardEvent) => {
+      if (document.activeElement !== document.body || e.key?.length !== 1 || e.key === ' ' || e.ctrlKey || e.altKey || e.metaKey) return;
+      usernameBox.current?.focus();
+    };
+    window.addEventListener('keydown', type);
+    return () => window.removeEventListener('keydown', type);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -110,8 +125,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, language, 
               </label>
               <div className="relative">
                 <UserIcon className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
-                <input id="login-username" type="text" value={username} onChange={(e) => setUsername(e.target.value)}
-                  required autoComplete="username" autoFocus={!document.documentElement.classList.contains('starting')} className="input !ps-9"
+                <input id="login-username" ref={usernameBox} type="text" value={username} onChange={(e) => setUsername(e.target.value)}
+                  required autoComplete="username" autoFocus={inDesktopApp} className="input !ps-9"
                   placeholder={t(language, 'core.usernamePlaceholder')} />
               </div>
             </div>

@@ -19,9 +19,6 @@ const STILL = { words: 500, wordsEnd: 2700, name: 3100, leave: 6000 };
 const starting = document.documentElement.classList.contains('starting');
 const language = (): Language => { try { const v = localStorage.getItem('arabic_lab_lang'); return v === 'ar' || v === 'ur' ? v : 'en'; } catch { return 'en'; } };
 
-/** The sign-in box gets the cursor when the start screen goes: before, the browser would lay its list of passwords over it. */
-const toSignIn = () => { if (document.activeElement === document.body) document.getElementById('login-username')?.focus(); };
-
 export const Splash: React.FC = () => {
   const [state, setState] = useState<'open' | 'leaving' | 'gone'>(starting ? 'open' : 'gone');
   // One picture that moves slowly, where the film cannot play. The film also plays when Windows is set to "no
@@ -42,7 +39,6 @@ export const Splash: React.FC = () => {
       if (!e.key || e.key === 'Unidentified' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(F\d+|Shift|Control|Alt|Meta|CapsLock|NumLock)$/.test(e.key)) return;
       // These would press a button of the page below. Letters go on to the sign-in box.
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); }
-      else toSignIn();
       leave();
     };
     window.addEventListener('keydown', key, true);
@@ -52,7 +48,6 @@ export const Splash: React.FC = () => {
   useEffect(() => {
     if (state !== 'leaving') return;
     document.documentElement.classList.remove('starting');
-    toSignIn();
     const end = setTimeout(() => setState('gone'), FADE);
     return () => clearTimeout(end);
   }, [state]);
