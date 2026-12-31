@@ -91,6 +91,7 @@ dono ek hi network par hon. Har lab apni licence key se cabins chalu karti hai.
   Ek key mein zyada se zyada 100 cabins, ek lab mein 200.
 - Cabins hamesha 1 se shuru hote hain: 30 ki licence = cabin 1 se 30.
 - Owner key ko "Block" kar sakta hai (cabins usi waqt band, data mehfooz) aur "Unblock" bhi.
+  Test wali blocked key "Hide from professor" se professor ki list se hat jati hai.
 - **Nayi lab:** owner "New lab" se banaye, ya lab khud login page par "New lab? Start with a
   licence key" se shuru kare. Uske cabins `<code>-cabin01` jaise naam se login karte hain.
 - Owner sirf labs, professors aur keys dekhta hai; kisi lab ki class, screen ya recording nahi.

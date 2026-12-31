@@ -5,6 +5,7 @@ import { t, tf } from '../../i18n';
 import { activateKey, checkKey, fetchLabLicense, type KeyPreview, type LabLicense } from '../../services/licenseApi';
 import { licenseErrorText, statusBadge } from '../../services/licenseText';
 import { isCompleteKey } from '../../services/licenseKey';
+import { socket } from '../../services/socket';
 import { formatDateTime } from '../../services/recorder';
 import { Dialog } from '../common/Dialog';
 import { Notice } from '../common/Notice';
@@ -170,6 +171,11 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({ cabinLimit, online, 
       .catch(setLoadError);
   }, []);
   useEffect(load, [load, cabinLimit]);
+  // The owner changed a key while this window is open; the number of cabins may be the same.
+  useEffect(() => {
+    socket.on('license:changed', load);
+    return () => { socket.off('license:changed', load); };
+  }, [load]);
 
   const activated = (next: LabLicense, accounts: string[]) => {
     setData(next);

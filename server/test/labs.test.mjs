@@ -331,6 +331,35 @@ test('a stopped key turns its cabins off at once, and on again', async () => {
   assert.deepEqual(licenses.find((l) => l.id === A.license.id).events.map((e) => e.action), ['ISSUED', 'ACTIVATED', 'BLOCKED', 'UNBLOCKED']);
 });
 
+test('a blocked key can be hidden from the lab, a working one cannot', async () => {
+  const { license } = await ok(owner, 'POST', '/owner/licenses', { cabins: 1, labId: A.prof.user.lab.id });
+  const url = `/owner/licenses/${license.id}`;
+  const seen = async () => (await ok(A.prof, 'GET', '/license')).licenses.some((l) => l.number === license.number);
+  await ok(A.prof, 'POST', '/license/activate', { key: license.key, cabinPassword: 'cabin-pass' });
+  assert.equal((await api(owner, 'PATCH', `${url}/hidden`, { hidden: true })).status, 409);
+  assert.equal(await seen(), true);
+
+  await ok(owner, 'PATCH', url, { blocked: true, reason: 'test' });
+  assert.equal(await seen(), true, 'blocking alone hides nothing: the professor must see why cabins stopped');
+  const { cabinLimit } = await ok(A.prof, 'GET', '/license');
+  assert.equal((await api(owner, 'PATCH', `${url}/hidden`, {})).status, 400);
+  assert.equal((await api(A.prof, 'PATCH', `${url}/hidden`, { hidden: true })).status, 403);
+  assert.equal((await ok(owner, 'PATCH', `${url}/hidden`, { hidden: true })).license.hidden, true);
+  assert.equal(await seen(), false);
+  assert.equal((await ok(A.prof, 'GET', '/license')).cabinLimit, cabinLimit);
+  assert.equal((await api(A.prof, 'POST', '/license/check', { key: license.key })).body.error, 'KEY_USED');
+  assert.ok((await ok(owner, 'GET', '/owner/overview')).licenses.find((l) => l.id === license.id).hidden, 'the owner still sees it');
+  await ok(owner, 'PATCH', `${url}/hidden`, { hidden: false });
+  assert.equal(await seen(), true);
+
+  await ok(owner, 'PATCH', `${url}/hidden`, { hidden: true });
+  const { license: working } = await ok(owner, 'PATCH', url, { blocked: false });
+  assert.equal(working.hidden, false);
+  assert.equal(await seen(), true, 'a key that works again is seen again');
+  assert.deepEqual(working.events.map((e) => e.action), ['ISSUED', 'ACTIVATED', 'BLOCKED', 'HIDDEN', 'SHOWN', 'HIDDEN', 'UNBLOCKED']);
+  await ok(owner, 'PATCH', url, { blocked: true });
+});
+
 test('a new lab starts by itself with its first key', async () => {
   const { license } = await ok(owner, 'POST', '/owner/licenses', { cabins: 2 });
   const form = { key: license.key, labName: 'Urdu Lab', code: 'urdu', professorName: 'Prof. C', username: 'prof.c', password: 'prof-c-pass', cabinPassword: 'urdu-cabins' };

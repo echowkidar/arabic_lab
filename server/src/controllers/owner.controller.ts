@@ -54,7 +54,7 @@ function licenseView(l: License & { lab: Lab | null; events: LicenseEvent[] }) {
     status: l.blockedAt ? 'BLOCKED' : l.activatedAt ? 'ACTIVE' : 'UNUSED',
     lab: l.lab && { id: l.lab.id, name: l.lab.name, code: l.lab.code },
     issuedAt: l.issuedAt, issuedBy: l.issuedBy, activatedAt: l.activatedAt, activatedBy: l.activatedBy,
-    blockedAt: l.blockedAt, blockReason: l.blockReason,
+    blockedAt: l.blockedAt, blockReason: l.blockReason, hidden: Boolean(l.hiddenAt),
     events: l.events.map(({ at, action, actor, detail }) => ({ at, action, actor, detail })),
   };
 }
@@ -164,11 +164,27 @@ export const blockLicense = answering(async (req, res) => {
   const license = await prisma.license.update({
     where: { id },
     data: {
-      blockedAt: blocked ? new Date() : null, blockReason: reason,
+      blockedAt: blocked ? new Date() : null, blockReason: reason, hiddenAt: null, // a working key is always seen
       events: { create: { action: blocked ? 'BLOCKED' : 'UNBLOCKED', actor: req.user!.name, detail: reason } },
     },
     include: withDetails,
   });
   if (license.labId && license.activatedAt) await licenseChanged(license.labId);
   return res.json({ license: licenseView(license) });
+});
+
+/** Takes a blocked key out of the list the lab sees (a key that was only a test), or puts it back. */
+export const hideLicense = answering(async (req, res) => {
+  const id = Number(req.params.id);
+  const hidden = req.body?.hidden;
+  if (typeof hidden !== 'boolean') return res.status(400).json({ error: 'hidden must be true or false' });
+  const current = Number.isInteger(id) ? await prisma.license.findUnique({ where: { id }, include: withDetails }) : null;
+  if (!current) return res.status(404).json({ error: 'Licence not found' });
+  if (Boolean(current.hiddenAt) === hidden) return res.json({ license: licenseView(current) });
+  // The condition is repeated here: a key that was just unblocked stays in sight.
+  const changed = await prisma.license.updateMany({ where: { id, blockedAt: { not: null } }, data: { hiddenAt: hidden ? new Date() : null } });
+  if (changed.count !== 1) return res.status(409).json({ error: 'Only a blocked key can be hidden.' });
+  await prisma.licenseEvent.create({ data: { licenseId: id, action: hidden ? 'HIDDEN' : 'SHOWN', actor: req.user!.name } });
+  if (current.labId && current.activatedAt) await licenseChanged(current.labId);
+  return res.json({ license: licenseView(await prisma.license.findUniqueOrThrow({ where: { id }, include: withDetails })) });
 });

@@ -39,6 +39,7 @@ model License {
   activatedBy  String?
   blockedAt    DateTime?      // stopped by the owner, can be undone
   blockReason  String?
+  hiddenAt     DateTime?      // a blocked key the lab no longer sees in its list (it was only a test)
 
   events       LicenseEvent[]
 }
@@ -47,7 +48,7 @@ model LicenseEvent {
   id         String   @id @default(uuid())
   licenseId  Int
   license    License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
-  action     String   // "ISSUED" | "ACTIVATED" | "BLOCKED" | "UNBLOCKED"
+  action     String   // "ISSUED" | "ACTIVATED" | "BLOCKED" | "UNBLOCKED" | "HIDDEN" | "SHOWN"
   actor      String   // name at that time
   detail     String?
   at         DateTime @default(now())

@@ -13,7 +13,7 @@ import { clearAttempts, startAttempt } from '../loginLimiter.js';
 async function licenseView(labId: string) {
   const [lab, licenses, cabinLimit] = await Promise.all([
     prisma.lab.findUniqueOrThrow({ where: { id: labId }, select: { id: true, name: true, code: true, department: true } }),
-    prisma.license.findMany({ where: { labId, activatedAt: { not: null } }, orderBy: { activatedAt: 'desc' } }),
+    prisma.license.findMany({ where: { labId, activatedAt: { not: null }, hiddenAt: null }, orderBy: { activatedAt: 'desc' } }),
     cabinLimitOf(labId),
   ]);
   const cabins = await prisma.user.findMany({

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { Language } from '../../types';
 import { t, tf } from '../../i18n';
-import { setKeyBlocked, type OwnerLicense } from '../../services/licenseApi';
+import { setKeyBlocked, setKeyHidden, type OwnerLicense } from '../../services/licenseApi';
 import { licenseErrorText, statusBadge } from '../../services/licenseText';
 import { formatDateTime } from '../../services/recorder';
 import { useEscape } from '../../services/useEscape';
@@ -35,10 +35,10 @@ export const KeyDetailsDialog: React.FC<{
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  const change = async (blocked: boolean) => {
+  const change = async (save: () => Promise<unknown>) => {
     setConfirming(false); setBusy(true); setError(null);
     try {
-      await setKeyBlocked(l.id, blocked, blocked ? reason.trim() : undefined);
+      await save();
       setReason('');
       onChanged();
     } catch (e) { setError(e); }
@@ -98,8 +98,16 @@ export const KeyDetailsDialog: React.FC<{
         {error !== null && <Notice>{licenseErrorText(language, error)}</Notice>}
 
         {l.status === 'BLOCKED' ? (
-          <div className="flex justify-end">
-            <button type="button" disabled={busy} onClick={() => change(false)} className="btn-primary">{t(language, 'license.unblock')}</button>
+          <div className="border-t border-white/10 pt-3 flex flex-wrap justify-end gap-2">
+            {l.activatedAt && (
+              <>
+                <p className="text-xs text-slate-400 leading-relaxed w-full">{t(language, l.hidden ? 'license.hiddenNow' : 'license.hideHint')}</p>
+                <button type="button" disabled={busy} onClick={() => change(() => setKeyHidden(l.id, !l.hidden))} className="btn-outline">
+                  {t(language, l.hidden ? 'license.show' : 'license.hide')}
+                </button>
+              </>
+            )}
+            <button type="button" disabled={busy} onClick={() => change(() => setKeyBlocked(l.id, false))} className="btn-primary">{t(language, 'license.unblock')}</button>
           </div>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); if (reason.trim()) setConfirming(true); }} className="border-t border-white/10 pt-3 space-y-2">
@@ -110,7 +118,7 @@ export const KeyDetailsDialog: React.FC<{
           </form>
         )}
       </div>
-      {confirming && <ConfirmBlock number={l.number} language={language} onCancel={() => setConfirming(false)} onConfirm={() => change(true)} />}
+      {confirming && <ConfirmBlock number={l.number} language={language} onCancel={() => setConfirming(false)} onConfirm={() => change(() => setKeyBlocked(l.id, true, reason.trim()))} />}
     </Dialog>
   );
 };

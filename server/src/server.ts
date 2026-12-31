@@ -310,6 +310,7 @@ app.post('/api/owner/users/:id/password', ...owner, ownerController.setPassword)
 app.patch('/api/owner/users/:id/active', ...owner, ownerController.setActive);
 app.post('/api/owner/licenses', ...owner, ownerController.issueLicense);
 app.patch('/api/owner/licenses/:id', ...owner, ownerController.blockLicense);
+app.patch('/api/owner/licenses/:id/hidden', ...owner, ownerController.hideLicense);
 
 // --- LICENCE OF A LAB (Professor / Admin) ---
 app.get('/api/license', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), licenseController.show);

@@ -44,7 +44,7 @@ export interface OwnerLab {
   professors: OwnerProfessor[];
   canDelete: boolean; // nothing was ever done in it
 }
-export interface LicenseEvent { at: string; action: 'ISSUED' | 'ACTIVATED' | 'BLOCKED' | 'UNBLOCKED'; actor: string; detail: string | null }
+export interface LicenseEvent { at: string; action: 'ISSUED' | 'ACTIVATED' | 'BLOCKED' | 'UNBLOCKED' | 'HIDDEN' | 'SHOWN'; actor: string; detail: string | null }
 export interface OwnerLicense {
   id: number; number: string; key: string; cabins: number; status: LicenseStatus;
   note: string | null;
@@ -53,6 +53,7 @@ export interface OwnerLicense {
   issuedAt: string; issuedBy: string;
   activatedAt: string | null; activatedBy: string | null;
   blockedAt: string | null; blockReason: string | null;
+  hidden: boolean; // blocked, and the lab does not see it in its list
   events: LicenseEvent[]; // oldest first
 }
 export interface OwnerOverview { labs: OwnerLab[]; licenses: OwnerLicense[]; maxCabinsPerKey: number; maxCabinsPerLab: number }
@@ -95,3 +96,6 @@ export const issueKey = (key: { cabins: number; labId?: string; note?: string })
   request<{ license: OwnerLicense }>('/owner/licenses', { method: 'POST', json: key });
 export const setKeyBlocked = (id: number, blocked: boolean, reason?: string) =>
   request<{ license: OwnerLicense }>(`/owner/licenses/${id}`, { method: 'PATCH', json: { blocked, reason } });
+/** Only for a blocked key. */
+export const setKeyHidden = (id: number, hidden: boolean) =>
+  request<{ license: OwnerLicense }>(`/owner/licenses/${id}/hidden`, { method: 'PATCH', json: { hidden } });
