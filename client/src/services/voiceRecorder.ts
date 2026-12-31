@@ -1,13 +1,17 @@
-// Student side: records both voices of a call when the professor asks for it, and keeps the
-// file on the student's own computer. MP3, because every Windows can play it.
+// Student side: records both voices of a call when the professor starts the Voice Recorder, and
+// keeps the file on the student's own computer. MP3, because every Windows can play it.
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { downloadBlob, followVoices } from './callRecorder';
 import { isElectron } from './mediaCapture';
+import type { ActiveRecording } from './recorder';
 
 const MP3_RATES = [32000, 44100, 48000];
 const KBPS = 64; // about 28 MB an hour
 
-export interface VoiceRecording { stop: () => Blob }
+export interface VoiceRecording extends ActiveRecording {
+  /** What is being recorded, for the sound wave on screen. */
+  sound: MediaStream;
+}
 
 /**
  * `getVoices` is asked all the time, so another microphone during the call ends up in the
@@ -27,26 +31,42 @@ export function startVoiceRecording(getVoices: () => Array<MediaStreamTrack | nu
 
   // Runs on the audio clock, so it goes on while the app is minimised.
   const tap = ctx.createScriptProcessor(4096, 1, 1);
-  const follow = followVoices(ctx, tap);
+  const mix = ctx.createGain();
+  const wave = ctx.createMediaStreamDestination();
+  mix.connect(tap);
+  mix.connect(wave);
+  const follow = followVoices(ctx, mix);
   let running = false;
+  let paused = false;
+  let samples = 0;
   tap.onaudioprocess = (e) => {
-    if (follow(getVoices()) === 0) return;
+    if (follow(getVoices()) === 0 || paused) return;
     const sound = e.inputBuffer.getChannelData(0);
     const pcm = new Int16Array(sound.length);
     for (let i = 0; i < sound.length; i++) pcm[i] = Math.max(-1, Math.min(1, sound[i])) * 32767;
     keep(encoder.encodeBuffer(pcm));
+    samples += pcm.length;
     if (!running) { running = true; onRunning(); }
   };
   tap.connect(ctx.destination); // must be connected to run; it puts out silence
 
+  const end = () => {
+    tap.onaudioprocess = null;
+    tap.disconnect();
+    follow([]);
+    void ctx.close();
+  };
+  const elapsedMs = () => (samples / ctx.sampleRate) * 1000;
   return {
-    stop: () => {
-      tap.onaudioprocess = null;
-      tap.disconnect();
-      follow([]);
-      void ctx.close();
+    sound: wave.stream,
+    elapsedMs,
+    pause: () => { paused = true; },
+    resume: () => { paused = false; },
+    cancel: end,
+    stop: async () => {
+      end(); // at once: the call may be closing its voices
       if (running) keep(encoder.flush());
-      return new Blob(parts, { type: 'audio/mpeg' });
+      return { blob: new Blob(parts, { type: 'audio/mpeg' }), durationSec: Math.max(1, Math.round(elapsedMs() / 1000)) };
     },
   };
 }

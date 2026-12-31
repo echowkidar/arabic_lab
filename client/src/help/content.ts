@@ -180,9 +180,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'کال ریکارڈ کرنے کے لیے کال ونڈو میں "ریکارڈ کریں" دبائیں: دونوں آوازیں، کیمرے اور شیئر کی گئی اسکرین۔ طالب علم کو نظر آتا ہے کہ کال ریکارڈ ہو رہی ہے۔ "روکیں" دبائیں یا کال ختم کریں، ویڈیو ریکارڈنگز میں محفوظ ہو جاتی ہے۔',
       },
       {
-        en: 'To give the student the recording, press "Record on student\'s PC". Your voice and the student\'s voice are recorded together on the student\'s computer. Press "Stop" or end the call, and the MP3 file is saved there in Downloads.',
-        ar: 'لإعطاء الطالب التسجيل اضغط «تسجيل على جهاز الطالب». يُسجَّل صوتك وصوت الطالب معًا على جهاز الطالب. اضغط «إيقاف» أو أنهِ المكالمة فيُحفظ ملف MP3 هناك في مجلد التنزيلات.',
-        ur: 'طالب علم کو ریکارڈنگ دینے کے لیے "طالب علم کے کمپیوٹر پر ریکارڈ کریں" دبائیں۔ آپ کی اور طالب علم کی آواز ایک ساتھ طالب علم کے کمپیوٹر پر ریکارڈ ہوگی۔ "روکیں" دبائیں یا کال ختم کریں، MP3 فائل وہیں ڈاؤن لوڈز میں محفوظ ہو جائے گی۔',
+        en: 'Press "Start student\'s recording" to start the Voice Recorder on the student\'s screen. The student sees it running, and your voice and the student\'s voice are recorded together. Press "Stop student\'s recording" or end the call: the MP3 file is saved in Downloads on the student\'s computer, and the student can also save it in My Recordings.',
+        ar: 'اضغط «ابدأ تسجيل الطالب» لتشغيل المسجّل الصوتي على شاشة الطالب. يراه الطالب وهو يعمل، ويُسجَّل صوتك وصوته معًا. اضغط «إيقاف تسجيل الطالب» أو أنهِ المكالمة: يُحفظ ملف MP3 في مجلد التنزيلات على جهاز الطالب، ويمكنه أيضًا حفظه في تسجيلاتي.',
+        ur: 'طالب علم کی اسکرین پر وائس ریکارڈر چلانے کے لیے "طالب علم کی ریکارڈنگ شروع کریں" دبائیں۔ طالب علم کو ریکارڈر چلتا نظر آئے گا اور آپ دونوں کی آواز ایک ساتھ ریکارڈ ہوگی۔ "طالب علم کی ریکارڈنگ روکیں" دبائیں یا کال ختم کریں: MP3 فائل طالب علم کے کمپیوٹر پر ڈاؤن لوڈز میں محفوظ ہو جائے گی، اور وہ اسے "میری ریکارڈنگز" میں بھی رکھ سکتا ہے۔',
       },
       {
         en: 'Press "End call" to finish. If nobody answers within 45 seconds, the call stops by itself.',

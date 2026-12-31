@@ -256,7 +256,7 @@ export const resetLearnerPin = (id: string, pin: string) =>
 // ---- Student voice recordings ----
 export function uploadStudentRecording(blob: Blob, title: string, durationSec: number) {
   const fd = new FormData();
-  const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
+  const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mpeg') ? 'mp3' : 'webm';
   fd.append('audio', blob, `voice-${Date.now()}.${ext}`);
   fd.append('title', title);
   fd.append('durationSec', String(durationSec));

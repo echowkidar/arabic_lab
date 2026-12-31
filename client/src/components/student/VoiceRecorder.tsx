@@ -5,7 +5,8 @@ import { t } from '../../i18n';
 import { getMicStream, stopStream } from '../../services/mediaCapture';
 import { startAudioRecording, ActiveRecording, formatDuration } from '../../services/recorder';
 import { holdRefresh } from '../../services/autoRefresh';
-import { onRecState, pauseRecording, recordingStarted, resumeRecording } from '../../services/recordingControl';
+import { getRecState, onRecState, pauseRecording, recordingStarted, RecorderCard, resumeRecording, setRecorderCard } from '../../services/recordingControl';
+import { saveVoiceRecording, startVoiceRecording } from '../../services/voiceRecorder';
 import { uploadStudentRecording } from '../../services/api';
 import { useLearnerSession, touchLearner, getLearnerSession } from '../../services/learnerSession';
 import { createPracticeFromRecording } from '../../services/practiceApi';
@@ -37,6 +38,12 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const [savedRec, setSavedRec] = useState<{ id: string } | null>(null);
   const [layering, setLayering] = useState(false);
   const [needPin, setNeedPin] = useState(false);
+  // The professor started this one from a call: both voices, and only the professor ends it.
+  const [fromCall, setFromCall] = useState(false);
+  const fromCallRef = useRef(false);
+  // It is already in Downloads: the copy on screen may be replaced by the next recording.
+  const [inDownloads, setInDownloads] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<ActiveRecording | null>(null);
@@ -60,7 +67,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   }, []);
 
   useEffect(() => () => {
-    recRef.current?.cancel();
+    const rec = recRef.current;
+    if (rec && fromCallRef.current) void rec.stop().then(({ blob }) => { if (blob.size > 0) void saveVoiceRecording(blob); });
+    else rec?.cancel();
     releaseMic();
     if (take) URL.revokeObjectURL(take.url);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,24 +77,25 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
 
   // A take that is not saved yet must survive: no automatic app refresh.
   useEffect(() => {
-    holdRefresh('recorder', phase !== 'idle');
+    holdRefresh('recorder', phase !== 'idle' && !inDownloads);
     return () => holdRefresh('recorder', false);
-  }, [phase]);
+  }, [phase, inDownloads]);
 
   // Keep the 5-minute idle lock from firing mid-recording / while reviewing a take.
+  // Not for a call recording: nobody may be at the screen, and the computer is shared.
   useEffect(() => {
-    if (phase === 'idle') return;
+    if (phase === 'idle' || fromCall) return;
     touchLearner();
     const id = window.setInterval(touchLearner, 20000);
     return () => clearInterval(id);
-  }, [phase]);
+  }, [phase, fromCall]);
 
   const start = async () => {
     setError(null);
     setSavedRec(null);
     try {
       const stream = await getMicStream();
-      if (!mountedRef.current) { stopStream(stream); return; }
+      if (!mountedRef.current || recRef.current) { stopStream(stream); return; } // closed, or the professor was faster
       streamRef.current = stream;
       setMicStream(stream);
       const rec = startAudioRecording(stream);
@@ -103,16 +113,69 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     }
   };
 
-  const stop = async () => {
-    const rec = recRef.current;
-    recRef.current = null;
-    if (!rec) return;
-    const { blob, durationSec } = await rec.stop();
+  const review = (blob: Blob, durationSec: number) => {
     releaseMic();
     if (take) URL.revokeObjectURL(take.url);
     setTake({ blob, url: URL.createObjectURL(blob), durationSec });
     setPhase('review');
   };
+
+  const stop = async () => {
+    const rec = recRef.current;
+    recRef.current = null;
+    if (!rec) return;
+    const { blob, durationSec } = await rec.stop();
+    review(blob, durationSec);
+  };
+
+  // The same recorder, started and stopped by the professor during a call.
+  const fromCallNow = (on: boolean) => { fromCallRef.current = on; setFromCall(on); };
+  const startFromCall: RecorderCard['start'] = (getVoices, onRunning) => {
+    const free = phase === 'idle' || (phase === 'review' && inDownloads);
+    if (!free || recRef.current || getRecState() !== 'off') return 'busy';
+    const rec = startVoiceRecording(getVoices, onRunning);
+    if (take) discard();
+    recRef.current = rec;
+    recordingEndedRef.current = recordingStarted(rec);
+    fromCallNow(true);
+    setInDownloads(false);
+    setError(null);
+    setSavedRec(null);
+    setElapsed(0);
+    setMicStream(rec.sound);
+    setPhase('recording');
+    timerRef.current = window.setInterval(() => setElapsed(Math.floor(rec.elapsedMs() / 1000)), 250);
+    cardRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return 'started';
+  };
+  const stopFromCall: RecorderCard['stop'] = async () => {
+    const rec = recRef.current;
+    recRef.current = null;
+    if (!rec) return 'failed';
+    const { blob, durationSec } = await rec.stop();
+    if (blob.size === 0) {
+      releaseMic();
+      fromCallNow(false);
+      setPhase('idle');
+      return 'failed';
+    }
+    setTitle(`${t(language, 'core.callWithProfessor')} ${new Date().toLocaleString()}`);
+    review(blob, durationSec);
+    try {
+      const how = await saveVoiceRecording(blob);
+      setInDownloads(how === 'saved');
+      return how;
+    } catch (e) {
+      console.error('Saving the recording failed:', e);
+      return 'failed';
+    }
+  };
+  const forCallRef = useRef<RecorderCard>({ start: startFromCall, stop: stopFromCall });
+  forCallRef.current = { start: startFromCall, stop: stopFromCall };
+  useEffect(() => setRecorderCard({
+    start: (getVoices, onRunning) => forCallRef.current.start(getVoices, onRunning),
+    stop: () => forCallRef.current.stop(),
+  }), []);
 
   const layerAnother = async () => {
     if (!savedRec) return;
@@ -132,6 +195,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
     setTake(null);
     setTitle('');
     setPhase('idle');
+    fromCallNow(false);
+    setInDownloads(false);
   };
 
   const save = async () => {
@@ -146,6 +211,8 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
       setTake(null);
       setTitle('');
       setPhase('idle');
+      fromCallNow(false);
+      setInDownloads(false);
       setSavedRec({ id: saved.id });
       onSaved();
     } catch (e: any) {
@@ -158,7 +225,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
   const pct = Math.min(100, (elapsed / MAX_SEC) * 100);
 
   return (
-    <div className="glass-panel p-5 space-y-4">
+    <div ref={cardRef} className="glass-panel p-5 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Mic className="w-5 h-5 text-slate-400" aria-hidden />
@@ -190,6 +257,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           <div className={`flex items-center gap-2 font-bold text-sm ${paused ? 'text-amber-300' : 'text-red-400'}`}>{paused ? <Pause className="w-4 h-4" aria-hidden /> : <span className="rec-dot" />}{t(language, paused ? 'recPaused' : 'recording')}</div>
           <div className="text-4xl font-mono font-black text-white tabular-nums">{formatDuration(elapsed)}</div>
           {micStream && <LiveWave language={language} stream={micStream} paused={paused} />}
+          {fromCall ? <p className="text-sm text-slate-200 text-center" role="status">{t(language, 'core.recByProfessor')}</p> : (<>
           <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden"><div className="h-full bg-red-500" style={{ width: `${pct}%` }} /></div>
           <div className="flex flex-wrap justify-center gap-2">
             <button onClick={paused ? resumeRecording : pauseRecording} className="btn-outline btn-lg">
@@ -197,6 +265,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
             </button>
             <button onClick={() => void stop()} className="btn-danger btn-lg"><Square className="w-4 h-4" /><span>{t(language, 'finishRecording')}</span></button>
           </div>
+          </>)}
         </div>
       )}
 
@@ -207,6 +276,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved 
           </div>
           <SoundWave key={take.url} language={language} src={take.url} media={reviewRef} tone="student" onSeek={(s) => { if (reviewRef.current) reviewRef.current.currentTime = s; }} />
           <audio ref={reviewRef} src={take.url} controls className="w-full" />
+          {inDownloads && <p className="text-xs text-emerald-300 flex items-center gap-1.5"><CircleCheck className="w-4 h-4 shrink-0" aria-hidden />{t(language, 'core.recInDownloads')}</p>}
           <label className="block">
             <span className="field-label">{t(language, 'title')}</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t(language, 'titlePlaceholder')}

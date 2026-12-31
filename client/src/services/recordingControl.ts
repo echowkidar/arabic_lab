@@ -42,3 +42,18 @@ export function resumeRecording(): void {
   current.resume();
   set('on');
 }
+
+/** The Voice Recorder on the student's screen: the professor starts and stops it from a call. */
+export interface RecorderCard {
+  /** 'busy': the student is recording, or has a recording that is not saved yet. */
+  start: (getVoices: () => Array<MediaStreamTrack | null | undefined>, onRunning: () => void) => 'started' | 'busy';
+  /** 'ask': Windows asks the student where to save the file. */
+  stop: () => Promise<'saved' | 'ask' | 'failed'>;
+}
+
+let card: RecorderCard | null = null;
+export const getRecorderCard = () => card;
+export function setRecorderCard(next: RecorderCard): () => void {
+  card = next;
+  return () => { if (card === next) card = null; };
+}
