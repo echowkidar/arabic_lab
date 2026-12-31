@@ -1,0 +1,22 @@
+{
+  "name": "arabic-lab-film",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "voice": "python tools/make_voice.py",
+    "music": "python tools/make_music.py",
+    "render": "node tools/render.mjs"
+  },
+  "dependencies": {
+    "@react-three/fiber": "8.18.0",
+    "@remotion/bundler": "4.0.541",
+    "@remotion/cli": "4.0.541",
+    "@remotion/renderer": "4.0.541",
+    "@remotion/three": "4.0.541",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.541",
+    "three": "0.170.0"
+  }
+}

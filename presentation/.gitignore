@@ -1,0 +1,4 @@
+node_modules/
+.cache/
+out/*.mp4
+!out/Arabic_Lab_Film.mp4
