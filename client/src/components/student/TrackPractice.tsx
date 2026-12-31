@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CircleCheck, Loader2, Save, Trash2 } from 'lucide-react';
+import { CircleCheck, Headphones, Loader2, Save, Trash2 } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
 import { createMyPracticeSession, PracticeTrack, updateMyPracticeTrack, uploadPracticeTrack } from '../../services/practiceApi';
+import { useShareTracks } from '../../services/liveTracks';
 import { getLearnerSession, touchLearner, useLearnerSession } from '../../services/learnerSession';
 import { Activity, MultitrackView } from '../common/MultitrackView';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -19,7 +20,7 @@ export interface LocalTrack extends PracticeTrack {
 let made = 0;
 export function makeLocalTrack(blob: Blob, meta: Pick<PracticeTrack, 'name' | 'offsetSec' | 'durationSec'> & { fromProfessor?: boolean }): LocalTrack {
   return {
-    id: `mine-${++made}`, sessionId: '', mimeType: blob.type, volume: 1, muted: false, sizeBytes: blob.size, order: made,
+    id: `mine-${Date.now().toString(36)}-${++made}`, sessionId: '', mimeType: blob.type, volume: 1, muted: false, sizeBytes: blob.size, order: made,
     createdAt: new Date().toISOString(), locked: false, blob, url: URL.createObjectURL(blob), inDownloads: false, ...meta,
   };
 }
@@ -41,6 +42,7 @@ interface TrackPracticeProps {
  */
 export const TrackPractice: React.FC<TrackPracticeProps> = ({ language, tracks, setTracks, onDone, onActivity, onSaving }) => {
   const learner = useLearnerSession();
+  const { watched, command } = useShareTracks(tracks); // the professor may listen before anything is saved
   const [title, setTitle] = useState(() => `${t(language, 'core.callWithProfessor')} ${new Date().toLocaleString()}`);
   const [saving, setSaving] = useState(false);
   const [needPin, setNeedPin] = useState(false);
@@ -95,7 +97,9 @@ export const TrackPractice: React.FC<TrackPracticeProps> = ({ language, tracks, 
   const busy = saving || activity === 'recording';
   return (
     <div className="space-y-3">
+      {watched && <p className="text-xs text-sky-300 flex items-center gap-1.5" role="status"><Headphones className="w-4 h-4 shrink-0" aria-hidden />{t(language, 'core.trkWatched')}</p>}
       <MultitrackView
+        command={command}
         language={language}
         tracks={tracks}
         hearWhileRecording={false}

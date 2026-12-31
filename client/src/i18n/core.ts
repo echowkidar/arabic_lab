@@ -97,6 +97,7 @@ export const core = {
   'core.recStopSave': { en: 'Stop and save', ar: 'إيقاف وحفظ', ur: 'روکیں اور محفوظ کریں' },
   'core.recInDownloads': { en: 'The professor\'s recording is saved in this computer\'s Downloads. Press "Save all tracks" to keep your own tracks too.', ar: 'تسجيل الأستاذ محفوظ في مجلد التنزيلات على هذا الجهاز. اضغط «حفظ كل المسارات» للاحتفاظ بمساراتك أيضًا.', ur: 'پروفیسر کی ریکارڈنگ اس کمپیوٹر کے ڈاؤن لوڈز میں محفوظ ہے۔ اپنے ٹریک بھی رکھنے کے لیے "تمام ٹریک محفوظ کریں" دبائیں۔' },
   'core.trkCall': { en: 'Call', ar: 'مكالمة', ur: 'کال' },
+  'core.trkWatched': { en: 'Your professor has these tracks open and can listen to them.', ar: 'فتح أستاذك هذه المسارات ويمكنه الاستماع إليها.', ur: 'آپ کے پروفیسر نے یہ ٹریک کھول رکھے ہیں اور انہیں سن سکتے ہیں۔' },
   'core.trkSaveAll': { en: 'Save all tracks', ar: 'حفظ كل المسارات', ur: 'تمام ٹریک محفوظ کریں' },
   'core.trkFinishFirst': { en: 'Finish your recording first.', ar: 'أنهِ تسجيلك أولًا.', ur: 'پہلے اپنی ریکارڈنگ مکمل کریں۔' },
   'core.trkDiscardAll': { en: 'Discard all', ar: 'حذف الكل', ur: 'سب ختم کریں' },

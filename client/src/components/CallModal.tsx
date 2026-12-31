@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCall, User, Language, MediaShare } from '../types';
-import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, Play, CircleDot, Square, PictureInPicture2 } from 'lucide-react';
+import { PhoneOff, Phone, Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ShieldCheck, ArrowLeftRight, Maximize2, Minimize2, AppWindow, Monitor, PhoneForwarded, Pause, Play, CircleDot, Layers, Square, PictureInPicture2 } from 'lucide-react';
 import { popupSupported, resizeCallPopup, showMainWindow, useMainWindowState, usePopupWindow } from '../services/callPopup';
 import { closeCallFloat, floatKind, openCallFloat, setCallPinned, toggleVideoFloat, useCallFloat, useCallPinned } from '../services/callFloat';
 import { useDrag } from '../services/useDrag';
@@ -13,6 +13,7 @@ import { useMicSwitch } from '../services/useMicSwitch';
 import { MicSettings } from './common/MicSettings';
 import { CallMediaPanel } from './professor/CallMediaPanel';
 import { emitLed, releaseLed } from '../services/teacherLed';
+import { openCabinTracks, useCabinTracks } from '../services/liveTracks';
 import { useStudentDoc, useTeacherDoc } from '../services/docSync';
 import { getRecorderCard, getRecState, onRecState, pauseRecording, resumeRecording, CallRecordingEnd, RecorderCard, RecState } from '../services/recordingControl';
 import { startCallRecording, saveCallRecording, CallRecording } from '../services/callRecorder';
@@ -696,6 +697,14 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     closeCallFloat();
   };
 
+  // What is on the student's Voice Recorder: the professor can listen to it. The call becomes small, beside the tracks.
+  const studentTracks = useCabinTracks(profWithStudent ? call.peerCabin : null);
+  const tracksBtn = studentTracks.length > 0 && call.peerCabin && (
+    <button onClick={() => { setExpanded(false); openCabinTracks(call.peerCabin!); }} title={t(language, 'media.liveTip')} className="btn-outline !border-amber-500/40">
+      <Layers className="w-4 h-4 text-amber-400" aria-hidden /><span>{t(language, 'media.liveTracks')} ({studentTracks.length})</span>
+    </button>
+  );
+
   // While the student records something of their own, theirs goes on.
   const pcRecDisabled = pcRec === 'starting' || pcRec === 'stopping' || (pcRec === 'off' && (status !== 'connected' || studentRec !== 'off'));
 
@@ -807,7 +816,8 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             )}
           </div>
           {profWithStudent && call.peerCabin && (
-            <div className="px-3 pb-2.5">
+            <div className="px-3 pb-2.5 flex flex-col items-end gap-2">
+              {tracksBtn}
               <CallMediaPanel inline cabin={call.peerCabin} language={language} openRef={filesOpenRef} onPlayingChange={onLabFilePlaying} onLead={onLead} />
             </div>
           )}
@@ -958,6 +968,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
             </button>
           )}
           {profWithStudent && call.peerCabin && <CallMediaPanel cabin={call.peerCabin} language={language} openRef={filesOpenRef} onPlayingChange={onLabFilePlaying} onLead={onLead} />}
+          {tracksBtn}
           {canRecord && (
             <button onClick={recStart === null ? startRecordingCall : stopCallRecording} disabled={status !== 'connected' && recStart === null}
               title={t(language, 'core.recordCallTip')} aria-pressed={recStart !== null} className={recStart === null ? 'btn-outline' : 'btn-danger'}>

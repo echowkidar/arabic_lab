@@ -8,6 +8,7 @@ import { formatDuration } from '../../services/recorder';
 import { touchLearner } from '../../services/learnerSession';
 import { getRecState, onRecState, pauseRecording, recordingStarted, resumeRecording } from '../../services/recordingControl';
 import { PracticeTrack, MAX_PRACTICE_TRACKS } from '../../services/practiceApi';
+import type { TrackCommand } from '../../services/liveTracks';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useTheme } from '../../services/theme';
 import { analyzeVoice, VoiceAnalysis } from '../../services/pitch';
@@ -43,6 +44,10 @@ interface MultitrackViewProps {
   /** Off to begin with where the student listens first and then repeats. */
   hearWhileRecording?: boolean;
   onActivity?: (activity: Activity) => void;
+  /** What is played or stopped here, for another player to follow. */
+  onTransport?: (command: TrackCommand) => void;
+  /** The other end: do what that player does. */
+  command?: TrackCommand | null;
 }
 
 export type Activity = 'idle' | 'playing' | 'recording';
@@ -138,7 +143,7 @@ function niceStep(pps: number): number {
 
 export const MultitrackView: React.FC<MultitrackViewProps> = ({
   language, reference, tracks, readOnly, isNew, resolveReferenceUrl, resolveTrackUrl, uploadTake, onTrackAdded, onRename, onVolume, onMute, onDelete,
-  hearWhileRecording = true, onActivity,
+  hearWhileRecording = true, onActivity, onTransport, command,
 }) => {
   const [theme] = useTheme();
   // Time runs from left to right in every language, as in the other players. Only the texts follow the language.
@@ -344,6 +349,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     const e = eng();
     if (!readOnly) touchLearner();
     if (e.isPlaying()) { chosen.current = !e.getOnly(); halt(); } else { e.setLoop(loop); e.play(); setPlaying(true); }
+    tell();
     paint();
   };
   /** Each track goes on where it was paused, so the professor can be heard bit by bit between takes.
@@ -362,15 +368,40 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       setOnly(id);
       setPlaying(true);
     }
+    tell();
     paint();
   };
+  const tell = () => {
+    const e = eng();
+    onTransport?.({ action: e.isPlaying() ? 'play' : 'pause', at: Math.max(0, e.getCurrentTime()), only: e.getOnly(), loop });
+  };
+  // The professor plays the same tracks: follow. Never into a recording.
+  useEffect(() => {
+    const e = engineRef.current;
+    if (!command || !e || getRecState() === 'on' || (getRecState() === 'paused' && !recRef.current)) return;
+    halt();
+    if (command.action === 'play' && (!command.only || e.hasTrack(command.only))) {
+      e.setLoop(command.loop);
+      e.play(command.at, false, command.only);
+      setOnly(command.only);
+      setPlaying(true);
+    }
+    paint();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [command]);
   const stopAll = () => {
     marks.current = {};
     chosen.current = false;
-    eng().stop(); setPlaying(false); setOnly(null); paint();
+    eng().stop(); setPlaying(false); setOnly(null); tell(); paint();
     if (scrollerRef.current) scrollerRef.current.scrollLeft = 0; // the red line is back at the start: show it
   };
-  const toggleLoop = () => { const v = !loop; setLoop(v); eng().setLoop(v); };
+  const toggleLoop = () => {
+    const v = !loop;
+    setLoop(v);
+    const e = eng();
+    e.setLoop(v);
+    if (e.isPlaying()) onTransport?.({ action: 'play', at: e.getCurrentTime(), only: e.getOnly(), loop: v });
+  };
 
   const seekFromEvent = (ev: React.PointerEvent<HTMLDivElement>) => {
     if (blocked) return;
@@ -379,6 +410,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     const rect = ev.currentTarget.getBoundingClientRect();
     const sec = Math.max(0, Math.min(viewDur, (ev.clientX - rect.left) / ppsRef.current));
     eng().seek(sec);
+    if (eng().isPlaying()) tell();
     paint();
   };
   const onRulerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -583,7 +615,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   for (const tr of tracks) {
     const r = getRow(tr.id, { name: tr.name, volume: tr.volume, muted: tr.muted });
     // Reviewed takes: volume and mute still work while listening, they are just not saved any more.
-    rows.push({ id: tr.id, persistId: tr.locked ? undefined : tr.id, kind: tr.fromProfessor ? 'prof' : 'take', name: r.name, offsetSec: tr.offsetSec, volume: r.volume, muted: r.muted, locked: tr.locked, isNew: isNew?.(tr) });
+    rows.push({ id: tr.id, persistId: tr.locked ? undefined : tr.id, kind: tr.fromProfessor ? 'prof' : 'take', name: readOnly ? tr.name : r.name, offsetSec: tr.offsetSec, volume: r.volume, muted: r.muted, locked: tr.locked, isNew: isNew?.(tr) });
   }
   for (const p of pending) {
     const r = getRow(p.id, { name: p.name, volume: 1, muted: false });
@@ -784,7 +816,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
 
       {refVoice && compareTakes.length > 0 && !recording && (
         <PitchCompare language={language} reference={{ id: refRow!.id, voice: refVoice }} takes={compareTakes} engine={eng()}
-          onBeforePlay={() => { halt(); paint(); }} disabled={playing || otherRec} />
+          onBeforePlay={() => { halt(); paint(); }}
+          onPart={(p) => onTransport?.(p ? { action: 'play', at: p.from + (rows.find((r) => r.id === p.id)?.offsetSec || 0), only: p.id, loop: false } : { action: 'pause', at: 0, only: null, loop: false })} disabled={playing || otherRec} />
       )}
 
       {confirmDel && (

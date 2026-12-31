@@ -2,6 +2,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { SessionUser, verifyUserToken } from './session.js';
 import { prisma } from './prisma.js';
 import { shareModeForCabin } from './controllers/media.controller.js';
+import { sendAllTracks, setupLiveTracks } from './liveTracks.js';
 import { applyChange, cleanMark, cleanMarks, DocMarks, loadMarks, MarksChange, saveMarks } from './docMarks.js';
 
 export interface CabinLiveState {
@@ -238,6 +239,8 @@ export function setupSocketServer(io: SocketIOServer) {
         }
       })) as Socket['on'];
 
+    setupLiveTracks(io, socket, { cabin: () => cabinOwnedBy(socket), isStaff: isStaffRole(auth.role) });
+
     // Register session using the TRUSTED identity (name/role/cabin from the database).
     socket.on('register-session', () => {
       const { role, cabinNumber, name } = auth;
@@ -246,6 +249,7 @@ export function setupSocketServer(io: SocketIOServer) {
       if (role === 'PROFESSOR' || role === 'ADMIN') {
         socket.join('professors');
         socket.emit('cabin-snapshot', cabinStates);
+        sendAllTracks(socket);
       }
 
       if (role === 'STUDENT') {

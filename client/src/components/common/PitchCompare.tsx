@@ -23,13 +23,15 @@ interface PitchCompareProps {
   engine: MultitrackEngine;
   /** Called before a part is played, so the main player can pause. */
   onBeforePlay: () => void;
+  /** A part begins (track, seconds into it), or null: it is quiet again. */
+  onPart?: (part: { id: string; from: number } | null) => void;
   disabled?: boolean;
 }
 
 type Playing = 'teacher' | 'student' | 'both';
 
 /** The professor's and the student's melody drawn over each other. */
-export const PitchCompare: React.FC<PitchCompareProps> = ({ language, reference, takes, engine, onBeforePlay, disabled }) => {
+export const PitchCompare: React.FC<PitchCompareProps> = ({ language, reference, takes, engine, onBeforePlay, onPart, disabled }) => {
   const [theme] = useTheme();
   const [picked, setPicked] = useState<string | null>(null);
   const take = takes.find((x) => x.id === picked) || takes[takes.length - 1];
@@ -65,7 +67,7 @@ export const PitchCompare: React.FC<PitchCompareProps> = ({ language, reference,
   // ---- listening to just this part ----
   const [playing, setPlaying] = useState<Playing | null>(null);
   const clip = useRef<ClipPlayer | null>(null);
-  const stop = () => { clip.current?.stop(); clip.current = null; setPlaying(null); };
+  const stop = () => { if (clip.current) onPart?.(null); clip.current?.stop(); clip.current = null; setPlaying(null); };
   useEffect(() => () => { clip.current?.stop(); clip.current = null; }, [take.id, reference.id]);
   useEffect(() => { if (disabled) stop(); }, [disabled]);
 
@@ -78,8 +80,9 @@ export const PitchCompare: React.FC<PitchCompareProps> = ({ language, reference,
     const queue = what === 'teacher' ? [teacher()] : what === 'student' ? [student()] : [teacher(), student()];
     const next = () => {
       const part = queue.shift();
-      if (!part) { clip.current = null; setPlaying(null); return; }
+      if (!part) { clip.current = null; setPlaying(null); onPart?.(null); return; }
       if (part.dur <= 0.05) { next(); return; }
+      onPart?.({ id: part.id, from: part.from });
       clip.current = engine.playClip(part.id, part.from, part.dur, next);
       clipAt.current = part.at;
     };

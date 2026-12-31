@@ -1,7 +1,8 @@
 import React from 'react';
 import { Cabin, Language } from '../types';
-import { Eye, Video, Phone, Mic, Hand, Monitor, Camera, FileUp } from 'lucide-react';
+import { Eye, Video, Phone, Mic, Hand, Monitor, Camera, FileUp, Layers } from 'lucide-react';
 import { t, tf } from '../i18n';
+import { openCabinTracks, useCabinTracks } from '../services/liveTracks';
 
 interface CabinCardProps {
   cabin: Cabin;
@@ -16,6 +17,7 @@ interface CabinCardProps {
 }
 
 export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, language, size = 'md', fill = false }) => {
+  const tracks = useCabinTracks(cabin.cabinNumber);
   const isSpeaking = cabin.online && cabin.audioLevel > 20;
   const hasLiveScreen = Boolean(cabin.online && cabin.screenData);
 
@@ -124,6 +126,11 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
 
       {/* Actions */}
       <div className={`grid mt-auto ${xl ? 'grid-cols-4 gap-2 p-4' : lg ? 'grid-cols-2 gap-2 p-4' : 'grid-cols-2 gap-1.5 p-3'}`}>
+        {tracks.length > 0 && (
+          <button onClick={() => openCabinTracks(cabin.cabinNumber)} className={`btn-outline col-span-full !border-amber-500/40 ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'media.liveTip')}>
+            <Layers className="w-3.5 h-3.5 text-amber-400" aria-hidden /><span>{t(language, 'media.liveTracks')} ({tracks.length})</span>
+          </button>
+        )}
         <button onClick={() => onMonitor(cabin)} className={`btn-outline ${xl ? 'btn-lg' : lg ? '' : 'btn-sm'}`} title={t(language, 'core.monitorTip')}>
           <Eye className="w-3.5 h-3.5 text-slate-400" aria-hidden /><span>{t(language, 'core.monitor')}</span>
         </button>

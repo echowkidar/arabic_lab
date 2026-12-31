@@ -19,6 +19,7 @@ import * as studentRecController from './controllers/studentRecording.controller
 import * as practiceController from './controllers/practice.controller.js';
 import * as streamController from './controllers/stream.controller.js';
 import { setRealtime } from './realtime.js';
+import { receiveTrack, sendTrack, uploadLiveTrack } from './liveTracks.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -353,6 +354,9 @@ app.post('/api/practice/sessions/mine/:id/tracks', ...learnerStudent, practiceCo
 app.post('/api/practice/sessions/mine/:id/submit', ...learnerStudent, practiceController.submit);
 app.patch('/api/practice/tracks/mine/:trackId', ...learnerStudent, practiceController.updateTrack);
 app.delete('/api/practice/tracks/mine/:trackId', ...learnerStudent, practiceController.removeTrack);
+// Tracks still open on a student's screen, for the professor to listen to
+app.post('/api/live-tracks/:id', ...student, uploadLiveTrack, receiveTrack);
+app.get('/api/live-tracks/:cabin/:id', ...staff, sendTrack);
 app.get('/api/submissions/pending', ...staff, practiceController.countPending);
 app.get('/api/practice/sessions', ...staff, practiceController.listAll);
 app.get('/api/practice/sessions/:id', ...staff, practiceController.getAny);
