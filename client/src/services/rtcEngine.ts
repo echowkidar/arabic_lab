@@ -44,6 +44,8 @@ interface SignalMsg {
 /** The name of the direct connection of a call. */
 export const callSession = (roomId: string) => `call:${roomId}`;
 const LINE = 'arabiclab-line';
+/** How long the polite side waits for the first offer of the other side before it makes one itself. */
+const FIRST_OFFER_MS = 1500;
 const peers = new Map<string, PeerEntry>();
 // Signals that arrive before the local peer for that session exists (e.g. the
 // remote side offered faster than our React effect ran). Replayed on createPeer.
@@ -163,7 +165,16 @@ export function createPeer(opts: CreatePeerOpts): RTCPeerConnection {
     }
     entry.onState?.(pc.connectionState);
   };
+  let waited = false;
   pc.onnegotiationneeded = async () => {
+    // The first offer comes from one side only. When both made one at the same moment, Chrome went on asking
+    // for a new negotiation for ever, some 20 times a second: every such connection slowed both computers down.
+    if (entry.polite && !waited && !pc.remoteDescription) {
+      waited = true;
+      await new Promise((r) => setTimeout(r, FIRST_OFFER_MS));
+      // Answered meanwhile (or closed). If something of ours is still missing, the browser asks again by itself.
+      if (pc.remoteDescription || pc.signalingState !== 'stable') return;
+    }
     try {
       entry.makingOffer = true;
       await pc.setLocalDescription();
@@ -240,6 +251,26 @@ export function addMediaTrack(sessionId: string, track: MediaStreamTrack, stream
     return null;
   }
 }
+
+/** The most a picture we send may take. Every viewer has an encoder of its own on this computer, and without
+ *  a limit each one aims for the best picture: a few viewers are then enough to slow a lab PC down. */
+export interface VideoLimit { bitrate: number; fps: number; width: number }
+export function limitVideo(sender: RTCRtpSender | null | undefined, { bitrate, fps, width }: VideoLimit): void {
+  const track = sender?.track;
+  if (!sender || track?.kind !== 'video') return;
+  try {
+    const p = sender.getParameters();
+    if (!p.encodings?.length) return;
+    p.encodings[0].maxBitrate = bitrate;
+    p.encodings[0].maxFramerate = fps;
+    p.encodings[0].scaleResolutionDownBy = Math.max(1, (track.getSettings().width || width) / width);
+    sender.setParameters(p).catch(() => {});
+  } catch { /* an old browser: the picture goes out without a limit */ }
+}
+export const CAMERA_LIMIT: VideoLimit = { bitrate: 700_000, fps: 24, width: 640 };
+/** A camera shown as a small picture in the corner. */
+export const SMALL_CAMERA_LIMIT: VideoLimit = { bitrate: 200_000, fps: 12, width: 320 };
+export const SCREEN_LIMIT: VideoLimit = { bitrate: 2_500_000, fps: 15, width: 1920 };
 
 export function getSender(sessionId: string, track: MediaStreamTrack): RTCRtpSender | null {
   const entry = peers.get(sessionId);

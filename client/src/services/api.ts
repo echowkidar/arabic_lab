@@ -284,6 +284,8 @@ export const setRecordingLock = (id: string, locked: boolean) =>
   request<{ recording: StudentRecording }>(`/student-recordings/${id}/lock`, { method: 'PATCH', json: { locked } }).then((d) => d.recording);
 export const deleteSubmission = (id: string) =>
   request<{ success: boolean }>(`/student-recordings/${id}`, { method: 'DELETE' });
+/** One track of a practice session, whoever recorded it (staff). */
+export const deletePracticeTrack = (trackId: string) => request<{ success: boolean }>(`/practice/tracks/${trackId}`, { method: 'DELETE' });
 
 // ---- Media library & sharing ----
 export function uploadMediaItem(file: Blob, opts: { title?: string; durationSec?: number; source?: 'UPLOAD' | 'PROF_RECORDING'; filename?: string } = {}) {

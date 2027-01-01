@@ -6,6 +6,7 @@ import { t, tf } from '../i18n';
 import { uploadRecording, logAudit } from '../services/api';
 import { socket } from '../services/socket';
 import { createPeer, closePeer, RtcMeta } from '../services/rtcEngine';
+import { cabinScreen } from '../services/cabinLive';
 
 interface SilentMonitorModalProps {
   cabin: Cabin;
@@ -33,7 +34,7 @@ export const SilentMonitorModal: React.FC<SilentMonitorModalProps> = ({
   const [hasLiveVideo, setHasLiveVideo] = useState(false);
   const [hasWebcam, setHasWebcam] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [liveScreenData, setLiveScreenData] = useState<string | null>(cabin.screenData || null);
+  const [liveScreenData, setLiveScreenData] = useState<string | null>(() => cabinScreen(cabin.cabinNumber));
   const [isCabinOnline, setIsCabinOnline] = useState<boolean>(cabin.online ?? false);
 
   const [isRecording, setIsRecording] = useState(false);

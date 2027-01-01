@@ -39,4 +39,6 @@ export const media = {
   'media.newTake': { en: 'New take', ar: 'محاولة جديدة', ur: 'نیا ٹیک' },
   'media.newTakeHint': { en: 'Recorded after the review', ar: 'سُجّلت بعد المراجعة', ur: 'جائزے کے بعد ریکارڈ ہوا' },
   'media.confirmDeletePractice': { en: 'Delete this practice session permanently? Its tracks and marks are removed for the student too.', ar: 'حذف جلسة التدريب هذه نهائيًا؟ ستُحذف مساراتها ودرجتها لدى الطالب أيضًا.', ur: 'یہ پریکٹس سیشن ہمیشہ کے لیے حذف کریں؟ اس کے ٹریکس اور نمبر طالب علم کے پاس سے بھی ہٹ جائیں گے۔' },
+  'media.confirmDeleteTrack': { en: 'Delete this track? It is deleted for the student too.', ar: 'حذف هذا المسار؟ سيُحذف لدى الطالب أيضًا.', ur: 'یہ ٹریک حذف کریں؟ یہ طالب علم کے پاس سے بھی حذف ہو جائے گا۔' },
+  'media.confirmDeleteLiveTrack': { en: 'Delete this track? It is removed from the student\'s screen.', ar: 'حذف هذا المسار؟ سيُزال من شاشة الطالب.', ur: 'یہ ٹریک حذف کریں؟ یہ طالب علم کی اسکرین سے ہٹ جائے گا۔' },
 } as const;

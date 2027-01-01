@@ -7,7 +7,7 @@ import { closeCallFloat, floatKind, openCallFloat, setCallPinned, toggleVideoFlo
 import { useDrag } from '../services/useDrag';
 import { useFills, useResting, useWholeScreen } from '../services/useWholeScreen';
 import { socket } from '../services/socket';
-import { callSession, createPeer, closePeer, getSender, setOutgoingTrack, sendMeta, addMediaTrack, RtcMeta } from '../services/rtcEngine';
+import { callSession, createPeer, closePeer, getSender, limitVideo, setOutgoingTrack, sendMeta, addMediaTrack, CAMERA_LIMIT, RtcMeta, SCREEN_LIMIT } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isElectron, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
 import { useEchoGuard } from '../services/echoGuard';
 import { useMicSwitch } from '../services/useMicSwitch';
@@ -43,6 +43,8 @@ const noDragRegion = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 
 export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCall, held = false, heldCalls = [], onSwitchCall, onRecording, onNotice, language }) => {
   const [isMuted, setIsMuted] = useState(false);
+  // A student cannot switch their microphone off: the professor calls to hear them.
+  const canMute = currentUser.role !== 'STUDENT';
   const [isVideoOff, setIsVideoOff] = useState(call.callType === 'AUDIO');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -303,6 +305,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
     });
     const micTrack = composite.getAudioTracks()[0];
     audioSenderRef.current = micTrack ? getSender(sessionId, micTrack) : null;
+    composite.getVideoTracks().forEach((v) => limitVideo(getSender(sessionId, v), CAMERA_LIMIT));
     if (studentWithProf) sendMeta(sessionId, { rec: getRecState() });
     if (heldRef.current) sendMeta(sessionId, { hold: 'on', video: 'off' });
   };
@@ -318,6 +321,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
       screenStreamIdRef.current = stream.id;
       sendMeta(sessionId, { screen: stream.id, screenOn: 'on', ...answer }); // before the renegotiation offer
       screenSenderRef.current = addMediaTrack(sessionId, track, stream);
+      limitVideo(screenSenderRef.current, SCREEN_LIMIT);
     }
   };
 
@@ -752,7 +756,7 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         {recordedNote && <div className="text-[11px] truncate">{recordedNote}</div>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0" style={noDragRegion}>
-        {muteBtn}
+        {canMute && muteBtn}
         {extra}
         {canHangUp && endBtn}
       </div>
@@ -968,9 +972,11 @@ export const CallModal: React.FC<CallModalProps> = ({ call, currentUser, onEndCa
         )}
 
         <div data-bar className={`shrink-0 px-5 py-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2 ${full ? 'mt-auto' : ''} ${barCls}`}>
-          <button onClick={handleToggleMute} title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-pressed={isMuted} className="btn-outline">
-            {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
-          </button>
+          {canMute && (
+            <button onClick={handleToggleMute} title={t(language, isMuted ? 'core.unmute' : 'core.mute')} aria-pressed={isMuted} className="btn-outline">
+              {isMuted ? <MicOff className="w-4 h-4 text-red-400" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}<span>{t(language, isMuted ? 'core.unmute' : 'core.mute')}</span>
+            </button>
+          )}
           <MicSettings language={language} className="btn-outline" panelClassName="start-0 bottom-full mb-2" />
           {isVideoCall && ( // a voice call has no camera to turn on
             <button onClick={handleToggleVideo} title={t(language, isVideoOff ? 'core.turnCameraOn' : 'core.turnCameraOff')} aria-pressed={isVideoOff} className="btn-outline">

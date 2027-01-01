@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Language, User } from '../types';
-import { X, RadioTower, ScreenShare, ScreenShareOff, Video, VideoOff, Mic, MicOff, Users, Square, CircleDot } from 'lucide-react';
+import { Language, MediaItem, User } from '../types';
+import { X, RadioTower, ScreenShare, ScreenShareOff, Video, VideoOff, Mic, MicOff, Users, Square, CircleDot, FileText, Headphones } from 'lucide-react';
 import { t, tf } from '../i18n';
 import { socket } from '../services/socket';
-import { createPeer, closePeer, closePeersByPurpose, addMediaTrack, getSender, setOutgoingTrack, sendMeta } from '../services/rtcEngine';
+import { createPeer, closePeer, closePeersByPurpose, addMediaTrack, getSender, limitVideo, setOutgoingTrack, sendMeta, CAMERA_LIMIT, SCREEN_LIMIT, SMALL_CAMERA_LIMIT, VideoLimit } from '../services/rtcEngine';
 import { getMicStream, getWebcamStream, getScreenStream, mixAudioTracks, stopStream, MixedAudio } from '../services/mediaCapture';
 import { useMicSwitch } from '../services/useMicSwitch';
 import { startCallRecording, saveCallRecording, CallRecording } from '../services/callRecorder';
 import { formatDuration } from '../services/recorder';
 import { holdRefresh } from '../services/autoRefresh';
+import { closeTeacherDoc, openTeacherDoc, useTeacherDoc } from '../services/docSync';
 import { MicSettings } from './common/MicSettings';
+import { BroadcastFilePicker, Film } from './professor/BroadcastFilePicker';
 
 interface BroadcastStudioModalProps {
   onClose: () => void;
@@ -34,6 +36,23 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   const [selectedCabins, setSelectedCabins] = useState<number[]>([]);
   const [viewerCount, setViewerCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [hasCamera, setHasCamera] = useState(false);
+  const [picking, setPicking] = useState(false);
+  // A film or sound shown in place of the screen.
+  const [film, setFilm] = useState<Film | null>(null);
+  const filmRef = useRef<Film | null>(null);
+  const filmElRef = useRef<HTMLVideoElement | null>(null);
+  const filmSoundRef = useRef<MediaStreamTrack | null>(null); // of the file, as it goes into the mix
+  const filmStreamRef = useRef<MediaStream | null>(null);
+  // A document opened from here goes when the broadcast goes.
+  const openDoc = useTeacherDoc();
+  const openDocRef = useRef(openDoc);
+  openDocRef.current = openDoc;
+  const ownDocRef = useRef<string | null>(null);
+  const closeOwnDoc = () => {
+    if (ownDocRef.current && openDocRef.current?.media.id === ownDocRef.current) closeTeacherDoc();
+    ownDocRef.current = null;
+  };
 
   const micStreamRef = useRef<MediaStream | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
@@ -50,7 +69,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   const outRef = useRef<MediaStream>(new MediaStream());         // main outgoing (screen video + voice/desktop audio)
   const camOutRef = useRef<MediaStream>(new MediaStream());      // webcam PiP (separate stream)
   // cabinNumber -> peer + its senders, so screen/audio swaps never touch the webcam sender
-  const peersRef = useRef<Map<number, { sessionId: string; audio: RTCRtpSender | null; video: RTCRtpSender | null }>>(new Map());
+  const peersRef = useRef<Map<number, { sessionId: string; audio: RTCRtpSender | null; video: RTCRtpSender | null; cam: RTCRtpSender | null }>>(new Map());
   const isBroadcastingRef = useRef(false);
   const lastStartRef = useRef<any>(null);
   const isScreenSharingRef = useRef(false);
@@ -71,9 +90,19 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   const metaFor = () => ({
     main: outRef.current.id,
     cam: camOutRef.current.id,
-    screen: isScreenSharingRef.current ? 'on' : 'off',
+    screen: currentScreen() ? 'on' : 'off',
     camOn: camOnRef.current ? 'on' : 'off',
+    file: filmRef.current?.title || '',
   });
+  /** The more students watch, the less each picture may take: this computer makes one for every student. */
+  const applyLimits = () => {
+    const n = peersRef.current.size;
+    const share = n > 12 ? 0.5 : n > 6 ? 0.7 : 1;
+    const limit = (l: VideoLimit): VideoLimit => ({ ...l, bitrate: l.bitrate * share, fps: Math.round(l.fps * share) });
+    const main = limit(filmRef.current ? { ...SCREEN_LIMIT, fps: 24, width: n > 12 ? 640 : n > 6 ? 854 : 1280 } : SCREEN_LIMIT);
+    const cam = limit(currentScreen() ? SMALL_CAMERA_LIMIT : CAMERA_LIMIT);
+    peersRef.current.forEach((p) => { limitVideo(p.video, main); limitVideo(p.cam, cam); });
+  };
 
   // Lecture recording: what the class sees and hears, saved under Recordings (staff only).
   const lectureRef = useRef<{ rec: CallRecording; name: string; part: number } | null>(null);
@@ -92,7 +121,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   const beginPart = (name: string, part: number) => {
     const rec = startCallRecording(() => ({
       audio: [currentAudio()],
-      screen: screenStreamRef.current,
+      screen: screenStreamRef.current || (filmStreamRef.current?.getVideoTracks().length ? filmStreamRef.current : null),
       cams: camOnRef.current && webcamStreamRef.current ? [webcamStreamRef.current] : [],
       label: professorName,
     }), () => nextPart());
@@ -167,9 +196,10 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
           if (vt) {
             vt.enabled = camOnRef.current;
             camOutRef.current.addTrack(vt);
-            peersRef.current.forEach((p) => addMediaTrack(p.sessionId, vt, camOutRef.current));
+            peersRef.current.forEach((p) => { p.cam = addMediaTrack(p.sessionId, vt, camOutRef.current); });
+            applyLimits();
           }
-          if (webcamVideoRef.current) webcamVideoRef.current.srcObject = cam;
+          setHasCamera(true);
         }
       } catch (e: any) { setError(e?.message || t(language, 'staff.bsErrDevice')); }
     })();
@@ -178,7 +208,10 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       // Closing the studio while on air must also end the students' viewers.
       if (isBroadcastingRef.current) socket.emit('broadcast:stop');
       stopLecture(); // before the voice and pictures are gone
+      closeOwnDoc();
       closePeersByPurpose('broadcast');
+      if (filmRef.current?.own) URL.revokeObjectURL(filmRef.current.url);
+      stopStream(filmStreamRef.current);
       stopStream(micStreamRef.current); stopStream(webcamStreamRef.current); stopStream(screenStreamRef.current);
       mixedRef.current?.stop();
     };
@@ -195,7 +228,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     if (shareWebcam && webcamVideoRef.current && webcamStreamRef.current) {
       webcamVideoRef.current.srcObject = webcamStreamRef.current;
     }
-  }, [shareWebcam]);
+  }, [shareWebcam, hasCamera]);
 
   const applyToPeers = () => {
     const audio = currentAudio();
@@ -205,6 +238,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       p.video = setOutgoingTrack(p.sessionId, p.video, screen, outRef.current);
       sendMeta(p.sessionId, metaFor());
     });
+    applyLimits();
   };
 
   // Another microphone was picked: students keep listening without a break.
@@ -220,8 +254,10 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
 
   const startScreen = async () => {
     setError(null);
+    setPicking(false);
     try {
       const scr = await getScreenStream(true);
+      stopFilm();
       screenStreamRef.current = scr;
       const v = scr.getVideoTracks()[0];
       const sys = scr.getAudioTracks()[0];
@@ -256,11 +292,75 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     setIsScreenSharing(false);
   };
 
+  // A film or sound goes out the way the screen does: its picture as the big one, its sound mixed with the voice.
+  const startFilm = (next: Film) => {
+    setError(null);
+    setPicking(false);
+    stopScreen();
+    stopFilm();
+    filmRef.current = next;
+    setFilm(next);
+  };
+  /** Sends what the player plays. At the end of a film its tracks are over; when it plays again the browser puts
+   *  new ones into the same stream, and they have to take the place of the old ones. */
+  const sendFilm = () => {
+    const el = filmElRef.current as (HTMLVideoElement & { captureStream?: () => MediaStream }) | null;
+    if (!filmRef.current || !el?.captureStream) return;
+    if (!filmStreamRef.current) {
+      const stream = el.captureStream();
+      filmStreamRef.current = stream;
+      stream.addEventListener('addtrack', () => { if (filmStreamRef.current === stream) sendFilm(); });
+    }
+    const live = filmStreamRef.current.getTracks().filter((x) => x.readyState === 'live');
+    const sound = live.find((x) => x.kind === 'audio') || null;
+    const picture = live.find((x) => x.kind === 'video') || null;
+    if ((!sound || sound === filmSoundRef.current) && (!picture || picture === currentScreen())) return;
+    if (sound && sound !== filmSoundRef.current) {
+      filmSoundRef.current = sound;
+      mixedRef.current?.stop();
+      const mic = micStreamRef.current?.getAudioTracks()[0];
+      mixedRef.current = mixAudioTracks([mic, sound].filter(Boolean) as MediaStreamTrack[]);
+      sysIndexRef.current = -1; // this is the file alone, never a student's voice
+      setOutTrack('audio', mixedRef.current?.track || mic || null);
+    }
+    if (picture) setOutTrack('video', picture);
+    applyToPeers();
+  };
+  const stopFilm = () => {
+    const was = filmRef.current;
+    if (!was) return;
+    filmRef.current = null;
+    setFilm(null);
+    if (was.own) URL.revokeObjectURL(was.url);
+    stopStream(filmStreamRef.current); filmStreamRef.current = null; filmSoundRef.current = null;
+    setOutTrack('video', null);
+    mixedRef.current?.stop(); mixedRef.current = null;
+    setOutTrack('audio', micStreamRef.current?.getAudioTracks()[0] || null);
+    applyToPeers();
+  };
+  const filmFailed = () => {
+    if (!filmRef.current) return; // closed on purpose
+    stopFilm();
+    setError(t(language, 'staff.bfCannot'));
+  };
+
+  // A document opens on the students' screens, in front of the broadcast; voice and camera go on.
+  const showDocument = (media: MediaItem) => {
+    setPicking(false);
+    stopScreen();
+    stopFilm();
+    if (!isBroadcastingRef.current) startBroadcast();
+    ownDocRef.current = media.id;
+    openTeacherDoc(media, lastStartRef.current.type === 'ALL' ? 'ALL' : lastStartRef.current.selectedCabins);
+  };
+
   // Handle students announcing readiness -> create sendonly peer + offer
   useEffect(() => {
-    const onReady = (data: { cabinNumber: number; studentSocketId: string }) => {
+    const onReady = (data: { cabinNumber: number; studentSocketId: string; join?: string }) => {
       if (!isBroadcastingRef.current) return;
-      const sessionId = `bcast:${mySocketId()}:${data.cabinNumber}`;
+      const before = peersRef.current.get(data.cabinNumber);
+      if (before) closePeer(before.sessionId);
+      const sessionId = `bcast:${mySocketId()}:${data.cabinNumber}${data.join ? `:${data.join}` : ''}`; // none: a page of an older version
       const out = outRef.current;
       createPeer({
         sessionId, remoteSocketId: data.studentSocketId, purpose: 'broadcast',
@@ -269,13 +369,15 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       const audio = currentAudio();
       const screen = currentScreen();
       const camTrack = camOutRef.current.getVideoTracks()[0];
-      if (camTrack) addMediaTrack(sessionId, camTrack, camOutRef.current);
+      const cam = camTrack ? addMediaTrack(sessionId, camTrack, camOutRef.current) : null;
       sendMeta(sessionId, metaFor());
       peersRef.current.set(data.cabinNumber, {
         sessionId,
         audio: audio ? getSender(sessionId, audio) : null,
         video: screen ? getSender(sessionId, screen) : null,
+        cam,
       });
+      applyLimits();
       setViewerCount(peersRef.current.size);
     };
     const onViewerLeft = (data: { cabinNumber: number }) => {
@@ -284,6 +386,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
       if (!p) return;
       closePeer(p.sessionId);
       peersRef.current.delete(n);
+      applyLimits();
       setViewerCount(peersRef.current.size);
     };
     // Socket reconnected while on air: the server forgot the broadcast, so announce it again.
@@ -319,6 +422,7 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
   };
   const stopBroadcast = () => {
     stopLecture();
+    closeOwnDoc();
     isBroadcastingRef.current = false;
     setIsBroadcasting(false);
     socket.emit('broadcast:stop');
@@ -342,6 +446,10 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
     peersRef.current.forEach((p) => sendMeta(p.sessionId, metaFor()));
   };
 
+  // What the students see big. Their camera picture of the professor is small only beside something else.
+  const showsFilm = Boolean(film?.video);
+  const bigCamera = shareWebcam && hasCamera && !isScreenSharing && !showsFilm;
+
   return (
     <div className="modal-backdrop">
       <div className="glass-panel-elevated w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden relative">
@@ -361,6 +469,9 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
             <button onClick={() => (isScreenSharing ? stopScreen() : startScreen())}
               className="btn-outline btn-sm" aria-pressed={isScreenSharing}>
               {isScreenSharing ? <ScreenShareOff className="w-3.5 h-3.5" aria-hidden="true" /> : <ScreenShare className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isScreenSharing ? t(language, 'staff.bsStopShare') : t(language, 'staff.bsShareScreen')}</span>
+            </button>
+            <button onClick={() => (film ? stopFilm() : setPicking((v) => !v))} className="btn-outline btn-sm" aria-pressed={Boolean(film) || picking}>
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" /><span>{t(language, film ? 'staff.bsStopFile' : 'staff.bsShowFile')}</span>
             </button>
             <button onClick={toggleWebcam} className="btn-outline btn-sm" aria-pressed={shareWebcam}>
               {shareWebcam ? <Video className="w-3.5 h-3.5" aria-hidden="true" /> : <VideoOff className="w-3.5 h-3.5" aria-hidden="true" />}<span>{shareWebcam ? t(language, 'staff.bsCamOn') : t(language, 'staff.bsCamOff')}</span>
@@ -402,9 +513,21 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
           </div>
         )}
 
-        <div className={`relative flex-1 overflow-hidden flex items-center justify-center min-h-[440px] ${isScreenSharing ? 'media-stage' : 'media-empty'}`}>
+        <div className={`relative flex-1 overflow-hidden flex items-center justify-center min-h-[440px] ${isScreenSharing || showsFilm || bigCamera ? 'media-stage' : 'media-empty'}`}>
+          {picking && (
+            <BroadcastFilePicker language={language} onAir={isBroadcasting} nobody={nobodyChosen} onDocument={showDocument} onFilm={startFilm} onClose={() => setPicking(false)} />
+          )}
+          {film && (
+            <div key={film.url} className={showsFilm ? 'w-full h-full flex items-center justify-center' : 'absolute top-4 inset-x-4 z-10 glass-panel-elevated p-3'}>
+              {!showsFilm && <p className="text-sm text-slate-100 mb-2 flex items-center gap-2"><Headphones className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" /><span className="truncate" dir="auto">{film.title}</span></p>}
+              <video ref={filmElRef} src={film.url} autoPlay controls playsInline onPlaying={sendFilm} onError={filmFailed}
+                className={showsFilm ? 'w-full h-full max-h-[62vh] object-contain' : 'w-full h-12'} />
+            </div>
+          )}
           {isScreenSharing ? (
             <video ref={screenVideoRef} autoPlay playsInline muted className="w-full h-full max-h-[62vh] object-contain" />
+          ) : showsFilm ? null : bigCamera ? (
+            <p className="absolute bottom-0 inset-x-0 z-10 px-5 py-2.5 bg-black/70 text-sm text-slate-100 text-center">{t(language, 'staff.bsHint')}</p>
           ) : (
             <div className="text-center p-10 max-w-md">
               <span className="media-empty-icon mb-4"><ScreenShare className="w-6 h-6" aria-hidden="true" /></span>
@@ -424,13 +547,13 @@ export const BroadcastStudioModal: React.FC<BroadcastStudioModalProps> = ({ onCl
             </div>
           )}
           {shareWebcam && (
-            <div className="absolute bottom-4 end-4 w-36 h-36 rounded-full overflow-hidden ring-2 ring-white/20 shadow-lg z-10 media-empty">
+            <div className={bigCamera ? 'absolute inset-0' : 'absolute bottom-4 end-4 w-36 h-36 rounded-full overflow-hidden ring-2 ring-white/20 shadow-lg z-10 media-empty pointer-events-none'}>
               {/* shown until the camera picture arrives */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
+              <div className={`absolute inset-0 flex-col items-center justify-center gap-1 text-center ${hasCamera ? 'hidden' : 'flex'}`}>
                 <span className="media-empty-icon is-sm is-muted"><Video className="w-4 h-4" aria-hidden="true" /></span>
                 <span className="media-empty-sub text-[11px]">{t(language, 'staff.bsCamPreview')}</span>
               </div>
-              <video ref={webcamVideoRef} autoPlay playsInline muted className="relative w-full h-full object-cover" />
+              <video ref={webcamVideoRef} autoPlay playsInline muted className={`relative w-full h-full ${bigCamera ? 'object-contain' : 'object-cover'}`} />
             </div>
           )}
         </div>

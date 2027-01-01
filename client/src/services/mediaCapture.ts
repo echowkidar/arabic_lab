@@ -56,7 +56,8 @@ export async function getScreenStream(withSystemAudio = true): Promise<MediaStre
     throw new Error('SCREEN_CAPTURE_UNSUPPORTED');
   }
   return md.getDisplayMedia({
-    video: { frameRate: { ideal: 15, max: 30 } },
+    // A bigger screen is sent smaller: more points than this only cost time on every computer.
+    video: { frameRate: { ideal: 15, max: 15 }, width: { max: 1920 }, height: { max: 1080 } },
     audio: withSystemAudio,
   });
 }

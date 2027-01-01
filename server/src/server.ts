@@ -390,6 +390,7 @@ app.get('/api/practice/sessions', ...staff, practiceController.listAll);
 app.get('/api/practice/sessions/:id', ...staff, practiceController.getAny);
 app.patch('/api/practice/sessions/:id/review', ...staff, practiceController.review);
 app.delete('/api/practice/sessions/:id', ...staff, practiceController.removeAny);
+app.delete('/api/practice/tracks/:trackId', ...staff, practiceController.removeAnyTrack);
 
 // --- MEDIA LIBRARY & SHARING (professor -> all / selected cabins) ---
 app.post('/api/media', ...staff, mediaController.uploadMediaMiddleware, mediaController.uploadMedia);

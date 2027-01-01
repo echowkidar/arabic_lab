@@ -107,6 +107,13 @@ export function setupLiveTracks(server: SocketIOServer, socket: Socket, who: { l
     });
   });
 
+  // The professor deletes a track, their own or the student's: the student's page takes it off its screen.
+  socket.on('tracks:remove', (data: { cabin?: unknown; id?: unknown }) => {
+    const c = cabins.get(placeOf(who.labId, Number(data.cabin)));
+    if (!who.isStaff || !c?.tracks.some((t) => t.id === data.id)) return;
+    server.to(c.socketId).emit('tracks:remove', { id: data.id });
+  });
+
   socket.on('disconnect', () => {
     unwatch(socket.id);
     cabins.forEach((c, place) => {

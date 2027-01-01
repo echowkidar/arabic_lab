@@ -3,6 +3,7 @@ import { Cabin, Language } from '../types';
 import { Eye, Video, Phone, Mic, Hand, Monitor, Camera, FileUp, Layers, Lock, KeyRound } from 'lucide-react';
 import { t, tf } from '../i18n';
 import { openCabinTracks, useCabinTracks } from '../services/liveTracks';
+import { isSpeaking, useCabinLevel, useCabinScreen } from '../services/cabinLive';
 
 interface CabinCardProps {
   cabin: Cabin;
@@ -18,10 +19,30 @@ interface CabinCardProps {
   language: Language;
 }
 
+/** On its own: the level changes several times a second, the rest of the card does not. */
+const MicLevel: React.FC<{ cabin: number; online: boolean; className: string; language: Language }> = ({ cabin, online, className, language }) => {
+  const now = useCabinLevel(cabin);
+  const level = online ? Math.max(0, Math.min(100, now)) : 0;
+  const speaking = isSpeaking(level);
+  return (
+    <div className={`flex items-center gap-2 ${className}`} title={t(language, 'core.micLevel')}>
+      <Mic aria-hidden className={`w-3.5 h-3.5 shrink-0 ${speaking ? 'text-emerald-400' : 'text-slate-600'}`} />
+      <div className="grid grid-cols-10 gap-[3px] h-1.5 flex-1">
+        {Array.from({ length: 10 }).map((_, idx) => {
+          const active = level >= (idx + 1) * 10;
+          const color = idx >= 9 ? 'bg-red-500' : idx >= 7 ? 'bg-amber-400' : 'bg-emerald-500';
+          return <div key={idx} className={`h-full rounded-[2px] ${active ? color : 'bg-white/[0.06]'}`} />;
+        })}
+      </div>
+      <span className={`text-[11px] font-semibold w-8 text-right tabular-nums ${speaking ? 'text-emerald-300' : 'text-slate-500'}`}>{level}%</span>
+    </div>
+  );
+};
+
 export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, onShareFiles, onActivate, language, size = 'md', fill = false }) => {
   const tracks = useCabinTracks(cabin.cabinNumber);
-  const isSpeaking = cabin.online && cabin.audioLevel > 20;
-  const hasLiveScreen = Boolean(cabin.online && cabin.screenData);
+  const screenNow = useCabinScreen(cabin.cabinNumber);
+  const screenData = cabin.online ? screenNow : null;
 
   const cabinPad = String(cabin.cabinNumber).padStart(2, '0');
 
@@ -36,7 +57,6 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
   const displayName = (cabin.student?.name || '').replace(/\s*\(cabin\s*\d+\)\s*$/i, '');
   const lg = size !== 'md';
   const xl = size === 'xl';
-  const level = cabin.online ? Math.max(0, Math.min(100, cabin.audioLevel || 0)) : 0;
 
   // Not covered by a licence key: the same shape as a live card (the grid stays even), but calm.
   if (cabin.licensed === false) {
@@ -103,12 +123,12 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
       {/* Screen preview */}
       <button
         type="button"
-        className={`relative ${lg ? 'mx-4' : 'mx-3'} rounded-lg overflow-hidden ring-1 ring-white/10 ${fill ? 'flex-1 min-h-0' : 'aspect-video'} group cursor-pointer text-left ${hasLiveScreen ? 'media-stage' : 'media-empty'}`}
+        className={`relative ${lg ? 'mx-4' : 'mx-3'} rounded-lg overflow-hidden ring-1 ring-white/10 ${fill ? 'flex-1 min-h-0' : 'aspect-video'} group cursor-pointer text-left ${screenData ? 'media-stage' : 'media-empty'}`}
         onClick={() => onMonitor(cabin)}
         title={t(language, 'core.openLiveViewTip')}
       >
-        {cabin.online && cabin.screenData ? (
-          <img src={cabin.screenData} alt={tf(language, 'core.cabinScreenAlt', { n: cabinPad })} className={`w-full h-full ${fill ? 'object-contain' : 'object-cover'}`} />
+        {screenData ? (
+          <img src={screenData} alt={tf(language, 'core.cabinScreenAlt', { n: cabinPad })} className={`w-full h-full ${fill ? 'object-contain' : 'object-cover'}`} />
         ) : (
           // Nothing to show yet: a calm placeholder instead of a black box.
           <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-3 text-center">
@@ -138,24 +158,13 @@ export const CabinCard: React.FC<CabinCardProps> = ({ cabin, onMonitor, onCall, 
               </span>
             )}
             <span className="bg-black/70 text-slate-100 text-[11px] font-semibold px-1.5 py-0.5 rounded flex items-center gap-1">
-              <Monitor className="w-3 h-3" aria-hidden />{t(language, cabin.screenData ? 'core.screen' : 'core.live')}
+              <Monitor className="w-3 h-3" aria-hidden />{t(language, screenData ? 'core.screen' : 'core.live')}
             </span>
           </div>
         )}
       </button>
 
-      {/* Mic level */}
-      <div className={`flex items-center gap-2 ${lg ? 'px-4 pt-3' : 'px-3 pt-2.5'}`} title={t(language, 'core.micLevel')}>
-        <Mic aria-hidden className={`w-3.5 h-3.5 shrink-0 ${isSpeaking ? 'text-emerald-400' : 'text-slate-600'}`} />
-        <div className="grid grid-cols-10 gap-[3px] h-1.5 flex-1">
-          {Array.from({ length: 10 }).map((_, idx) => {
-            const active = level >= (idx + 1) * 10;
-            const color = idx >= 9 ? 'bg-red-500' : idx >= 7 ? 'bg-amber-400' : 'bg-emerald-500';
-            return <div key={idx} className={`h-full rounded-[2px] transition-colors duration-100 ${active ? color : 'bg-white/[0.06]'}`} />;
-          })}
-        </div>
-        <span className={`text-[11px] font-semibold w-8 text-right tabular-nums ${isSpeaking ? 'text-emerald-300' : 'text-slate-500'}`}>{level}%</span>
-      </div>
+      <MicLevel cabin={cabin.cabinNumber} online={cabin.online} className={lg ? 'px-4 pt-3' : 'px-3 pt-2.5'} language={language} />
 
       {/* Actions */}
       <div className={`grid mt-auto ${xl ? 'grid-cols-4 gap-2 p-4' : lg ? 'grid-cols-2 gap-2 p-4' : 'grid-cols-2 gap-1.5 p-3'}`}>

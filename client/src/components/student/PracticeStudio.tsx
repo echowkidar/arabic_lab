@@ -43,6 +43,9 @@ export function focusLearnerGate() {
   window.setTimeout(() => el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }), 350);
 }
 
+/** With a recording of the professor in it, a session is not the student's to delete. */
+const hasProfTrack = (s: PracticeSession) => Boolean(s.tracks?.some((x) => x.fromProfessor));
+
 const errCls = 'text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2';
 
 // ---------------------------------------------------------------------------
@@ -75,7 +78,8 @@ export const PracticeStudio: React.FC<{ language: Language }> = ({ language }) =
     const refresh = () => { void load(); };
     socket.on('practice:reviewed', refresh);
     socket.on('practice:removed', refresh);
-    return () => { socket.off('practice:reviewed', refresh); socket.off('practice:removed', refresh); };
+    socket.on('practice:updated', refresh); // the professor deleted a track
+    return () => { socket.off('practice:reviewed', refresh); socket.off('practice:removed', refresh); socket.off('practice:updated', refresh); };
   }, [load]);
 
   return (
@@ -257,7 +261,7 @@ const StudioModal: React.FC<StudioModalProps> = ({ language, sessions, reload, i
                         <button onClick={() => setOpenId(s.id)} className="btn-outline btn-sm"><FolderOpen className="w-3.5 h-3.5" /><span>{t(language, 'psOpenStudio')}</span></button>
                         {s.status === 'REVIEWED' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] text-amber-300"><Lock className="w-3 h-3 shrink-0" aria-hidden />{t(language, 'student.reviewedNoDelete')}</span>
-                        ) : (
+                        ) : !hasProfTrack(s) && (
                           <button onClick={() => setConfirmDelete(s)} className="btn-danger-soft btn-sm"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>
                         )}
                       </div>
@@ -307,15 +311,23 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
+  const changes = useRef(0); // of the tracks, made here
   // Professor reviewed / removed something
   const refresh = useCallback(async () => {
-    try { setSession(await getMyPracticeSession(sessionId)); } catch (e: any) { if (e.status === 404) onGone(); }
+    try {
+      let n: number, s: PracticeSession;
+      // A take uploaded while this was on its way would be missing from the answer: ask again.
+      do { n = changes.current; s = await getMyPracticeSession(sessionId); } while (n !== changes.current);
+      setSession(s);
+    } catch (e: any) { if (e.status === 404) onGone(); }
   }, [sessionId, onGone]);
   useEffect(() => {
+    const onUpdated = (p?: { sessionId?: string }) => { if (p?.sessionId === sessionId) void refresh(); };
     socket.on('practice:reviewed', refresh);
     socket.on('practice:removed', refresh);
-    return () => { socket.off('practice:reviewed', refresh); socket.off('practice:removed', refresh); };
-  }, [refresh]);
+    socket.on('practice:updated', onUpdated);
+    return () => { socket.off('practice:reviewed', refresh); socket.off('practice:removed', refresh); socket.off('practice:updated', onUpdated); };
+  }, [refresh, sessionId]);
 
   // Refused because of a review this screen was not told about (the student sits in another cabin now):
   // load the session again, so the page shows the lock and the reason.
@@ -331,7 +343,7 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
     pendingSaves.current.set(id, { patch: merged, timer });
   };
 
-  const setTracks = (fn: (tr: PracticeTrack[]) => PracticeTrack[]) => setSession((s) => (s ? { ...s, tracks: fn(s.tracks || []) } : s));
+  const setTracks = (fn: (tr: PracticeTrack[]) => PracticeTrack[]) => { changes.current += 1; setSession((s) => (s ? { ...s, tracks: fn(s.tracks || []) } : s)); };
 
   const rename = async (e: React.FocusEvent<HTMLInputElement>) => {
     if (!session) return;
@@ -373,7 +385,7 @@ const SessionEditor: React.FC<SessionEditorProps> = ({ language, sessionId, refs
                 {refs.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
               </select>
             </label>
-            <button onClick={() => onDelete(session)} className="btn-danger-soft btn-sm"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>
+            {!hasProfTrack(session) && <button onClick={() => onDelete(session)} className="btn-danger-soft btn-sm"><Trash2 className="w-3.5 h-3.5" /><span>{t(language, 'delete')}</span></button>}
           </>
         )}
       </div>

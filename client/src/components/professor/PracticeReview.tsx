@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AudioWaveform, Search, Save, Loader2, ClipboardCheck, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
 import { Language } from '../../types';
 import { t } from '../../i18n';
-import { getPlaybackUrl } from '../../services/api';
+import { deletePracticeTrack, getPlaybackUrl } from '../../services/api';
 import { PracticeSession, listPracticeSessions, getPracticeSession, reviewPracticeSession, deletePracticeSession, getTrackUrl, isNewTake } from '../../services/practiceApi';
 import { formatDateTime } from '../../services/recorder';
 import { socket } from '../../services/socket';
@@ -110,6 +110,13 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
     } catch (e: any) { setError(e.message); }
   };
 
+  const removeTrack = async (sessionId: string, trackId: string) => {
+    await deletePracticeTrack(trackId); // a failure is shown by the track view
+    const s = await getPracticeSession(sessionId).catch(() => null);
+    if (s) setDetail((d) => (d && d.id === s.id ? s : d));
+    void load(); // without its last track the session leaves the list
+  };
+
   const tab = (f: Filter, label: string) => (
     <button onClick={() => { setFilter(f); setSelectedId(null); }} aria-pressed={filter === f}>{label}</button>
   );
@@ -196,6 +203,8 @@ export const PracticeReview: React.FC<{ language: Language }> = ({ language }) =
                 isNew={(tr) => isNewTake(detail, tr)}
                 resolveReferenceUrl={(id) => getPlaybackUrl('media', id)}
                 resolveTrackUrl={(id) => getTrackUrl(id, false)}
+                onDelete={(id) => removeTrack(detail.id, id)}
+                deleteText={t(language, 'media.confirmDeleteTrack')}
               />
 
               <form onSubmit={save} className="glass-panel p-4 space-y-3">

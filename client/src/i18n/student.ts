@@ -6,6 +6,7 @@ export const student = {
   'student.reconnecting': { en: 'No connection, trying again…', ar: 'انقطع الاتصال، جارٍ إعادة المحاولة…', ur: 'کنکشن نہیں ہے، دوبارہ کوشش ہو رہی ہے…' },
   'student.handRaised': { en: 'Hand raised', ar: 'اليد مرفوعة', ur: 'ہاتھ اٹھا ہے' },
   'student.raiseHand': { en: 'Raise hand', ar: 'رفع اليد', ur: 'ہاتھ اٹھائیں' },
+  'student.handSeen': { en: 'Your professor has seen your hand', ar: 'رأى الأستاذ يدك المرفوعة', ur: 'پروفیسر نے آپ کا اٹھا ہوا ہاتھ دیکھ لیا ہے' },
   'student.lowerHandTip': { en: 'Tap to lower your hand', ar: 'اضغط لخفض يدك', ur: 'ہاتھ نیچے کرنے کے لیے دبائیں' },
   'student.raiseHandTip': { en: 'Let the professor know you need help', ar: 'أبلغ الأستاذ أنك بحاجة إلى مساعدة', ur: 'پروفیسر کو بتائیں کہ آپ کو مدد چاہیے' },
   'student.callProfessor': { en: 'Call professor', ar: 'مكالمة الأستاذ', ur: 'پروفیسر کو کال کریں' },

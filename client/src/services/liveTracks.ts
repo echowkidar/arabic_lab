@@ -70,16 +70,20 @@ export async function fetchLiveTrack(cabin: number, id: string, signal: AbortSig
 }
 
 export const playAtStudent = (cabin: number, command: TrackCommand) => socket.emit('tracks:control', { cabin, ...command });
+/** Only the professor may delete what the professor recorded, also before it is saved. */
+export const removeAtStudent = (cabin: number, id: string) => socket.emit('tracks:remove', { cabin, id });
 
 // ---------------- Student ----------------
 type OwnTrack = PracticeTrack & { blob: Blob };
 
 /** Tells the professor's page which tracks are here, and sends their sound when it is asked for. */
-export function useShareTracks(tracks: OwnTrack[]): { watched: boolean; command: TrackCommand | null } {
+export function useShareTracks(tracks: OwnTrack[], onRemove: (id: string) => void): { watched: boolean; command: TrackCommand | null } {
   const [watched, setWatched] = useState(false);
   const [command, setCommand] = useState<TrackCommand | null>(null);
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
+  const removeRef = useRef(onRemove);
+  removeRef.current = onRemove;
 
   const announce = () => socket.emit('tracks:list', {
     tracks: tracksRef.current.map(({ id, name, offsetSec, durationSec, volume, muted, fromProfessor }) => ({ id, name, offsetSec, durationSec, volume, muted, fromProfessor })),
@@ -106,16 +110,19 @@ export function useShareTracks(tracks: OwnTrack[]): { watched: boolean; command:
       }
     };
     const onControl = (c: TrackCommand) => setCommand({ ...c }); // a new object every time: the same command may come twice
+    const onDelete = ({ id }: { id: string }) => removeRef.current(id); // the professor deleted it
     const offline = () => { setWatched(false); holdRefresh('tracks-watched', false); };
     socket.on('connect', announce);
     socket.on('disconnect', offline);
     socket.on('tracks:send', onSend);
     socket.on('tracks:control', onControl);
+    socket.on('tracks:remove', onDelete);
     return () => {
       socket.off('connect', announce);
       socket.off('disconnect', offline);
       socket.off('tracks:send', onSend);
       socket.off('tracks:control', onControl);
+      socket.off('tracks:remove', onDelete);
       holdRefresh('tracks-watched', false);
       socket.emit('tracks:list', { tracks: [] });
     };

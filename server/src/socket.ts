@@ -198,6 +198,10 @@ const docPayload = ({ by, mediaId, title, mimeType, originalName, view, marks }:
 const docFor = (labId: string, cabin: number) => [...docSessions.values()]
   .filter((d) => d.labId === labId).filter((d) => d.targets === 'ALL' || d.targets.includes(cabin)).sort((a, b) => b.at - a.at)[0];
 
+/** A document the professor has open on this cabin's screen can be read there, also without being shared. */
+export const isOpenInCabin = (labId: string, mediaId: string, cabin: number) =>
+  [...docSessions.values()].some((d) => d.labId === labId && d.mediaId === mediaId && (d.targets === 'ALL' || d.targets.includes(cabin)));
+
 function closeDocSession(by: string) {
   const s = docSessions.get(by);
   if (!s) return;
@@ -244,11 +248,26 @@ function cabinOfSocket(socketId: string): number | undefined {
   return u?.role === 'STUDENT' && u.cabinNumber ? Number(u.cabinNumber) : undefined;
 }
 
+/** What changed about a cabin, for the staff. Without the picture of its screen: that is big, comes
+ *  by itself every few seconds ('cabin-screen-update'), and the page keeps the last one it has. */
+function tellCabin(io: SocketIOServer, labId: string, { screenData, ...cabin }: CabinLiveState) {
+  io.to(staffRoom(labId)).emit('cabin-updated', cabin);
+}
+
 function setCabinInCall(io: SocketIOServer, labId: string, cabinNumber: number | undefined, inCall: boolean) {
   const cabin = cabinNumber ? statesOf(labId)[cabinNumber] : undefined;
   if (!cabin) return;
   cabin.inCall = inCall;
-  io.to(staffRoom(labId)).emit('cabin-updated', cabin);
+  tellCabin(io, labId, cabin);
+}
+
+/** The professor has answered a raised hand: it goes down, also on the student's own screen. */
+function lowerHand(io: SocketIOServer, labId: string, cabinNumber: number) {
+  const cabin = statesOf(labId)[cabinNumber];
+  if (!cabin?.handRaised) return;
+  cabin.handRaised = false;
+  tellCabin(io, labId, cabin);
+  io.to([staffRoom(labId), cabinRoom(labId, cabinNumber)]).emit('hand-lowered', { cabinNumber });
 }
 
 /** The call is over: everybody in it hears it, but not the one who said so. */
@@ -365,7 +384,7 @@ export function setupSocketServer(io: SocketIOServer) {
             online: true, socketId: socket.id, userId: auth.id,
             studentName: name, lastActive: new Date(),
           };
-          io.to(staff).emit('cabin-updated', cabinStates[cabNum]);
+          tellCabin(io, labId, cabinStates[cabNum]);
           console.log(`💻 Cabin ${cabNum} (${name}) online`);
 
           // The document the professor has open here, or none (it may have closed while we were away).
@@ -399,7 +418,7 @@ export function setupSocketServer(io: SocketIOServer) {
       cabinStates[cab].isScreenShared = true;
       cabinStates[cab].online = true;
       cabinStates[cab].socketId = socket.id;
-      if (wasOffline) io.to(staff).emit('cabin-updated', cabinStates[cab]);
+      if (wasOffline) tellCabin(io, labId, cabinStates[cab]);
       io.to(staff).emit('cabin-screen-update', { cabinNumber: cab, screenData: data.screenData });
     });
 
@@ -416,7 +435,7 @@ export function setupSocketServer(io: SocketIOServer) {
       const cab = cabinOwnedBy(socket);
       if (!cab) return;
       cabinStates[cab].isWebcamActive = Boolean(data.active);
-      io.to(staff).emit('cabin-updated', cabinStates[cab]);
+      tellCabin(io, labId, cabinStates[cab]);
     });
 
     // ---- Hand raise ----
@@ -429,15 +448,20 @@ export function setupSocketServer(io: SocketIOServer) {
         studentName: auth.name,
         timestamp: new Date().toISOString(),
       });
-      io.to(staff).emit('cabin-updated', cabinStates[cab]);
+      tellCabin(io, labId, cabinStates[cab]);
     });
 
     socket.on('lower-hand', () => {
       const cab = cabinOwnedBy(socket);
       if (!cab) return;
       cabinStates[cab].handRaised = false;
-      io.to(staff).emit('cabin-updated', cabinStates[cab]);
+      tellCabin(io, labId, cabinStates[cab]);
       io.to(staff).emit('hand-lowered', { cabinNumber: cab });
+    });
+
+    // The professor has seen the hand and lowers it without a call (or answered by voice in a broadcast).
+    socket.on('hand:lower', (data: { cabinNumber?: number }) => {
+      if (isStaffRole(auth.role)) lowerHand(io, labId, Number(data.cabinNumber));
     });
 
     // ---- Generic WebRTC signaling relay (offer/answer/ICE) ----
@@ -537,13 +561,14 @@ export function setupSocketServer(io: SocketIOServer) {
     });
 
     // Student viewer announces it is ready -> professor creates the sendonly peer + offer
-    socket.on('broadcast:viewer-ready', (data: { professorSocketId: string }) => {
+    socket.on('broadcast:viewer-ready', (data: { professorSocketId: string; join?: string }) => {
       const cab = cabinOwnedBy(socket);
       const broadcast = activeBroadcasts.get(data.professorSocketId);
       if (!cab || !broadcast || !broadcastReaches(broadcast, labId, cab)) return;
       io.to(data.professorSocketId).emit('broadcast:viewer-ready', {
         cabinNumber: cab,
         studentSocketId: socket.id,
+        join: String(data.join || '').slice(0, 20),
       });
     });
 
@@ -771,6 +796,8 @@ export function setupSocketServer(io: SocketIOServer) {
         forgetOldCalls(io);
         liveCalls.set(data.roomId, { labId, sockets: [pending.callerSocketId, socket.id], users: [pending.callerId, auth.id], cabins });
         cabins.forEach((c) => setCabinInCall(io, labId, c, true));
+        // The professor and the student talk now: that is the answer to a raised hand, whoever called.
+        if (isStaffRole(auth.role) || isStaffRole(socketSessionMap.get(pending.callerSocketId)?.role)) cabins.forEach((c) => lowerHand(io, labId, c));
       }
     });
 
@@ -874,7 +901,7 @@ export function setupSocketServer(io: SocketIOServer) {
           online: false, socketId: null, audioLevel: 0, inCall: false,
           handRaised: false, isScreenShared: false, isWebcamActive: false, screenData: null,
         };
-        io.to(staff).emit('cabin-updated', cabinStates[session.cabinNumber]);
+        tellCabin(io, labId, cabinStates[session.cabinNumber]);
         if (hadHand) io.to(staff).emit('hand-lowered', { cabinNumber: Number(session.cabinNumber) });
         console.log(`🔌 Cabin ${session.cabinNumber} (${session.name}) offline`);
       }

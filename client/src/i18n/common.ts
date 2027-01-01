@@ -34,6 +34,7 @@ export const common = {
   psZoom: { en: 'Zoom', ar: 'تكبير', ur: 'زوم' },
   psRename: { en: 'Rename', ar: 'إعادة تسمية', ur: 'نام بدلیں' },
   psConfirmDeleteTrack: { en: 'Delete this track?', ar: 'حذف هذا المسار؟', ur: 'یہ ٹریک حذف کریں؟' },
+  psProfOnlyDelete: { en: 'Only your professor can delete this', ar: 'لا يحذفه إلا أستاذك', ur: 'اسے صرف آپ کے پروفیسر حذف کر سکتے ہیں' },
   psConfirmDeleteSession: { en: 'Delete this whole session and all its tracks?', ar: 'حذف الجلسة كاملة مع جميع مساراتها؟', ur: 'پورا سیشن اور اس کے تمام ٹریکس حذف کریں؟' },
   psSendToProf: { en: 'Send to professor', ar: 'إرسال إلى الأستاذ', ur: 'پروفیسر کو بھیجیں' },
   psConfirmSend: { en: 'Send this session to the professor? You will not be able to change it afterwards.', ar: 'إرسال هذه الجلسة إلى الأستاذ؟ لن تتمكن من تعديلها بعد ذلك.', ur: 'یہ سیشن پروفیسر کو بھیجیں؟ اس کے بعد تبدیلی نہیں ہو سکے گی۔' },

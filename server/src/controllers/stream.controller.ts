@@ -6,6 +6,7 @@ import { prisma } from '../prisma.js';
 import { AuthRequest, labOf } from '../middleware/auth.js';
 import { JWT_SECRET } from '../config.js';
 import { isSharedWithCabin } from './media.controller.js';
+import { isOpenInCabin } from '../socket.js';
 
 // <audio>/<video> elements can't send an Authorization header, so after a
 // normal authenticated permission check we hand out a short-lived signed URL.
@@ -52,7 +53,8 @@ export async function signFile(req: AuthRequest, res: Response) {
     } else {
       const item = await prisma.mediaItem.findUnique({ where: { id, labId }, select: { id: true } });
       if (!item) return res.status(404).json({ error: 'Not found' });
-      if (!isStaff(req.user?.role) && !(await isSharedWithCabin(labId, id, Number(req.user?.cabinNumber || 0)))) {
+      const cabin = Number(req.user?.cabinNumber || 0);
+      if (!isStaff(req.user?.role) && !isOpenInCabin(labId, id, cabin) && !(await isSharedWithCabin(labId, id, cabin))) {
         return res.status(403).json({ error: 'This file is not shared with your cabin.' });
       }
     }

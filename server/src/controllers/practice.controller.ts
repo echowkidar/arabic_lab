@@ -41,6 +41,8 @@ function removeFile(p: string) {
 type ReviewState = { status: string; reviewedAt: Date | null };
 const SESSION_LOCKED = 'Reviewed sessions are locked by the professor.';
 const TRACK_LOCKED = 'Reviewed tracks are locked by the professor.';
+// What the professor recorded at the student's computer is the professor's own work.
+const PROFESSOR_TRACK = 'Only the professor can delete a track the professor recorded.';
 
 function isTrackLocked(t: { createdAt: Date }, s: ReviewState) {
   return s.status === 'REVIEWED' && (!s.reviewedAt || t.createdAt <= s.reviewedAt);
@@ -66,8 +68,9 @@ function sessionView(s: any) {
   return { ...s, tracks: (s.tracks || []).map((t: any) => trackView(t, s)) };
 }
 
-function notifyUpdated(labId: string, sessionId: string) {
-  emitTo(staffRoom(labId), 'practice:updated', { sessionId });
+/** `cabin`: also the student's page there, when somebody else changed the session. */
+function notifyUpdated(labId: string, sessionId: string, cabin?: number | null) {
+  emitTo(cabin ? [staffRoom(labId), cabinRoom(labId, cabin)] : staffRoom(labId), 'practice:updated', { sessionId });
 }
 
 function clamp(n: number, lo: number, hi: number) {
@@ -98,9 +101,10 @@ async function fullSession(id: string, labId?: string) {
   });
 }
 
-// Reviewed sessions do not count towards MAX_SESSIONS: the student cannot delete them to make room.
+// Sessions the student cannot delete to make room (reviewed, or with a track of the professor)
+// do not count towards MAX_SESSIONS.
 function countTowardsLimit(learnerId: string) {
-  return prisma.practiceSession.count({ where: { learnerId, status: { not: 'REVIEWED' } } });
+  return prisma.practiceSession.count({ where: { learnerId, status: { not: 'REVIEWED' }, tracks: { none: { fromProfessor: true } } } });
 }
 
 // ---------- Student ----------
@@ -217,7 +221,8 @@ export async function removeMine(req: LearnerRequest, res: Response) {
     const own = await ownSession(req);
     if (!own) return res.status(404).json({ error: 'Session not found.' });
     if (own.status === 'REVIEWED') return res.status(403).json({ error: SESSION_LOCKED });
-    const tracks = await prisma.practiceTrack.findMany({ where: { sessionId: own.id }, select: { filePath: true } });
+    const tracks = await prisma.practiceTrack.findMany({ where: { sessionId: own.id }, select: { filePath: true, fromProfessor: true } });
+    if (tracks.some((t) => t.fromProfessor)) return res.status(403).json({ error: PROFESSOR_TRACK });
     await prisma.practiceSession.delete({ where: { id: own.id } });
     tracks.forEach((t) => removeFile(t.filePath));
     emitTo(staffRoom(labOf(req)), 'practice:removed', { id: own.id });
@@ -293,6 +298,7 @@ export async function removeTrack(req: LearnerRequest, res: Response) {
   try {
     const t = await ownTrack(req);
     if (!t) return res.status(404).json({ error: 'Track not found.' });
+    if (t.fromProfessor) return res.status(403).json({ error: PROFESSOR_TRACK });
     if (isTrackLocked(t, t.session)) return res.status(403).json({ error: TRACK_LOCKED });
     await prisma.practiceTrack.delete({ where: { id: t.id } });
     removeFile(t.filePath);
@@ -421,6 +427,24 @@ export async function removeAny(req: AuthRequest, res: Response) {
     s.tracks.forEach((t) => removeFile(t.filePath));
     emitTo(staffRoom(labOf(req)), 'practice:removed', { id: s.id }); // the list may be open on another staff screen
     if (s.cabinNumber) emitTo(cabinRoom(labOf(req), s.cabinNumber), 'practice:removed', { id: s.id });
+    return res.json({ success: true });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+}
+
+/** One track of a session: the professor may delete every one, their own and the student's, also after a review. */
+export async function removeAnyTrack(req: AuthRequest, res: Response) {
+  try {
+    const t = await prisma.practiceTrack.findFirst({
+      where: { id: String(req.params.trackId), session: { learner: { labId: labOf(req) } } },
+      include: { session: { select: { id: true, cabinNumber: true } } },
+    });
+    if (!t) return res.status(404).json({ error: 'Track not found.' });
+    await prisma.practiceTrack.delete({ where: { id: t.id } });
+    removeFile(t.filePath);
+    await prisma.practiceSession.update({ where: { id: t.session.id }, data: { updatedAt: new Date() } });
+    notifyUpdated(labOf(req), t.session.id, t.session.cabinNumber);
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

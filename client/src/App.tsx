@@ -9,6 +9,7 @@ import { IncomingCallToast } from './components/IncomingCallToast';
 import { MediaLibraryModal } from './components/professor/MediaLibraryModal';
 import { TeacherDocViewer } from './components/professor/TeacherDocViewer';
 import { LiveTracksModal } from './components/professor/LiveTracksModal';
+import { RaisedHands } from './components/professor/RaisedHands';
 import { SubmissionsModal } from './components/professor/SubmissionsModal';
 import { t, tf } from './i18n';
 import { RecordingsModal } from './components/RecordingsModal';
@@ -23,15 +24,20 @@ import { LoginView } from './components/LoginView';
 import { countPendingWork, fetchCabins, fetchRecordings, getMe, onAuthFailure, PendingWork, refreshAuthToken, tokenIssuedAt, AuthFailureReason } from './services/api';
 import { StudentRecording } from './types';
 import { socket, connectSocket, disconnectSocket, updateSocketToken } from './services/socket';
+import { cabinScreen, clearCabins, setCabinLevel, setCabinScreen, useSpeakingCabins } from './services/cabinLive';
 import { callLine, noteOtherSide, watchCalls } from './services/callLine';
 import { callSession, reviveSignalling } from './services/rtcEngine';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ConnectionBadge } from './components/common/ConnectionBadge';
 import { holdRefresh, startAutoRefresh } from './services/autoRefresh';
 import { askNotificationPermissionOnGesture, registerCallWorker } from './services/callNotify';
-import { Search, Video, Hand, KeyRound } from 'lucide-react';
+import { useTeacherDoc } from './services/docSync';
+import { Search, KeyRound } from 'lucide-react';
 
 const NO_WORK: PendingWork = { recordings: 0, practice: 0 };
+
+/** On its own, so that the page is not drawn again with every word a student says. */
+const SpeakingCount = () => <>{useSpeakingCabins().split(',').filter(Boolean).length}</>;
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -108,15 +114,11 @@ export function App() {
     return () => clearTimeout(timer);
   }, [activeCall?.roomId, activeCall?.accepted]);
   const [raisedHandsAlert, setRaisedHandsAlert] = useState<{ cabinNumber: number; studentName: string }[]>([]);
-  // Dismissed from the banner while the hand is still up: a new snapshot must not bring it back.
-  const dismissedHandsRef = useRef(new Set<number>());
-  const dismissHands = () => {
-    raisedHandsAlert.forEach((h) => dismissedHandsRef.current.add(Number(h.cabinNumber)));
-    setRaisedHandsAlert([]);
-  };
+  const teacherDoc = useTeacherDoc();
 
   const [filterType, setFilterType] = useState<'ALL' | 'ONLINE' | 'SPEAKING' | 'HANDS' | 'INCALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const speakingCabins = useSpeakingCabins(filterType === 'SPEAKING').split(',').map(Number);
   // Professor's dashboard layout: cards per row and which cabins are shown (saved per computer).
   const [gridPrefs, setGridPrefsState] = useState<GridPrefs>(() => loadGridPrefs());
   const setGridPrefs = (p: GridPrefs) => { setGridPrefsState(p); saveGridPrefs(p); };
@@ -198,7 +200,6 @@ export function App() {
     const isOnline = Boolean(u.online);
     return {
       ...c, ...u, online: isOnline,
-      screenData: isOnline ? (u.screenData || c.screenData) : null,
       status: !c.student?.isActive ? 'DISABLED' : isOnline ? (u.inCall ? 'IN_CALL' : 'ONLINE') : 'OFFLINE',
     };
   };
@@ -215,6 +216,7 @@ export function App() {
       ]);
       if (ask !== cabinsAskRef.current) return; // a slow older answer must not win
       const live = new Map(liveSinceAskRef.current);
+      c.forEach((x) => { if (x.screenData && !cabinScreen(x.cabinNumber)) setCabinScreen(x.cabinNumber, x.screenData); });
       setCabins(Array.from(new Map(c.map((x) => [x.cabinNumber, x])).values()).map((x) => withLive(x, live.get(x.cabinNumber))));
       setRecordings(r);
       // A cabin that is not active any more: nothing to watch, no hand to answer.
@@ -421,7 +423,6 @@ export function App() {
       if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
       playChime();
-      dismissedHandsRef.current.delete(n);
       setRaisedHandsAlert((prev) => (prev.some((h) => Number(h.cabinNumber) === n) ? prev : [...prev, { ...data, cabinNumber: n }]));
       setCabins((prev) => prev.map((c) => (Number(c.cabinNumber) === n ? { ...c, handRaised: true } : c)));
     };
@@ -430,7 +431,6 @@ export function App() {
     const onHandLowered = (data: any) => {
       if (!data || typeof data.cabinNumber === 'undefined') return;
       const n = Number(data.cabinNumber);
-      dismissedHandsRef.current.delete(n);
       setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== n));
       setCabins((prev) => prev.map((c) => (Number(c.cabinNumber) === n ? { ...c, handRaised: false } : c)));
     };
@@ -442,8 +442,9 @@ export function App() {
       const hands: { cabinNumber: number; studentName: string }[] = [];
       Object.values(snapshot).forEach((live) => {
         const n = Number(live.cabinNumber);
-        if (!live.online || !live.handRaised) dismissedHandsRef.current.delete(n);
-        else if (!dismissedHandsRef.current.has(n)) hands.push({ cabinNumber: n, studentName: live.studentName || '' });
+        if (live.online && live.handRaised) hands.push({ cabinNumber: n, studentName: live.studentName || '' });
+        setCabinLevel(n, live.online ? live.audioLevel || 0 : 0);
+        if (!live.online || live.screenData) setCabinScreen(n, live.online ? live.screenData : null);
       });
       setRaisedHandsAlert((prev) => {
         const kept = prev.filter((h) => {
@@ -459,9 +460,8 @@ export function App() {
         return {
           ...c, online: isOnline,
           status: !c.student?.isActive ? 'DISABLED' : isOnline ? (live.inCall ? 'IN_CALL' : 'ONLINE') : 'OFFLINE',
-          socketId: live.socketId, audioLevel: live.audioLevel || 0,
+          socketId: live.socketId,
           inCall: Boolean(live.inCall), handRaised: Boolean(live.handRaised),
-          screenData: live.screenData || c.screenData,
           isScreenShared: Boolean(live.isScreenShared), isWebcamActive: Boolean(live.isWebcamActive),
         };
       }));
@@ -471,34 +471,22 @@ export function App() {
     const onCabinUpdated = (u: any) => {
       if (!u || typeof u.cabinNumber !== 'number') return;
       if (u.online === false || u.handRaised === false) {
-        dismissedHandsRef.current.delete(u.cabinNumber);
-        setRaisedHandsAlert((prev) => prev.filter((h) => Number(h.cabinNumber) !== Number(u.cabinNumber)));
+        setRaisedHandsAlert((prev) => (prev.some((h) => h.cabinNumber === u.cabinNumber) ? prev.filter((h) => h.cabinNumber !== u.cabinNumber) : prev));
       }
+      if (u.online === false) { setCabinScreen(u.cabinNumber, null); setCabinLevel(u.cabinNumber, 0); }
       liveSinceAskRef.current.set(u.cabinNumber, u);
       setCabins((prev) => prev.map((c) => (c.cabinNumber === u.cabinNumber ? withLive(c, u) : c)));
     };
     socket.on('cabin-updated', onCabinUpdated);
 
-    // Audio levels arrive many times a second: buffer them and flush ~4x/s.
-    const levelBuf = new Map<number, number>();
-    let levelTimer: number | null = null;
-    const flushLevels = () => {
-      levelTimer = null;
-      if (levelBuf.size === 0) return;
-      const batch = new Map(levelBuf);
-      levelBuf.clear();
-      setCabins((prev) => prev.map((c) => {
-        const lvl = batch.get(c.cabinNumber);
-        if (lvl === undefined || c.licensed === false) return c;
-        const status = c.inCall ? 'IN_CALL' : 'ONLINE';
-        if (c.audioLevel === lvl && c.online && c.status === status) return c;
-        return { ...c, audioLevel: lvl, online: true, status };
-      }));
-    };
+    // Levels and pictures of the cabins arrive many times a second: they go past the state of this page
+    // (cabinLive.ts). They only show that the cabin is there, should the page have missed that.
+    const isThere = (n: number) => setCabins((prev) => (prev.some((c) => c.cabinNumber === n && !c.online && c.licensed !== false)
+      ? prev.map((c) => (c.cabinNumber === n ? { ...c, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)) : prev));
     const onAudioLevel = (data: { cabinNumber: number; level: number }) => {
       if (!data || typeof data.cabinNumber === 'undefined') return;
-      levelBuf.set(Number(data.cabinNumber), data.level);
-      if (levelTimer === null) levelTimer = window.setTimeout(flushLevels, 250);
+      setCabinLevel(Number(data.cabinNumber), data.level);
+      isThere(Number(data.cabinNumber));
     };
     socket.on('cabin-audio-level', onAudioLevel);
 
@@ -530,7 +518,8 @@ export function App() {
 
     const onScreenUpdate = (data: { cabinNumber: number; screenData: string }) => {
       if (!data || typeof data.cabinNumber !== 'number') return;
-      setCabins((prev) => prev.map((c) => (c.cabinNumber === data.cabinNumber && c.licensed !== false ? { ...c, screenData: data.screenData, isScreenShared: true, online: true, status: c.inCall ? 'IN_CALL' : 'ONLINE' } : c)));
+      setCabinScreen(data.cabinNumber, data.screenData);
+      isThere(data.cabinNumber);
     };
     socket.on('cabin-screen-update', onScreenUpdate);
 
@@ -540,7 +529,6 @@ export function App() {
       socket.off('hand-raised', onHandRaised); socket.off('hand-lowered', onHandLowered); socket.off('cabin-snapshot', onSnapshot);
       socket.off('cabin-updated', onCabinUpdated); socket.off('cabin-audio-level', onAudioLevel); socket.off('cabin-screen-update', onScreenUpdate);
       socket.off('disconnect', onDisc); socket.off('connect', onReconn);
-      if (levelTimer !== null) clearTimeout(levelTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -595,7 +583,7 @@ export function App() {
     setUser(null); setToken(null);
     // Reset everything so the next user starts clean.
     setActiveMonitorCabin(null); setIncomingCall(null);
-    setRecordings([]); setCabins([]); setRaisedHandsAlert([]); dismissedHandsRef.current.clear();
+    setRecordings([]); setCabins([]); setRaisedHandsAlert([]); clearCabins();
     setPendingWork(NO_WORK); setSubmissionToast(null);
     setBroadcastOpen(false); setMediaOpen(false); setMediaTargetCabins(undefined); setSubmissionsOpen(false);
     setRecordingsOpen(false); setAdminOpen(false); setLicenseOpen(false); setHelpOpen(false); setWatchingBroadcast(false);
@@ -697,7 +685,7 @@ export function App() {
       if (!(c.student?.name?.toLowerCase().includes(q) || `cabin ${c.cabinNumber}`.includes(q) || `c-${c.cabinNumber}`.includes(q))) return false;
     }
     if (filterType === 'ONLINE') return c.online;
-    if (filterType === 'SPEAKING') return c.audioLevel > 20;
+    if (filterType === 'SPEAKING') return c.online && speakingCabins.includes(c.cabinNumber);
     if (filterType === 'HANDS') return c.handRaised;
     if (filterType === 'INCALL') return c.inCall;
     return true;
@@ -743,26 +731,11 @@ export function App() {
         </div>
       )}
 
-      {raisedHandsAlert.length > 0 && isStaff && (
-        <div className="mb-4 px-4 py-3 rounded-xl bg-orange-500/10 ring-1 ring-orange-400/40 flex flex-wrap items-center justify-between gap-3" role="alert">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="flex items-center gap-2 text-sm font-semibold text-orange-200">
-              <Hand className="w-4 h-4 text-orange-400" aria-hidden />
-              {t(language, 'core.studentsNeedHelp')}
-            </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {raisedHandsAlert.map((h) => (
-                <button key={h.cabinNumber} title={t(language, 'core.startVideoWithStudentTip')}
-                  onClick={() => { const c = cabins.find((x) => x.cabinNumber === h.cabinNumber); if (c) handleStartCall(c, 'VIDEO'); }}
-                  className="btn-sm inline-flex items-center gap-1.5 rounded-md bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold">
-                  <Video className="w-3.5 h-3.5" aria-hidden />
-                  {tf(language, 'core.cabinN', { n: String(h.cabinNumber).padStart(2, '0') })} · {h.studentName}
-                </button>
-              ))}
-            </div>
-          </div>
-          <button onClick={dismissHands} className="btn-ghost btn-sm">{t(language, 'core.dismiss')}</button>
-        </div>
+      {isStaff && raisedHandsAlert.length > 0 && (
+        // A lecture or a document covers the page: the hands come in front of it. A voice call is enough there.
+        <RaisedHands hands={raisedHandsAlert} language={language} floating={broadcastOpen || Boolean(teacherDoc)}
+          onCall={(n) => handleStartCall(n, broadcastOpen || teacherDoc ? 'AUDIO' : 'VIDEO')}
+          onLower={(numbers) => numbers.forEach((cabinNumber) => socket.emit('hand:lower', { cabinNumber }))} />
       )}
 
       {incomingCall && (
@@ -818,7 +791,7 @@ export function App() {
               {[
                 { label: t(language, 'core.statCabins'), value: user.lab ? `${user.lab.cabinLimit} / ${user.lab.cabinSlots}` : activeCabins.length, tone: 'text-slate-100' },
                 { label: t(language, 'core.statOnline'), value: cabins.filter((c) => c.online).length, tone: 'text-emerald-300' },
-                { label: t(language, 'core.statSpeaking'), value: cabins.filter((c) => c.online && c.audioLevel > 20).length, tone: 'text-sky-300' },
+                { label: t(language, 'core.statSpeaking'), value: <SpeakingCount />, tone: 'text-sky-300' },
                 { label: t(language, 'core.statHands'), value: cabins.filter((c) => c.handRaised).length, tone: 'text-orange-300' },
               ].map((s) => (
                 <div key={s.label} className="glass-panel px-3.5 py-2 flex items-baseline gap-2">

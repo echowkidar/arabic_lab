@@ -16,8 +16,8 @@ import { LiveVoice } from '../../services/liveVoice';
 import { drawLive, drawPitch, prepareCanvas, waveColors } from '../../services/drawWave';
 import { CompareTake, PitchCompare } from './PitchCompare';
 
-const HEAD_W = 180;
 const ROW_H = 72;
+const ACTION_ROW_H = 108; // with the delete / record again buttons, or the hint why there are none
 const WAVE_H = 56;
 // The engine starts its sound this long after play().
 const ENGINE_LEAD_MS = 30;
@@ -41,6 +41,8 @@ interface MultitrackViewProps {
   onVolume?: (id: string, volume: number) => void;
   onMute?: (id: string, muted: boolean) => void;
   onDelete?: (id: string) => Promise<void> | void;
+  /** What the question before deleting says. */
+  deleteText?: string;
   /** Off to begin with where the student listens first and then repeats. */
   hearWhileRecording?: boolean;
   onActivity?: (activity: Activity) => void;
@@ -54,12 +56,16 @@ export type Activity = 'idle' | 'playing' | 'recording';
 
 interface RowState { name: string; volume: number; muted: boolean }
 type LoadStatus = 'loading' | 'ready' | 'error';
-interface PendingTake { id: string; name: string; offsetSec: number; durationSec: number; blob: Blob; state: 'uploading' | 'error'; error?: string }
+interface PendingTake { id: string; name: string; offsetSec: number; durationSec: number; blob: Blob; state: 'uploading' | 'error'; error?: string;
+  /** The take this one was recorded instead of: it goes once this one is safe. */
+  replaces?: string }
 interface RecSession { rec: TakeRecorder; stream: MediaStream; meter: { read: () => number; dispose: () => void }; live: LiveVoice; from: number; startedAt: number; tStart: number; tPlay: number; ended: () => void;
   /** The other tracks are heard while recording: they and the take move together. */
   hear: boolean;
   /** Where the timeline stood when the recording was paused. */
-  point: number }
+  point: number;
+  /** Recorded instead of this take, which is silent meanwhile. */
+  again?: PracticeTrack }
 /** The unfinished take as a track of the engine, so it can be heard while the recording waits. */
 const SO_FAR = 'so-far';
 
@@ -142,10 +148,11 @@ function niceStep(pps: number): number {
 }
 
 export const MultitrackView: React.FC<MultitrackViewProps> = ({
-  language, reference, tracks, readOnly, isNew, resolveReferenceUrl, resolveTrackUrl, uploadTake, onTrackAdded, onRename, onVolume, onMute, onDelete,
+  language, reference, tracks, readOnly, isNew, resolveReferenceUrl, resolveTrackUrl, uploadTake, onTrackAdded, onRename, onVolume, onMute, onDelete, deleteText,
   hearWhileRecording = true, onActivity, onTransport, command,
 }) => {
   const [theme] = useTheme();
+  const headW = readOnly ? 180 : 216; // the student's buttons need the room
   // Time runs from left to right in every language, as in the other players. Only the texts follow the language.
   const textDir = isRtl(language) ? 'rtl' : 'ltr';
   const engineRef = useRef<MultitrackEngine | null>(null);
@@ -160,6 +167,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [redoing, setRedoing] = useState<string | null>(null); // the take being recorded again
+  const [finishing, setFinishing] = useState(false); // stopped, but not yet a row
   const [recPaused, setRecPaused] = useState(false);
   // Another recorder is running (the professor records the call): nothing may sound into it.
   const [otherRec, setOtherRec] = useState(getRecState() !== 'off');
@@ -190,6 +199,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   const userZoomed = useRef(false);
   const recRef = useRef<RecSession | null>(null);
   const takeCounter = useRef(0);
+  const tracksRef = useRef(tracks); // an upload ends long after the render that started it
+  tracksRef.current = tracks;
 
   ppsRef.current = pps;
   const markStatus = (id: string, s: LoadStatus) => setStatus((p) => ({ ...p, [id]: s }));
@@ -252,7 +263,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     }
     const pendIds = new Set(pending.map((p) => p.id));
     known.current.forEach((id) => {
-      if (!ids.has(id) && !pendIds.has(id)) { e.removeTrack(id); known.current.delete(id); }
+      if (!ids.has(id) && !pendIds.has(id)) dropTrack(id);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracks]);
@@ -288,7 +299,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   const viewDur = Math.max(engDur, recEnd, 10);
   useEffect(() => {
     if (userZoomed.current || recording) return;
-    const fit = (boxW - HEAD_W - 24) / Math.max(10, Math.ceil(engDur));
+    const fit = (boxW - headW - 24) / Math.max(10, Math.ceil(engDur));
     setPps(Math.max(4, Math.min(300, fit)));
   }, [boxW, Math.ceil(engDur), recording]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalW = Math.ceil(viewDur * pps) + 24;
@@ -315,14 +326,14 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       // Recording without the other tracks: they wait, and the end of the take is what moves.
       const at = r && !r.hear && getRecState() === 'on' ? r.from + recordedSec(r) : engineRef.current?.isPlaying() ? cur : null;
       if (sc && at != null) {
-        const x = HEAD_W + at * ppsRef.current;
-        if (x > sc.scrollLeft + sc.clientWidth - 30 || x < sc.scrollLeft + HEAD_W) sc.scrollLeft = Math.max(0, x - HEAD_W - 40);
+        const x = headW + at * ppsRef.current;
+        if (x > sc.scrollLeft + sc.clientWidth - 30 || x < sc.scrollLeft + headW) sc.scrollLeft = Math.max(0, x - headW - 40);
       }
       id = requestAnimationFrame(loopFn);
     };
     id = requestAnimationFrame(loopFn);
     return () => cancelAnimationFrame(id);
-  }, [playing, recording, paint, pps, engDur]); // engDur: repaint "0:00 / total" once tracks finish loading
+  }, [playing, recording, paint, pps, engDur, headW]); // engDur: repaint "0:00 / total" once tracks finish loading
 
   // keep the learner PIN session alive while practising
   useEffect(() => {
@@ -342,6 +353,13 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     if (id) marks.current[id] = e.getCurrentTime();
     setPlaying(false);
     setOnly(null);
+  };
+  /** Out of the engine, also when it is the one playing on its own. */
+  const dropTrack = (id: string) => {
+    if (engineRef.current?.getOnly() === id) halt();
+    engineRef.current?.removeTrack(id);
+    known.current.delete(id);
+    delete marks.current[id];
   };
   const live = recording && !recPaused;
   const blocked = live || otherRec;
@@ -450,8 +468,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     const pend = pending.find((p) => p.id === id);
     try {
       if (!pend) await onDelete?.(id);
-      eng().removeTrack(id);
-      known.current.delete(id);
+      dropTrack(id);
       setPending((p) => p.filter((x) => x.id !== id));
     } catch (e: any) {
       setError(e.message);
@@ -483,8 +500,15 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
   };
   const dropSoFar = () => { engineRef.current?.removeTrack(SO_FAR); delete marks.current[SO_FAR]; setSoFar(false); };
 
-  const startRecord = async () => {
-    if (readOnly || recRef.current || atLimit || getRecState() !== 'off') return;
+  /** The take that was silent while it was recorded again. */
+  const unsilence = (tr: PracticeTrack) => {
+    engineRef.current?.setMuted(tr.id, getRow(tr.id, tr).muted);
+    engineRef.current?.setSolo(tr.id, !!solo[tr.id]);
+  };
+
+  /** `again`: record instead of this take. It does not count towards the limit, and stays until the new one exists. */
+  const startRecord = async (again?: PracticeTrack) => {
+    if (readOnly || recRef.current || (atLimit && !again) || getRecState() !== 'off') return;
     setError(null);
     touchLearner();
     let stream: MediaStream;
@@ -494,16 +518,20 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     halt();
     try {
       // From the red line. At the very end of everything there is nothing to repeat: from the start.
+      // Again: where the old take was made (heard along, takeOffset() places it this much earlier).
       const at = e.getCurrentTime();
-      const from = at >= e.getDuration() - 0.05 ? 0 : at;
+      const from = again
+        ? (hear && again.offsetSec > 0 ? again.offsetSec + IO_LATENCY_SEC + ENGINE_LEAD_MS / 1000 : again.offsetSec)
+        : at >= e.getDuration() - 0.05 ? 0 : at;
       const rec = startTakeRecorder(stream);
       const tStart = await rec.started;
       const meter = e.createMeter(stream);
       const tPlay = performance.now() + 30; // engine schedules playback ~30ms ahead
       e.setLoop(false);
+      if (again) { e.setMuted(again.id, true); e.setSolo(again.id, false); }
       if (hear) e.play(from, true);
       const voice = new LiveVoice(stream);
-      const r: RecSession = { rec, stream, meter, live: voice, from, startedAt: hear ? performance.now() : tStart, tStart, tPlay, ended: () => {}, hear, point: from };
+      const r: RecSession = { rec, stream, meter, live: voice, from, startedAt: hear ? performance.now() : tStart, tStart, tPlay, ended: () => {}, hear, point: from, again };
       recRef.current = r;
       // While it waits the student may listen to any track, as often as needed. Then the take goes on
       // where it stopped; tracks heard along go back to that place too, so the take stays in time.
@@ -530,8 +558,10 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       setRecFrom(from);
       setRecElapsed(0);
       setRecording(true);
+      setRedoing(again?.id ?? null);
       setPlaying(hear);
     } catch {
+      if (again) unsilence(again);
       stopStream(stream);
       setError(t(language, 'micUnavailable'));
     }
@@ -547,6 +577,32 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     return () => clearInterval(id);
   }, [recording]);
 
+  /** Everything around a recording that is over, kept or not. */
+  const closeRecording = (r: RecSession) => {
+    const e = eng();
+    dropSoFar();
+    if (r.again) unsilence(r.again);
+    if (r.hear) { e.pause(); e.seek(r.from); } // the next take starts at the same place
+    setPlaying(false);
+    r.meter.dispose();
+    r.live.stop();
+    stopStream(r.stream);
+    setRecording(false);
+    setRedoing(null);
+    if (meterRef.current) meterRef.current.style.width = '0%';
+  };
+
+  /** Give up recording again: the old take stays as it was. */
+  const cancelRecord = () => {
+    const r = recRef.current;
+    if (!r) return;
+    recRef.current = null;
+    halt();
+    r.ended();
+    r.rec.cancel();
+    closeRecording(r);
+  };
+
   const stopRecord = async () => {
     const r = recRef.current;
     if (!r) return;
@@ -554,23 +610,16 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     halt();
     r.ended();
     const e = eng();
+    setFinishing(true);
     const blob = await r.rec.stop();
-    dropSoFar();
-    if (r.hear) { e.pause(); e.seek(r.from); } // the next take starts at the same place
-    setPlaying(false);
-    r.meter.dispose();
-    r.live.stop();
-    stopStream(r.stream);
-    setRecording(false);
-    if (meterRef.current) meterRef.current.style.width = '0%';
+    closeRecording(r);
     const rawDur = (performance.now() - r.tStart - r.rec.pausedMs()) / 1000;
     const offsetSec = takeOffset(r);
     takeCounter.current += 1;
     const localId = `local-${Date.now()}-${takeCounter.current}`;
-    const name = `${t(language, 'psTake')} ${takeCount + 1}`;
+    const name = r.again ? getRow(r.again.id, r.again).name : `${t(language, 'psTake')} ${takeCount + 1}`;
     let durationSec = rawDur;
     e.addTrack(localId, { offset: offsetSec });
-    known.current.add(localId);
     try {
       const buf = await e.decode(await blob.arrayBuffer());
       e.setBuffer(localId, buf);
@@ -579,17 +628,33 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     } catch {
       markStatus(localId, 'error');
     }
-    const p: PendingTake = { id: localId, name, offsetSec, durationSec, blob, state: 'uploading' };
+    known.current.add(localId); // only now: a change of the list meanwhile would take it out again
+    const p: PendingTake = { id: localId, name, offsetSec, durationSec, blob, state: 'uploading', replaces: r.again?.id };
+    setFinishing(false);
     setRs((prev) => ({ ...prev, [localId]: { name, volume: 1, muted: false } }));
     setPending((prev) => [...prev, p]);
     paint();
     void doUpload(p);
   };
 
+  /** The take that was replaced. Gone already is fine. */
+  const removeReplaced = async (id: string) => {
+    try { await onDelete?.(id); } catch (err) { if ((err as { status?: number }).status !== 404) throw err; }
+    dropTrack(id);
+  };
+
   const doUpload = async (p: PendingTake) => {
     if (!uploadTake) return;
     setPending((prev) => prev.map((x) => (x.id === p.id ? { ...x, state: 'uploading', error: undefined } : x)));
+    // The new take is saved first and the old one deleted after. Only a full session has to make
+    // room first; if the upload then fails, the new sound waits here to be sent again.
+    let old = tracksRef.current.find((x) => x.id === p.replaces && !x.locked && !x.fromProfessor)?.id;
     try {
+      if (old && tracksRef.current.length >= MAX_PRACTICE_TRACKS) {
+        await removeReplaced(old);
+        old = undefined;
+        setPending((prev) => prev.map((x) => (x.id === p.id ? { ...x, replaces: undefined } : x)));
+      }
       const track = await uploadTake({ blob: p.blob, name: p.name, offsetSec: p.offsetSec, durationSec: Math.max(1, Math.round(p.durationSec)) });
       const e = eng();
       e.rekey(p.id, track.id);
@@ -599,6 +664,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
       setRs((s) => { const { [p.id]: v, ...rest } = s; return { ...rest, [track.id]: v || { name: track.name, volume: track.volume, muted: track.muted } }; });
       setPending((prev) => prev.filter((x) => x.id !== p.id));
       onTrackAdded?.(track);
+      if (old) await removeReplaced(old).catch((err) => setError(err.message)); // both takes stay
     } catch (err: any) {
       setPending((prev) => prev.map((x) => (x.id === p.id ? { ...x, state: 'error', error: err.message } : x)));
     }
@@ -643,7 +709,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
     </button>
   );
 
-  const activity: Activity = recording ? 'recording' : playing ? 'playing' : 'idle';
+  // A take that is not a track yet still counts as recording: the screen must not close on it.
+  const activity: Activity = recording || finishing || pending.some((p) => p.state === 'uploading') ? 'recording' : playing ? 'playing' : 'idle';
   const onActivityRef = useRef(onActivity);
   onActivityRef.current = onActivity;
   useEffect(() => { onActivityRef.current?.(activity); }, [activity]);
@@ -675,6 +742,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           </label>
           {!readOnly && (recording ? (
             <>
+              {redoing && <button onClick={cancelRecord} className="btn-ghost">{t(language, 'cancel')}</button>}
               <button onClick={recPaused ? resumeRecording : pauseRecording} className="btn-outline">
                 {recPaused ? <Mic className="w-4 h-4" aria-hidden /> : <Pause className="w-4 h-4" aria-hidden />}<span>{t(language, recPaused ? 'recContinue' : 'recPause')}</span>
               </button>
@@ -697,10 +765,10 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
 
       {/* Timeline */}
       <div ref={scrollerRef} dir="ltr" className="overflow-x-auto overflow-y-hidden glass-panel bg-black/30">
-        <div className="relative" style={{ width: HEAD_W + totalW }}>
+        <div className="relative" style={{ width: headW + totalW }}>
           {/* Ruler */}
           <div className="flex h-7 border-b border-white/10">
-            <div className="sticky left-0 z-20 shrink-0 bg-[var(--bg-surface)] border-r border-white/10" style={{ width: HEAD_W }} />
+            <div className="sticky left-0 z-20 shrink-0 bg-[var(--bg-surface)] border-r border-white/10" style={{ width: headW }} />
             <div className="relative cursor-pointer select-none touch-none" style={{ width: totalW }} onPointerDown={onRulerDown} onPointerMove={onRulerMove}>
               {ticks.map((s) => (
                 <div key={s} className="absolute top-0 bottom-0 border-l border-white/10 pl-1 text-[11px] text-slate-400 font-mono leading-7" style={{ left: s * pps }}>{formatDuration(s)}</div>
@@ -723,9 +791,16 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
             const dim = row.muted ? 'opacity-40' : '';
             const fb: RowState = { name: row.name, volume: row.volume, muted: row.muted };
             const canEdit = !readOnly && !isRef && !row.pend && !row.locked;
+            // The professor may delete every track; the student only their own, until it is reviewed.
+            const canDelete = Boolean(onDelete) && row.kind !== 'ref' && !row.pend && (readOnly || (row.kind === 'take' && !row.locked));
+            const own = tracks.find((x) => x.id === row.id);
+            const canRedo = !readOnly && canDelete && Boolean(uploadTake) && Boolean(own);
+            const profOnly = !readOnly && row.kind === 'prof';
+            const rowH = canDelete || profOnly ? ACTION_ROW_H : ROW_H;
+            const target = redoing === row.id; // being recorded again: silent, and nothing to change here
             return (
-              <div key={row.id} className="flex border-b border-white/5" style={{ height: ROW_H }}>
-                <div dir={textDir} className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: HEAD_W }}>
+              <div key={row.id} className="flex border-b border-white/5" style={{ height: rowH }}>
+                <div dir={textDir} className={`sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 flex flex-col justify-between ${isRef ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500'}`} style={{ width: headW }}>
                   <div className="flex items-center gap-1 min-w-0">
                     {isRef && <Lock className="w-3 h-3 text-amber-400 shrink-0" aria-hidden />}
                     {canEdit ? (
@@ -740,9 +815,6 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                       </div>
                     )}
                     {row.isNew && <NewTakeChip language={language} />}
-                    {canEdit && (
-                      <button onClick={() => setConfirmDel(row.id)} className="ms-auto text-slate-500 hover:text-red-400" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
-                    )}
                     {!readOnly && row.locked && (
                       <span className="ms-auto text-amber-300" role="img" title={t(language, 'student.reviewedNoDelete')} aria-label={t(language, 'student.reviewedNoDelete')}><Lock className="w-3.5 h-3.5" aria-hidden /></span>
                     )}
@@ -750,12 +822,28 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                       <button onClick={() => setConfirmDel(row.id)} className="ms-auto text-slate-500 hover:text-red-400" title={t(language, 'delete')} aria-label={t(language, 'delete')}><Trash2 className="w-3.5 h-3.5" /></button>
                     )}
                   </div>
+                  {profOnly && (
+                    <p className="flex items-center gap-1 text-[11px] leading-tight text-slate-400"><Lock className="w-3 h-3 shrink-0" aria-hidden />{t(language, 'psProfOnlyDelete')}</p>
+                  )}
+                  {canDelete && (
+                    <div className="flex items-center gap-1 min-w-0">
+                      {canRedo && (
+                        <button onClick={() => void startRecord(own)} disabled={recording || finishing || otherRec || pending.some((p) => p.replaces === row.id)}
+                          title={t(language, 'reRecord')} className="btn-outline btn-sm flex-1 min-w-0 !px-1 !gap-1 !text-[11px] !min-h-[28px]">
+                          <RotateCcw className="w-3 h-3" aria-hidden /><span className="truncate">{t(language, 'reRecord')}</span>
+                        </button>
+                      )}
+                      <button onClick={() => setConfirmDel(row.id)} disabled={target} className="btn-danger-soft btn-sm shrink-0 !px-1.5 !gap-1 !text-[11px] !min-h-[28px]">
+                        <Trash2 className="w-3 h-3 shrink-0" aria-hidden /><span>{t(language, 'delete')}</span>
+                      </button>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1">
                     {trackPlay(row.id, st === 'ready')}
-                    <button onClick={() => toggleMute(row.id, fb, row.persistId)} aria-pressed={row.muted} title={t(language, 'psMute')}
+                    <button onClick={() => toggleMute(row.id, fb, row.persistId)} disabled={target} aria-pressed={row.muted} title={t(language, 'psMute')}
                       aria-label={t(language, 'psMute')}
                       className={`${btn} ${row.muted ? 'bg-red-500/20 border-red-500/50 text-red-200' : 'border-white/15 text-slate-300 hover:border-white/30'}`}>M</button>
-                    <button onClick={() => toggleSolo(row.id)} aria-pressed={!!solo[row.id]} title={t(language, 'psSolo')}
+                    <button onClick={() => toggleSolo(row.id)} disabled={target} aria-pressed={!!solo[row.id]} title={t(language, 'psSolo')}
                       aria-label={t(language, 'psSolo')}
                       className={`${btn} ${solo[row.id] ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200' : 'border-white/15 text-slate-300 hover:border-white/30'}`}>S</button>
                     <input type="range" min={0} max={1} step={0.05} value={row.volume} aria-label={t(language, 'psVolume')}
@@ -768,7 +856,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
                   {st === 'error' && !row.pend && <div className="absolute inset-0 flex items-center gap-2 px-3 text-[11px] text-red-300"><TriangleAlert className="w-3.5 h-3.5" aria-hidden />{t(language, 'psLoadFail')}</div>}
                   {st === 'ready' && w > 0 && (
                     <div className={`absolute rounded border ${dim} ${accent === 'amber' ? 'bg-amber-500/10 border-amber-500/40' : 'bg-emerald-500/10 border-emerald-500/40'}`}
-                      style={{ left: row.offsetSec * pps, width: w, top: (ROW_H - WAVE_H) / 2, height: WAVE_H }}>
+                      style={{ left: row.offsetSec * pps, width: w, top: (rowH - WAVE_H) / 2, height: WAVE_H }}>
                       {!peaks && <span dir={textDir} className="absolute inset-0 flex items-center px-3 text-[11px] text-slate-400">{t(language, 'psLongTrack')}</span>}
                       {peaks && <Waveform peaks={peaks} width={w} color={accent === 'amber' ? (theme === 'light' ? '#d97706' : '#fbbf24') : (theme === 'light' ? '#059669' : '#34d399')} soft={Boolean(showPitch && voice)} />}
                       {showPitch && voice && <PitchLine voice={voice} width={w} color={waveColors(isRef ? 'teacher' : 'student', theme).line} />}
@@ -789,7 +877,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
 
           {recording && (
             <div className="flex border-b border-white/5 bg-red-500/5" style={{ height: ROW_H }}>
-              <div dir={textDir} className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: HEAD_W }}>
+              <div dir={textDir} className="sticky left-0 z-20 shrink-0 px-2 py-1.5 bg-[var(--bg-surface)] border-r border-white/10 border-l-4 border-l-red-500 flex flex-col justify-between" style={{ width: headW }}>
                 <div className={`flex items-center gap-2 text-xs font-bold ${recPaused ? 'text-amber-300' : 'text-red-400'}`}>{recPaused ? <Pause className="w-3.5 h-3.5" aria-hidden /> : <span className="rec-dot" />}{t(language, recPaused ? 'recPaused' : 'recording')}</div>
                 <div className="flex items-center gap-2">
                   {recPaused && trackPlay(SO_FAR, soFar)}
@@ -806,7 +894,7 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           )}
 
           {/* Playhead: moved through a ref in requestAnimationFrame */}
-          <div className="absolute top-0 bottom-0 pointer-events-none z-10" style={{ left: HEAD_W, width: 0 }}>
+          <div className="absolute top-0 bottom-0 pointer-events-none z-10" style={{ left: headW, width: 0 }}>
             <div ref={playheadRef} className="absolute top-0 bottom-0 w-px bg-rose-400 will-change-transform" style={{ transform: 'translateX(0px)' }}>
               <div className="absolute -top-0 -left-[5px] w-[11px] h-[8px] bg-rose-400" style={{ clipPath: 'polygon(0 0,100% 0,50% 100%)' }} />
             </div>
@@ -820,8 +908,8 @@ export const MultitrackView: React.FC<MultitrackViewProps> = ({
           onPart={(p) => onTransport?.(p ? { action: 'play', at: p.from + (rows.find((r) => r.id === p.id)?.offsetSec || 0), only: p.id, loop: false } : { action: 'pause', at: 0, only: null, loop: false })} disabled={playing || otherRec} />
       )}
 
-      {confirmDel && (
-        <ConfirmDialog language={language} danger message={t(language, 'psConfirmDeleteTrack')} confirmLabel={t(language, 'delete')}
+      {confirmDel && rows.some((r) => r.id === confirmDel) && (
+        <ConfirmDialog language={language} danger message={deleteText || t(language, 'psConfirmDeleteTrack')} confirmLabel={t(language, 'delete')}
           onCancel={() => setConfirmDel(null)} onConfirm={() => void confirmDelete()} />
       )}
     </div>

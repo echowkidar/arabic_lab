@@ -228,6 +228,7 @@ test('files, students and accounts of a lab do not exist for another lab', async
     ['PATCH', `/student-recordings/${voice.id}/grade`, { marks: 1 }], ['PATCH', `/student-recordings/${voice.id}/lock`, { locked: true }],
     ['DELETE', `/student-recordings/${voice.id}`],
     ['GET', `/practice/sessions/${practice.id}`], ['PATCH', `/practice/sessions/${practice.id}/review`, { marks: 1 }], ['DELETE', `/practice/sessions/${practice.id}`],
+    ['DELETE', `/practice/tracks/${practice.tracks[0].id}`],
     ['POST', '/users/reset-password', { userId: cabinUser.id, newPassword: 'taken-over' }], ['PATCH', `/users/${cabinUser.id}/toggle-active`],
     ['PATCH', '/users/update-cabin', { userId: cabinUser.id, cabinNumber: 9 }],
     ['GET', `/files/sign?type=media&id=${media.id}`], ['GET', `/files/sign?type=recording&id=${recording.id}`],
@@ -261,6 +262,10 @@ test('nothing said in the realtime connection of a lab reaches another lab', asy
   [profA, cabinA, profB, cabinB].forEach((p) => p.forget());
 
   // Everything lab B can say, also with connection ids and file ids of lab A.
+  cabinA.send('raise-hand', {});
+  cabinA.send('tracks:list', { tracks: [{ id: 'a1', name: 'Track of lab A' }] });
+  await wait(100);
+  [profA, cabinA].forEach((p) => p.forget());
   cabinB.send('raise-hand', {});
   cabinB.send('audio-level-update', { level: 50 });
   cabinB.send('cabin-screen-frame', { screenData: 'data:image/jpeg;base64,AAAA' });
@@ -276,6 +281,8 @@ test('nothing said in the realtime connection of a lab reaches another lab', asy
   profB.send('call-user-request', { callType: 'VIDEO', roomId: 'pb-1', targetCabin: 1 });
   profB.send('call-user-request', { callType: 'VIDEO', roomId: 'pb-2', targetCabin: 9, targetSocketId: cabinA.id });
   profB.send('tracks:control', { cabin: 1, action: 'play' });
+  profB.send('tracks:remove', { cabin: 1, id: 'a1' });
+  profB.send('hand:lower', { cabinNumber: 1 });
   await wait(400);
   assert.deepEqual(profA.got, []);
   assert.deepEqual(cabinA.got, []);
@@ -283,6 +290,9 @@ test('nothing said in the realtime connection of a lab reaches another lab', asy
   for (const event of ['hand-raised', 'cabin-audio-level', 'cabin-screen-update', 'tracks:list', 'incoming-call', 'broadcast:targets']) assert.ok(profB.all(event).length, event);
   for (const event of ['monitor:start', 'broadcast:incoming', 'incoming-call']) assert.ok(cabinB.all(event).length, event);
   assert.equal(cabinB.all('media:control').length + cabinB.all('doc:open').length, 0, 'files of lab A do not open in lab B');
+
+  cabinA.send('tracks:list', { tracks: [] });
+  cabinA.send('lower-hand', {});
 
   // A running call of lab A cannot be answered, replaced or ended from lab B.
   profA.send('call-user-request', { callType: 'VIDEO', roomId: 'a-call', targetCabin: 1 });
@@ -509,4 +519,105 @@ test('a call goes on while a side is without the server, and is over when pictur
   ({ prof, cab, roomId } = await start());
   prof.s.disconnect(); await wait(200);
   assert.deepEqual([cab.all('call-peer-lost').length, ended(cab), await inCall()], [0, 1, false]);
+});
+
+test('a document open on a cabin can be read there, also without being shared, and only as long as it is open', async () => {
+  const who = [await login('professor', 'prof-pass'), await login('cabin01', 'cabin-pass'), await login('cabin02', 'cabin-pass')];
+  const [prof, one] = [await page(who[0]), await page(who[1])];
+  const f = new FormData();
+  f.set('media', new Blob(['lesson'], { type: 'application/pdf' }), 'lesson.pdf');
+  const { id } = (await ok(who[0], 'POST', '/media', f)).media;
+  const read = async () => Promise.all([who[1], who[2], B.cabin1].map(async (w) => (await api(w, 'GET', `/files/sign?type=media&id=${id}`)).status));
+  assert.deepEqual(await read(), [403, 403, 404]);
+  prof.send('doc:open', { mediaId: id, targets: [1] }); await wait(150);
+  assert.equal(one.all('doc:open').at(-1).data.mediaId, id);
+  assert.deepEqual(await read(), [200, 403, 404]);
+  prof.send('doc:close'); await wait(100);
+  assert.deepEqual(await read(), [403, 403, 404]);
+});
+
+test('a raised hand goes down when the professor answers it', async () => {
+  const [prof, cab, other] = [await page(await login('professor', 'prof-pass')), await page(await login('cabin01', 'cabin-pass')), await page(await login('cabin02', 'cabin-pass'))];
+  const lowered = (p) => p.all('hand-lowered').map((g) => g.data.cabinNumber);
+  const isUp = async () => { const p = await page(await login('professor', 'prof-pass')); const r = p.all('cabin-snapshot')[0].data[1].handRaised; p.s.disconnect(); return r; };
+  const raise = async () => { cab.send('raise-hand', {}); await wait(80); [prof, cab, other].forEach((p) => p.forget()); assert.equal(await isUp(), true); };
+
+  // The professor calls: down when the student has the call, not while it rings.
+  await raise();
+  prof.send('call-user-request', { targetCabin: 1, callType: 'AUDIO', roomId: 'hand-1' }); await wait(100);
+  assert.equal(await isUp(), true);
+  cab.send('call-response', { accepted: true, callerSocketId: prof.id, roomId: 'hand-1' }); await wait(100);
+  assert.deepEqual([lowered(prof), lowered(cab), lowered(other)], [[1], [1], []]);
+  assert.equal(await isUp(), false);
+  prof.send('call-ended', { roomId: 'hand-1' }); await wait(50);
+
+  // The student calls and the professor answers.
+  await raise();
+  cab.send('call-user-request', { callType: 'AUDIO', roomId: 'hand-2' }); await wait(100);
+  prof.send('call-response', { accepted: true, callerSocketId: cab.id, roomId: 'hand-2' }); await wait(100);
+  assert.deepEqual([lowered(prof), lowered(cab)], [[1], [1]]);
+  prof.send('call-ended', { roomId: 'hand-2' }); await wait(50);
+
+  // Seen without a call. Another student cannot do that, and the list never carries the big picture.
+  await raise();
+  cab.send('cabin-screen-frame', { screenData: 'data:image/jpeg;base64,AAAA' });
+  other.send('hand:lower', { cabinNumber: 1 }); await wait(80);
+  assert.equal(await isUp(), true);
+  prof.send('hand:lower', { cabinNumber: 1 }); await wait(80);
+  assert.deepEqual([lowered(prof), lowered(cab), lowered(other), await isUp()], [[1], [1], [], false]);
+  assert.ok(prof.all('cabin-updated').length > 0 && prof.all('cabin-updated').every((g) => !('screenData' in g.data)));
+  assert.equal(prof.all('cabin-screen-update').length, 1);
+});
+
+test('a track of the professor is deleted by the professor only, a track of the student by both', async () => {
+  const prof = await login('professor', 'prof-pass'), cabin = await login('cabin01', 'cabin-pass');
+  const reg = await ok(cabin, 'POST', '/learners/register', { rollNo: 'R77', name: 'Student T', pin: '1234' });
+  const student = { ...cabin, learner: reg.learnerToken };
+  const files = () => fs.readdirSync(path.join(dir, 'student', 'practice')).length;
+  const had = files();
+  const session = async () => (await ok(student, 'POST', '/practice/sessions/mine', { title: 'T' })).session.id;
+  const add = async (id, fromProfessor) => {
+    const f = new FormData();
+    if (fromProfessor) f.set('fromProfessor', 'true');
+    f.set('audio', new Blob(['x'.repeat(500)], { type: 'audio/webm' }), 't.webm');
+    return (await ok(student, 'POST', `/practice/sessions/mine/${id}/tracks`, f)).track.id;
+  };
+  const left = async (id) => (await ok(prof, 'GET', `/practice/sessions/${id}`)).session.tracks.map((t) => t.id);
+
+  const id = await session();
+  const [model, take1, take2] = [await add(id, true), await add(id, false), await add(id, false)];
+  // The student: the own take yes, again and again; the professor's track and the session with it no.
+  await ok(student, 'DELETE', `/practice/tracks/mine/${take1}`);
+  const again = await add(id, false);
+  await ok(student, 'DELETE', `/practice/tracks/mine/${again}`);
+  assert.equal((await api(student, 'DELETE', `/practice/tracks/mine/${model}`)).status, 403);
+  assert.equal((await api(student, 'DELETE', `/practice/sessions/mine/${id}`)).status, 403);
+  assert.equal((await api(student, 'DELETE', `/practice/tracks/${model}`)).status, 403, 'the professor\'s address is closed to students');
+  assert.deepEqual(await left(id), [model, take2]);
+
+  // The professor: both, also after the review, and the student's page hears about it.
+  const screen = await page(cabin);
+  await ok(prof, 'PATCH', `/practice/sessions/${id}/review`, { marks: 5 });
+  assert.equal((await api(student, 'DELETE', `/practice/tracks/mine/${take2}`)).status, 403, 'reviewed work stays');
+  await ok(prof, 'DELETE', `/practice/tracks/${take2}`);
+  await ok(prof, 'DELETE', `/practice/tracks/${model}`);
+  assert.equal((await api(prof, 'DELETE', `/practice/tracks/${model}`)).status, 404);
+  await wait(80);
+  assert.ok(screen.all('practice:updated').some((g) => g.data.sessionId === id));
+  assert.deepEqual(await left(id), []);
+  assert.equal(files(), had, 'the sound files are gone too');
+
+  // Without a professor's track the student may delete the whole session.
+  const own = await session();
+  await add(own, false);
+  await ok(student, 'DELETE', `/practice/sessions/mine/${own}`);
+
+  // Tracks that are only on the student's screen: the professor's page asks, the student's page removes.
+  const [profPage, other] = [await page(prof), await page(await login('cabin02', 'cabin-pass'))];
+  screen.send('tracks:list', { tracks: [{ id: 'm1', name: 'Model', fromProfessor: true }, { id: 's1', name: 'Take 1' }] }); await wait(80);
+  other.send('tracks:remove', { cabin: 1, id: 'm1' });
+  profPage.send('tracks:remove', { cabin: 1, id: 'unknown' });
+  profPage.send('tracks:remove', { cabin: 1, id: 's1' }); await wait(80);
+  assert.deepEqual(screen.all('tracks:remove').map((g) => g.data), [{ id: 's1' }]);
+  screen.send('tracks:list', { tracks: [] }); await wait(50);
 });

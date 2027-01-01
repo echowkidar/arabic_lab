@@ -16,7 +16,21 @@ import { labLine } from '../services/labLine';
 import { getMicStream, getWebcamStream, getScreenStream, getAutoScreenStream, isLiveStream, mixAudioTracks, stopStream, isElectron, MixedAudio } from '../services/mediaCapture';
 import { holdRefresh } from '../services/autoRefresh';
 import { useMicSwitch } from '../services/useMicSwitch';
-import { createPeer, closePeer, addMediaTrack, getSender, sendMeta } from '../services/rtcEngine';
+import { createPeer, closePeer, addMediaTrack, getSender, limitVideo, sendMeta, CAMERA_LIMIT, SCREEN_LIMIT, SMALL_CAMERA_LIMIT } from '../services/rtcEngine';
+
+/** On its own: the level changes several times a second, and the rest of the page does not. */
+const MicMeter: React.FC<{ language: Language; show: React.MutableRefObject<((level: number) => void) | null> }> = ({ language, show }) => {
+  const [level, setLevel] = useState(0);
+  useEffect(() => { show.current = setLevel; return () => { show.current = null; }; }, [show]);
+  return (
+    <span className="flex items-end gap-[3px] h-3.5" title={t(language, 'student.micLevel')} aria-label={`${t(language, 'student.micLevel')} ${level}%`}>
+      {Array.from({ length: 8 }).map((_, idx) => (
+        <span key={idx} style={{ height: `${30 + idx * 10}%` }}
+          className={`w-1 rounded-sm ${level >= (idx + 1) * 12 ? (idx > 5 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-white/10'}`} />
+      ))}
+    </span>
+  );
+};
 
 interface StudentCabinViewProps {
   user: User;
@@ -34,7 +48,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
   const cabinPad = String(cabinNumber).padStart(2, '0');
 
   const [handRaised, setHandRaised] = useState(false);
-  const [micVolume, setMicVolume] = useState(0);
+  const showLevelRef = useRef<((level: number) => void) | null>(null);
   const [selectedPeerCabin, setSelectedPeerCabin] = useState<number>(cabinNumber === 1 ? 2 : 1);
   // Classmates who can be called: the other active cabins.
   const peers = Array.from({ length: user.lab?.cabinLimit ?? 0 }, (_, i) => i + 1).filter((n) => n !== cabinNumber);
@@ -71,14 +85,14 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     devicesReadyRef.current = { promise, resolve };
   }
 
-  // Mic level: re-render ~8/s, emit to the server at most 4/s and only on a real change.
+  // Mic level: shown ~8/s, emit to the server at most 4/s and only on a real change.
   // Level and screen preview are sent only while connected: the socket keeps what is sent
   // offline and would hand over hours of them, from all cabins at once, when it is back.
   const levelRef = useRef({ uiAt: 0, emitAt: 0, emitted: -100 });
   const handleLevel = (vol: number) => {
     const now = performance.now();
     const st = levelRef.current;
-    if (now - st.uiAt >= 125) { st.uiAt = now; setMicVolume(vol); }
+    if (now - st.uiAt >= 125) { st.uiAt = now; showLevelRef.current?.(vol); }
     if (socket.connected && now - st.emitAt >= 250 && Math.abs(vol - st.emitted) >= 3) {
       st.emitAt = now; st.emitted = vol;
       socket.emit('audio-level-update', { level: vol });
@@ -162,23 +176,36 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     setHardwareError(null);
   });
 
-  // 2) Lightweight grid thumbnail (~every 2s) via Electron desktopCapturer
+  // 2) Lightweight grid thumbnail via Electron desktopCapturer. Taking a picture of the screen is work for a
+  // weak PC: less often while a call or a lecture needs it, and the same picture is not sent twice.
+  const onAirRef = useRef(false);
+  onAirRef.current = inCall || Boolean(broadcast);
   useEffect(() => {
     const api = (window as any).electronAPI;
     if (!api?.getDesktopSources) return;
     let stop = false;
     let busy = false;
+    let last = '', sentAt = 0, takenAt = 0;
     const tick = async () => {
-      if (stop || busy || !socket.connected) return;
+      const now = performance.now();
+      if (stop || busy || !socket.connected || (onAirRef.current && now - takenAt < 9000)) return;
       busy = true;
+      takenAt = now;
       try {
         const sources = await api.getDesktopSources({ types: ['screen'], thumbnailSize: { width: 480, height: 270 } });
-        if (sources?.[0]?.thumbnail) socket.emit('cabin-screen-frame', { screenData: sources[0].thumbnail });
+        const picture = sources?.[0]?.thumbnail;
+        // Again after a while all the same: a server that was restarted has none.
+        if (picture && (picture !== last || now - sentAt > 30000)) {
+          last = picture; sentAt = now;
+          socket.emit('cabin-screen-frame', { screenData: picture });
+        }
       } catch { /* noop */ } finally { busy = false; }
     };
     tick();
-    const timer = setInterval(tick, 2000);
-    return () => { stop = true; clearInterval(timer); };
+    const timer = setInterval(tick, 3000);
+    const onReturn = () => { last = ''; }; // the server forgot the picture when it lost this cabin
+    socket.on('connect', onReturn);
+    return () => { stop = true; clearInterval(timer); socket.off('connect', onReturn); };
   }, []);
 
   // 3) Live A/V publish to a professor when monitoring starts
@@ -236,10 +263,11 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
         sessionId, remoteSocketId: professorSocketId, purpose: 'monitor',
         polite: false, localStream: mainStream,
       });
+      if (screenVideo) limitVideo(getSender(sessionId, screenVideo), SCREEN_LIMIT);
       // Second video track = webcam (professor shows it as PiP)
       const camTrack = webcamStreamRef.current?.getVideoTracks()[0];
       const camStream = camTrack ? new MediaStream([camTrack]) : null;
-      if (camTrack && camStream) addMediaTrack(sessionId, camTrack, camStream);
+      if (camTrack && camStream) limitVideo(addMediaTrack(sessionId, camTrack, camStream), screenVideo ? SMALL_CAMERA_LIMIT : CAMERA_LIMIT);
       // Sent before the offer goes out, so the professor can route screen vs. webcam.
       sendMeta(sessionId, { main: mainStream.id, cam: camStream?.id });
 
@@ -336,6 +364,18 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
     } catch { /* student cancelled the picker */ }
   };
 
+  // The professor has answered: the hand goes down here by itself. During the call that is the answer.
+  const inCallRef = useRef(inCall);
+  inCallRef.current = inCall;
+  useEffect(() => {
+    const onLowered = () => {
+      setHandRaised(false);
+      if (!inCallRef.current) showToast(t(language, 'student.handSeen'));
+    };
+    socket.on('hand-lowered', onLowered);
+    return () => { socket.off('hand-lowered', onLowered); };
+  }, [language]);
+
   const toggleHand = () => {
     if (!handRaised) { setHandRaised(true); socket.emit('raise-hand', { studentName: user.name }); }
     else { setHandRaised(false); socket.emit('lower-hand', {}); }
@@ -378,7 +418,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
       )}
 
       {toast && (
-        <div className="fixed top-5 end-5 z-[70] max-w-sm px-4 py-3 rounded-xl glass-panel-elevated border-amber-500/40 text-sm text-amber-100 flex items-center gap-2" role="status">
+        <div className="fixed top-5 end-5 z-[1046] max-w-sm px-4 py-3 rounded-xl glass-panel-elevated border-amber-500/40 text-sm text-amber-100 flex items-center gap-2" role="status">
           <Bell className="w-4 h-4 text-amber-400 shrink-0" aria-hidden />{toast}
         </div>
       )}
@@ -489,14 +529,7 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
               <span className={`status-badge ${hardwareOk ? 'status-online' : 'status-disabled'}`}>
                 <span className="pulse-dot" /><span>{hardwareOk ? t(language, 'student.working') : t(language, 'student.notReady')}</span>
               </span>
-              {hardwareOk && (
-                <span className="flex items-end gap-[3px] h-3.5" title={t(language, 'student.micLevel')} aria-label={`${t(language, 'student.micLevel')} ${micVolume}%`}>
-                  {Array.from({ length: 8 }).map((_, idx) => (
-                    <span key={idx} style={{ height: `${30 + idx * 10}%` }}
-                      className={`w-1 rounded-sm transition-colors duration-100 ${micVolume >= (idx + 1) * 12 ? (idx > 5 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-white/10'}`} />
-                  ))}
-                </span>
-              )}
+              {hardwareOk && <MicMeter language={language} show={showLevelRef} />}
               <span className="ms-auto flex items-center gap-2">
                 {hardwareError && (
                   <button onClick={retryHardware} className="btn-outline btn-sm">{t(language, 'student.tryAgain')}</button>
@@ -524,6 +557,10 @@ export const StudentCabinView: React.FC<StudentCabinViewProps> = ({ user, onStar
           title={broadcast.title}
           onClose={() => setBroadcast(null)}
           professorInCall={professorInCall}
+          inCall={inCall}
+          handRaised={handRaised}
+          onToggleHand={toggleHand}
+          onCallProfessor={() => onStartCall('PROFESSOR', 'AUDIO')}
           language={language}
         />
       )}

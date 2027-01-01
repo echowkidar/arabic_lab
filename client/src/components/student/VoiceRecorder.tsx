@@ -50,9 +50,10 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved,
   const [tracks, setTracks] = useState<LocalTrack[]>([]);
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
-  const hasTracks = tracks.length > 0;
-  useEffect(() => { onTracks(hasTracks); }, [hasTracks, onTracks]);
   const [activity, setActivity] = useState<Activity>('idle');
+  // The professor may delete the last track while a take is being recorded under it: that goes on.
+  const hasTracks = tracks.length > 0 || activity === 'recording';
+  useEffect(() => { onTracks(hasTracks); }, [hasTracks, onTracks]);
   const [savingTracks, setSavingTracks] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -253,11 +254,11 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved,
           <Mic className="w-5 h-5 text-slate-400" aria-hidden />
           <h3 className="text-base font-semibold text-white">{t(language, 'voiceRecorder')}</h3>
         </div>
-        {!fromCall && tracks.length === 0 && <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>}
+        {!fromCall && !hasTracks && <span className="text-[11px] text-slate-500">{t(language, 'maxLength')}</span>}
       </div>
-      {tracks.length === 0 && <p className="text-xs text-slate-400">{t(language, 'recorderHint')}</p>}
+      {!hasTracks && <p className="text-xs text-slate-400">{t(language, 'recorderHint')}</p>}
 
-      {phase === 'idle' && tracks.length === 0 && (
+      {phase === 'idle' && !hasTracks && (
         <div className="flex flex-col items-center py-4">
           <button onClick={start} aria-label={t(language, 'startRecording')}
             className="btn-danger btn-lg">
@@ -319,7 +320,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ language, onSaved,
         </div>
       )}
 
-      {tracks.length > 0 && (
+      {hasTracks && (
         <TrackPractice language={language} tracks={tracks} setTracks={setTracks} onDone={clearTracks} onActivity={setActivity} onSaving={setSavingTracks} />
       )}
 

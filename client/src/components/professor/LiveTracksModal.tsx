@@ -3,7 +3,7 @@ import { Layers, X } from 'lucide-react';
 import { Language } from '../../types';
 import { t, tf } from '../../i18n';
 import type { PracticeTrack } from '../../services/practiceApi';
-import { closeCabinTracks, fetchLiveTrack, playAtStudent, TrackCommand, useCabinTracks, useOpenCabin } from '../../services/liveTracks';
+import { closeCabinTracks, fetchLiveTrack, playAtStudent, removeAtStudent, TrackCommand, useCabinTracks, useOpenCabin } from '../../services/liveTracks';
 import { MultitrackView } from '../common/MultitrackView';
 
 interface LiveTracksProps {
@@ -86,6 +86,7 @@ const Opened: React.FC<LiveTracksProps & { cabin: number }> = ({ cabin, language
           {tracks.length === 0
             ? <p className="py-12 text-center text-sm text-slate-400" role="status">{t(language, 'media.liveNone')}</p>
             : <MultitrackView language={language} tracks={tracks} readOnly onTransport={transport}
+                onDelete={(id) => { removeAtStudent(cabin, id); }} deleteText={t(language, 'media.confirmDeleteLiveTrack')}
                 resolveReferenceUrl={() => Promise.reject(new Error('no shared file here'))} resolveTrackUrl={load} />}
         </div>
       </div>

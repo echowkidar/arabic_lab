@@ -66,9 +66,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'سرچ باکس سے کسی طالب علم یا کیبن نمبر کو تلاش کریں، اور فلٹر بٹن (سب، آن لائن، بول رہے ہیں، ہاتھ اٹھائے، کال میں) سے فہرست مختصر کریں۔',
       },
       {
-        en: 'When a student raises a hand, an orange bar appears at the top. Click the cabin in that bar to start a video call with the student.',
-        ar: 'عندما يرفع طالب يده يظهر شريط برتقالي في الأعلى. اضغط على الكابينة فيه لبدء مكالمة فيديو معه.',
-        ur: 'جب کوئی طالب علم ہاتھ اٹھاتا ہے تو اوپر نارنجی پٹی ظاہر ہوتی ہے۔ اس میں کیبن پر کلک کریں تو اس سے ویڈیو کال شروع ہو جائے گی۔',
+        en: 'When a student raises a hand, an orange bar appears at the top. Click the cabin in that bar to start a video call with the student: the hand then goes down by itself. The tick next to it lowers the hand without a call.',
+        ar: 'عندما يرفع طالب يده يظهر شريط برتقالي في الأعلى. اضغط على الكابينة فيه لبدء مكالمة فيديو معه، فتنزل اليد تلقائيًا. وعلامة الصح بجانبها تُنزل اليد دون مكالمة.',
+        ur: 'جب کوئی طالب علم ہاتھ اٹھاتا ہے تو اوپر نارنجی پٹی ظاہر ہوتی ہے۔ اس میں کیبن پر کلک کریں تو اس سے ویڈیو کال شروع ہو جائے گی اور ہاتھ خود نیچے ہو جائے گا۔ ساتھ والا ٹِک کا نشان کال کے بغیر ہاتھ نیچے کر دیتا ہے۔',
       },
     ],
     tip: {
@@ -135,9 +135,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'کیبن کارڈ پر "ویڈیو کال" یا "وائس کال" دبائیں۔ طالب علم کی طرف کال خود بخود کھل جاتی ہے۔',
       },
       {
-        en: 'During the call you can mute your microphone, turn your camera on or off (in a video call) and share your screen. The student sees your screen large with your camera in the corner. Sharing works in a voice call too.',
-        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها (في مكالمة الفيديو) ومشاركة شاشتك. يرى الطالب شاشتك كبيرة وكاميرتك في الزاوية. تعمل المشاركة في المكالمة الصوتية أيضًا.',
-        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، ویڈیو کال میں کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔ طالب علم کو آپ کی اسکرین بڑی اور آپ کا کیمرہ کونے میں نظر آتا ہے۔ وائس کال میں بھی اسکرین شیئر ہوتی ہے۔',
+        en: 'During the call you can mute your microphone, turn your camera on or off (in a video call) and share your screen. The student sees your screen large with your camera in the corner. Sharing works in a voice call too. Students cannot mute their own microphone.',
+        ar: 'أثناء المكالمة يمكنك كتم الميكروفون وتشغيل الكاميرا أو إيقافها (في مكالمة الفيديو) ومشاركة شاشتك. يرى الطالب شاشتك كبيرة وكاميرتك في الزاوية. تعمل المشاركة في المكالمة الصوتية أيضًا. لا يستطيع الطالب كتم ميكروفونه.',
+        ur: 'کال کے دوران آپ اپنا مائیکروفون بند کر سکتے ہیں، ویڈیو کال میں کیمرہ آن یا آف کر سکتے ہیں اور اپنی اسکرین شیئر کر سکتے ہیں۔ طالب علم کو آپ کی اسکرین بڑی اور آپ کا کیمرہ کونے میں نظر آتا ہے۔ وائس کال میں بھی اسکرین شیئر ہوتی ہے۔ طالب علم اپنا مائیکروفون بند نہیں کر سکتا۔',
       },
       {
         en: 'Press "Lab Materials" in the call window to see every audio and video file you sent to this student. Press one to play it: you hear it together with the student, can pause it and give instructions.',
@@ -233,8 +233,18 @@ export const professorHelp: HelpSection[] = [
       },
       {
         en: 'Press "Start broadcast". It opens on the students\' screens automatically. Press "Stop broadcast" when you finish.',
-        ar: 'اضغط «بدء البث» فيظهر على شاشات الطلاب تلقائيًا، واضغط «إيقاف البث» عند الانتهاء.',
-        ur: '"براڈکاسٹ شروع کریں" دبائیں۔ یہ طلبہ کی اسکرین پر خود کھل جاتا ہے۔ ختم ہونے پر "براڈکاسٹ روکیں" دبائیں۔',
+        ar: 'اضغط «بدء البث» فيظهر على شاشات الطلاب تلقائيًا، واضغط «إنهاء البث» عند الانتهاء.',
+        ur: '"براڈکاسٹ شروع کریں" دبائیں۔ یہ طلبہ کی اسکرین پر خود کھل جاتا ہے۔ ختم ہونے پر "براڈکاسٹ ختم کریں" دبائیں۔',
+      },
+      {
+        en: 'Press "Show a file" to teach from a file: choose it from the library or from this computer. A document opens on the students\' screens and follows you; films and sound play in the broadcast. Your voice and camera go on. For PowerPoint, Excel or pictures, open them on your computer and use "Share screen".',
+        ar: 'اضغط «عرض ملف» للشرح من ملف: اختره من المكتبة أو من هذا الحاسوب. يُفتح المستند على شاشات الطلاب ويتبعك، وتعمل الأفلام والأصوات داخل البث، ويستمر صوتك وكاميرتك. أما PowerPoint وExcel والصور فافتحها على حاسوبك واستخدم «مشاركة الشاشة».',
+        ur: 'فائل سے پڑھانے کے لیے "فائل دکھائیں" دبائیں اور لائبریری یا اسی کمپیوٹر سے فائل چنیں۔ دستاویز طلبہ کی اسکرین پر کھلتی ہے اور آپ کے ساتھ چلتی ہے، فلم اور آواز براڈکاسٹ میں چلتی ہیں۔ آپ کی آواز اور کیمرہ جاری رہتے ہیں۔ PowerPoint، Excel یا تصویروں کے لیے انہیں اپنے کمپیوٹر پر کھولیں اور "اسکرین شیئر کریں" استعمال کریں۔',
+      },
+      {
+        en: 'Students can raise a hand or call you during the broadcast. Raised hands appear at the bottom of your screen: click one to talk to that student, or the tick to lower the hand. The broadcast goes on meanwhile.',
+        ar: 'يستطيع الطلاب رفع اليد أو الاتصال بك أثناء البث. تظهر الأيدي المرفوعة أسفل شاشتك: اضغط على إحداها للتحدث مع الطالب، أو على علامة الصح لإنزال اليد. ويستمر البث خلال ذلك.',
+        ur: 'براڈکاسٹ کے دوران طلبہ ہاتھ اٹھا سکتے ہیں یا آپ کو کال کر سکتے ہیں۔ اٹھے ہوئے ہاتھ آپ کی اسکرین کے نیچے نظر آتے ہیں: طالب علم سے بات کے لیے اس پر کلک کریں، یا ٹِک سے ہاتھ نیچے کر دیں۔ اس دوران براڈکاسٹ جاری رہتا ہے۔',
       },
       {
         en: 'To keep the lecture, press "Record lecture". Your screen, camera and voice are recorded. Press "Stop recording", or stop the broadcast, and the lecture is saved under Recordings. A lecture longer than about 70 minutes is saved in parts.',
@@ -331,9 +341,9 @@ export const professorHelp: HelpSection[] = [
         ur: 'طالب علم کو ریکارڈنگ حذف کرنے سے روکنا ہو، مثلاً امتحان سے پہلے، تو "لاک" دبائیں۔ نمبر ملنے کے بعد ریکارڈنگ اور جائزے کے بعد پریکٹس سیشن خود لاک ہو جاتے ہیں۔',
       },
       {
-        en: 'Press "Delete" to remove a recording or a practice session permanently, for the student too. You can still do this after grading or reviewing it.',
-        ar: 'اضغط «حذف» لإزالة تسجيل أو جلسة تدريب نهائيًا، لدى الطالب أيضًا. يمكنك ذلك حتى بعد التقييم أو المراجعة.',
-        ur: 'ریکارڈنگ یا پریکٹس سیشن ہمیشہ کے لیے ہٹانے کے لیے "حذف کریں" دبائیں، وہ طالب علم کے پاس سے بھی ہٹ جائے گا۔ یہ نمبر دینے یا جائزہ لینے کے بعد بھی ہو سکتا ہے۔',
+        en: 'Press "Delete" to remove a recording or a practice session permanently, for the student too. You can still do this after grading or reviewing it. Inside a practice session every track has its own "Delete", also the ones you recorded.',
+        ar: 'اضغط «حذف» لإزالة تسجيل أو جلسة تدريب نهائيًا، لدى الطالب أيضًا. يمكنك ذلك حتى بعد التقييم أو المراجعة. وداخل جلسة التدريب لكل مسار زر «حذف» خاص به، حتى المسارات التي سجّلتها أنت.',
+        ur: 'ریکارڈنگ یا پریکٹس سیشن ہمیشہ کے لیے ہٹانے کے لیے "حذف کریں" دبائیں، وہ طالب علم کے پاس سے بھی ہٹ جائے گا۔ یہ نمبر دینے یا جائزہ لینے کے بعد بھی ہو سکتا ہے۔ پریکٹس سیشن کے اندر ہر ٹریک کا اپنا "حذف کریں" بٹن ہے، آپ کے ریکارڈ کیے ہوئے ٹریک کا بھی۔',
       },
     ],
     tip: {
@@ -504,9 +514,9 @@ export const studentHelp: HelpSection[] = [
     },
     steps: [
       {
-        en: 'Press "Raise hand". The professor gets an alert with your cabin number. Press it again to lower your hand.',
-        ar: 'اضغط «رفع اليد» فيصل للأستاذ تنبيه برقم كابينتك. اضغطه مرة أخرى لإنزال يدك.',
-        ur: '"ہاتھ اٹھائیں" دبائیں۔ پروفیسر کو آپ کے کیبن نمبر کے ساتھ اطلاع ملتی ہے۔ ہاتھ نیچے کرنے کے لیے دوبارہ دبائیں۔',
+        en: 'Press "Raise hand". The professor gets an alert with your cabin number. When the professor answers, your hand goes down by itself. Press the button again to lower it yourself.',
+        ar: 'اضغط «رفع اليد» فيصل للأستاذ تنبيه برقم كابينتك. وعندما يجيبك الأستاذ تنزل يدك تلقائيًا. اضغط الزر مرة أخرى لإنزالها بنفسك.',
+        ur: '"ہاتھ اٹھائیں" دبائیں۔ پروفیسر کو آپ کے کیبن نمبر کے ساتھ اطلاع ملتی ہے۔ پروفیسر جواب دیں تو ہاتھ خود نیچے ہو جاتا ہے۔ خود نیچے کرنے کے لیے بٹن دوبارہ دبائیں۔',
       },
       {
         en: 'Press "Call professor" for a video call, or the phone button next to it for a voice-only call.',
@@ -514,9 +524,9 @@ export const studentHelp: HelpSection[] = [
         ur: 'ویڈیو کال کے لیے "پروفیسر کو کال کریں" دبائیں، یا صرف آواز والی کال کے لیے اس کے ساتھ والا فون بٹن دبائیں۔',
       },
       {
-        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. If the professor shares a screen, the call opens large by itself. You can keep working; drag the window if it covers something, and use its buttons to mute, open the app or end the call.',
-        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. وإذا شارك الأستاذ شاشته تُفتح المكالمة كبيرة تلقائيًا. يمكنك مواصلة عملك، واسحب النافذة إذا غطّت شيئًا، واستخدم أزرارها لكتم الصوت أو فتح التطبيق أو إنهاء المكالمة.',
-        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ اگر پروفیسر اسکرین شیئر کریں تو کال خود بڑی ہو جاتی ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ ونڈو کسی چیز کو ڈھک لے تو اسے پکڑ کر ہٹا دیں، اور اس کے بٹنوں سے آواز بند کریں، ایپ کھولیں یا کال ختم کریں۔',
+        en: 'When the professor calls you, the call connects by itself and a small window appears in the bottom corner of your screen — even if the lab app is minimised. In a video call it shows the professor\'s camera. If the professor shares a screen, the call opens large by itself. You can keep working; drag the window if it covers something, and use its button to open the call in the app.',
+        ar: 'عندما يتصل بك الأستاذ تتصل المكالمة تلقائيًا وتظهر نافذة صغيرة في زاوية الشاشة السفلية — حتى لو كان تطبيق المختبر مصغّرًا. في مكالمة الفيديو تعرض كاميرا الأستاذ. وإذا شارك الأستاذ شاشته تُفتح المكالمة كبيرة تلقائيًا. يمكنك مواصلة عملك، واسحب النافذة إذا غطّت شيئًا، واستخدم زرها لفتح المكالمة في التطبيق.',
+        ur: 'جب پروفیسر آپ کو کال کریں تو کال خود جڑ جاتی ہے اور اسکرین کے نیچے کونے میں ایک چھوٹی ونڈو آ جاتی ہے — چاہے لیب ایپ چھوٹی (minimise) کی ہوئی ہو۔ ویڈیو کال میں اس میں پروفیسر کا کیمرہ دکھتا ہے۔ اگر پروفیسر اسکرین شیئر کریں تو کال خود بڑی ہو جاتی ہے۔ آپ اپنا کام جاری رکھ سکتے ہیں؛ ونڈو کسی چیز کو ڈھک لے تو اسے پکڑ کر ہٹا دیں، اور اس کے بٹن سے کال کو ایپ میں کھولیں۔',
       },
     ],
   },
@@ -620,6 +630,11 @@ export const studentHelp: HelpSection[] = [
         ur: 'ہیڈ فون لگائیں اور "نیا ٹریک ریکارڈ کریں" دبائیں۔ جتنی بار چاہیں دہرائیں — ہر کوشش الگ ٹریک بن جاتی ہے۔',
       },
       {
+        en: 'Not happy with a track? Press "Record again" on it: the new take replaces the old one. Do this as often as you like, or press "Delete" to remove it. A track recorded by your professor can only be deleted by your professor.',
+        ar: 'لم يعجبك المسار؟ اضغط «سجّل مرة أخرى» عليه فتحل المحاولة الجديدة محل القديمة. كرّر ذلك كما تشاء، أو اضغط «حذف» لإزالته. أما المسار الذي سجّله أستاذك فلا يحذفه إلا أستاذك.',
+        ur: 'ٹریک پسند نہیں آیا؟ اس پر "دوبارہ ریکارڈ کریں" دبائیں: نئی ریکارڈنگ پرانی کی جگہ لے لیتی ہے۔ جتنی بار چاہیں ایسا کریں، یا "حذف کریں" سے ہٹا دیں۔ پروفیسر کا ریکارڈ کیا ہوا ٹریک صرف پروفیسر ہی حذف کر سکتے ہیں۔',
+      },
+      {
         en: 'Play all tracks together. Use M (mute), S (solo) and the volume slider on each track to compare.',
         ar: 'شغّل كل المسارات معًا، واستخدم M (كتم) وS (منفرد) ومنزلق الصوت في كل مسار للمقارنة.',
         ur: 'تمام ٹریک ایک ساتھ چلائیں۔ موازنے کے لیے ہر ٹریک پر M (میوٹ)، S (سولو) اور آواز کا سلائیڈر استعمال کریں۔',
@@ -678,9 +693,9 @@ export const studentHelp: HelpSection[] = [
       },
     ],
     tip: {
-      en: 'When the professor broadcasts a live lesson, it opens on your screen automatically.',
-      ar: 'عندما يبث الأستاذ درسًا مباشرًا يُفتح على شاشتك تلقائيًا.',
-      ur: 'جب پروفیسر لائیو سبق براڈکاسٹ کرتے ہیں تو وہ آپ کی اسکرین پر خود کھل جاتا ہے۔',
+      en: 'When the professor broadcasts a live lesson, it opens on your screen automatically. You can raise your hand or call the professor from there.',
+      ar: 'عندما يبث الأستاذ درسًا مباشرًا يُفتح على شاشتك تلقائيًا، ويمكنك من هناك رفع يدك أو الاتصال بالأستاذ.',
+      ur: 'جب پروفیسر لائیو سبق براڈکاسٹ کرتے ہیں تو وہ آپ کی اسکرین پر خود کھل جاتا ہے۔ وہیں سے آپ ہاتھ اٹھا سکتے ہیں یا پروفیسر کو کال کر سکتے ہیں۔',
     },
   },
   {
